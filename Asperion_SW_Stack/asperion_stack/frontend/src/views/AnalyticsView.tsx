@@ -1,833 +1,1133 @@
-// @ts-ignore
-import { loadAnalyticsHub, switchAnalyticsTab } from '../utils/dataLoaders.js';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
+import { formatINR } from '../utils/formatters';
+
+type AnalyticsTab =
+  | 'fin'
+  | 'pmo'
+  | 'talent'
+  | 'secops'
+  | 'strategy'
+  | 'sim'
+  | 'datascience'
+  | 'decision'
+  | 'montecarlo'
+  | 'infographics';
+
+const TABS: Array<{ id: AnalyticsTab; label: string; icon: string; pill?: string }> = [
+  { id: 'fin', label: 'Financial & Treasury', icon: 'fa-wallet' },
+  { id: 'pmo', label: 'PMO & Delivery Velocity', icon: 'fa-diagram-project' },
+  { id: 'talent', label: 'Talent & CTC Distribution', icon: 'fa-users' },
+  { id: 'secops', label: 'SecOps & CERT-In Radar', icon: 'fa-shield-halved' },
+  { id: 'strategy', label: 'Org Maturity Spider', icon: 'fa-compass' },
+  { id: 'sim', label: 'What-If Simulator Sandbox', icon: 'fa-sliders text-emerald-600', pill: 'bg-emerald-50 rounded-t-lg' },
+  { id: 'datascience', label: 'Data Science & ML Engine', icon: 'fa-brain text-indigo-600', pill: 'bg-indigo-50/70 rounded-t-lg' },
+  { id: 'decision', label: 'Decision Tower & MCDA', icon: 'fa-scale-balanced text-blue-600', pill: 'bg-blue-50/70 rounded-t-lg' },
+  { id: 'montecarlo', label: 'Monte Carlo Risk Sim', icon: 'fa-dice-d20 text-purple-600', pill: 'bg-purple-50/70 rounded-t-lg' },
+  { id: 'infographics', label: 'Executive Infographics', icon: 'fa-chart-pie text-teal-600', pill: 'bg-teal-50/70 rounded-t-lg' },
+];
 
 export const AnalyticsView: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<string>('fin');
-  useEffect(() => {
+  const [activeTab, setActiveTab] = useState<AnalyticsTab>('fin');
+  const [loading, setLoading] = useState<boolean>(true);
+  const chartsRef = useRef<Record<string, any>>({});
+
+  const [overview, setOverview] = useState<any>(null);
+  const [finCharts, setFinCharts] = useState<any>(null);
+  const [delCharts, setDelCharts] = useState<any>(null);
+  const [talCharts, setTalCharts] = useState<any>(null);
+  const [secCharts, setSecCharts] = useState<any>(null);
+  const [strRadar, setStrRadar] = useState<any>(null);
+  const [dsData, setDsData] = useState<any>(null);
+  const [mcdaData, setMcdaData] = useState<any>(null);
+  const [mcData, setMcData] = useState<any>(null);
+  const [infoData, setInfoData] = useState<any>(null);
+
+  // What-If Cashflow Simulator
+  const [simColl, setSimColl] = useState(15);
+  const [simExp, setSimExp] = useState(10);
+  const [simRet, setSimRet] = useState(300000);
+  const [simResult, setSimResult] = useState<any>(null);
+
+  // Capital Allocation Simulator
+  const [capHead, setCapHead] = useState(4);
+  const [capGpu, setCapGpu] = useState(300000);
+  const [capSales, setCapSales] = useState(200000);
+  const [capPrice, setCapPrice] = useState(15);
+  const [capResult, setCapResult] = useState<any>(null);
+
+  const destroyChart = (id: string) => {
+    if (chartsRef.current[id]) {
+      try {
+        chartsRef.current[id].destroy();
+      } catch {
+        // ignore
+      }
+      delete chartsRef.current[id];
+    }
+  };
+
+  const makeChart = useCallback((id: string, config: any) => {
+    const ChartCtor = (window as any).Chart;
+    if (!ChartCtor) return;
+    const canvas = document.getElementById(id) as HTMLCanvasElement | null;
+    if (!canvas) return;
+    destroyChart(id);
+    chartsRef.current[id] = new ChartCtor(canvas, config);
+  }, []);
+
+  const loadAnalyticsData = useCallback(async () => {
+    setLoading(true);
     try {
-      loadAnalyticsHub();
+      const [ov, fin, del, tal, sec, str, ds, mcda, mc, info] = await Promise.all([
+        axios.get('/api/v1/analytics/overview').catch(() => ({ data: null })),
+        axios.get('/api/v1/analytics/financial-charts').catch(() => ({ data: null })),
+        axios.get('/api/v1/analytics/delivery-charts').catch(() => ({ data: null })),
+        axios.get('/api/v1/analytics/talent-charts').catch(() => ({ data: null })),
+        axios.get('/api/v1/analytics/secops-charts').catch(() => ({ data: null })),
+        axios.get('/api/v1/analytics/strategy-radar').catch(() => ({ data: null })),
+        axios.get('/api/v1/analytics/data-science/predictive-models').catch(() => ({ data: null })),
+        axios.get('/api/v1/analytics/decision-support/strategic-mcda').catch(() => ({ data: null })),
+        axios.get('/api/v1/analytics/data-science/monte-carlo').catch(() => ({ data: null })),
+        axios.get('/api/v1/analytics/executive-infographics').catch(() => ({ data: null })),
+      ]);
+      setOverview(ov.data);
+      setFinCharts(fin.data);
+      setDelCharts(del.data);
+      setTalCharts(tal.data);
+      setSecCharts(sec.data);
+      setStrRadar(str.data);
+      setDsData(ds.data);
+      setMcdaData(mcda.data);
+      setMcData(mc.data);
+      setInfoData(info.data);
     } catch (e) {
-      console.error('Error in loadAnalyticsHub:', e);
+      console.error('Error loading analytics:', e);
+    } finally {
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    try {
-      switchAnalyticsTab(activeTab);
-    } catch (e) {
-      console.error('Error in switchAnalyticsTab:', e);
+    loadAnalyticsData();
+    return () => {
+      Object.keys(chartsRef.current).forEach(destroyChart);
+    };
+  }, [loadAnalyticsData]);
+
+  // Run Cashflow Simulation when sliders change
+  useEffect(() => {
+    const t = setTimeout(async () => {
+      try {
+        const res = await axios.post('/api/v1/analytics/simulate-cashflow', {
+          collection_acceleration_pct: simColl,
+          expense_optimization_pct: simExp,
+          new_monthly_retainer_inr: simRet,
+        });
+        setSimResult(res.data);
+      } catch {
+        // ignore
+      }
+    }, 150);
+    return () => clearTimeout(t);
+  }, [simColl, simExp, simRet]);
+
+  // Run Capital Allocation Simulation when sliders change
+  useEffect(() => {
+    const t = setTimeout(async () => {
+      try {
+        const res = await axios.post('/api/v1/analytics/decision-support/simulate-capital-allocation', {
+          headcount_additions: capHead,
+          ai_compute_budget_monthly_inr: capGpu,
+          enterprise_sales_spend_inr: capSales,
+          pricing_tier_adjustment_pct: capPrice,
+        });
+        setCapResult(res.data);
+      } catch {
+        // ignore
+      }
+    }, 150);
+    return () => clearTimeout(t);
+  }, [capHead, capGpu, capSales, capPrice]);
+
+  // Render charts for the currently visible tab
+  useEffect(() => {
+    if (activeTab === 'fin' && finCharts) {
+      const cf = finCharts.cashflow_time_series;
+      if (cf) {
+        makeChart('chart-fin-cashflow', {
+          type: 'bar',
+          data: {
+            labels: cf.labels,
+            datasets: [
+              { type: 'line', label: 'Closing Cash (INR)', data: cf.closing_cash, borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.1)', fill: true, tension: 0.3, yAxisID: 'y' },
+              { type: 'bar', label: 'Inflows (INR)', data: cf.inflows, backgroundColor: '#3b82f6', borderRadius: 4, yAxisID: 'y' },
+              { type: 'bar', label: 'Outflows (INR)', data: cf.outflows, backgroundColor: '#ef4444', borderRadius: 4, yAxisID: 'y' },
+            ],
+          },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } } },
+        });
+      }
+      const ag = finCharts.aging_analysis;
+      if (ag) {
+        makeChart('chart-fin-aging', {
+          type: 'bar',
+          data: {
+            labels: ag.labels,
+            datasets: [
+              { label: 'Accounts Receivable', data: ag.accounts_receivable, backgroundColor: '#d97706', borderRadius: 4 },
+              { label: 'Accounts Payable', data: ag.accounts_payable, backgroundColor: '#475569', borderRadius: 4 },
+            ],
+          },
+          options: { responsive: true, maintainAspectRatio: false },
+        });
+      }
     }
-  }, [activeTab]);
+
+    if (activeTab === 'pmo' && delCharts) {
+      const sv = delCharts.sprint_velocity;
+      if (sv) {
+        makeChart('chart-pmo-velocity', {
+          type: 'bar',
+          data: {
+            labels: sv.labels,
+            datasets: [
+              { label: 'Committed Points', data: sv.committed_points, backgroundColor: '#64748b', borderRadius: 4 },
+              { label: 'Completed Points', data: sv.completed_points, backgroundColor: '#4f46e5', borderRadius: 4 },
+            ],
+          },
+          options: { responsive: true, maintainAspectRatio: false },
+        });
+      }
+      const tp = delCharts.task_pipeline;
+      if (tp) {
+        makeChart('chart-pmo-tasks', {
+          type: 'doughnut',
+          data: {
+            labels: tp.labels,
+            datasets: [{ data: tp.counts, backgroundColor: ['#94a3b8', '#3b82f6', '#f59e0b', '#10b981'] }],
+          },
+          options: { responsive: true, maintainAspectRatio: false },
+        });
+      }
+      const rd = delCharts.raid_risk_heatmap;
+      if (rd) {
+        makeChart('chart-pmo-raid', {
+          type: 'bar',
+          data: {
+            labels: rd.labels,
+            datasets: [{ label: 'Active RAID Items', data: rd.counts, backgroundColor: ['#ef4444', '#f97316', '#eab308', '#10b981'], borderRadius: 4 }],
+          },
+          options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false },
+        });
+      }
+    }
+
+    if (activeTab === 'talent' && talCharts) {
+      const dh = talCharts.department_headcount;
+      if (dh) {
+        makeChart('chart-talent-dept', {
+          type: 'doughnut',
+          data: {
+            labels: dh.labels,
+            datasets: [{ data: dh.counts, backgroundColor: ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b'] }],
+          },
+          options: { responsive: true, maintainAspectRatio: false },
+        });
+      }
+      const cs = talCharts.compensation_slabs;
+      if (cs) {
+        makeChart('chart-talent-slabs', {
+          type: 'bar',
+          data: {
+            labels: cs.labels,
+            datasets: [{ label: 'Employees', data: cs.counts, backgroundColor: '#6366f1', borderRadius: 6 }],
+          },
+          options: { responsive: true, maintainAspectRatio: false },
+        });
+      }
+      const cc = talCharts.ctc_components_breakdown;
+      if (cc) {
+        makeChart('chart-talent-components', {
+          type: 'bar',
+          data: {
+            labels: cc.labels,
+            datasets: [{ label: 'Amount (INR)', data: cc.values, backgroundColor: ['#0284c7', '#0ea5e9', '#38bdf8', '#f59e0b', '#10b981'], borderRadius: 4 }],
+          },
+          options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false },
+        });
+      }
+    }
+
+    if (activeTab === 'secops' && secCharts) {
+      const tv = secCharts.threat_vectors;
+      if (tv) {
+        makeChart('chart-secops-vectors', {
+          type: 'polarArea',
+          data: {
+            labels: tv.labels,
+            datasets: [{ data: tv.counts, backgroundColor: ['rgba(59,130,246,0.7)', 'rgba(239,68,68,0.7)', 'rgba(249,115,22,0.7)', 'rgba(16,185,129,0.7)'] }],
+          },
+          options: { responsive: true, maintainAspectRatio: false },
+        });
+      }
+      const iam = secCharts.iam_security_posture;
+      if (iam) {
+        const active = iam.fido2_passkeys_active || 0;
+        const total = iam.total_credentials || active;
+        makeChart('chart-secops-iam', {
+          type: 'doughnut',
+          data: {
+            labels: ['FIDO2 Passkey Active', 'Standard MFA / Password'],
+            datasets: [{ data: [active, Math.max(0, total - active)], backgroundColor: ['#10b981', '#cbd5e1'] }],
+          },
+          options: { responsive: true, maintainAspectRatio: false },
+        });
+      }
+    }
+
+    if (activeTab === 'strategy' && strRadar) {
+      const mr = strRadar.maturity_radar;
+      if (mr) {
+        makeChart('chart-strategy-radar', {
+          type: 'radar',
+          data: {
+            labels: mr.axes,
+            datasets: [{
+              label: 'Current Enterprise Maturity (%)',
+              data: mr.scores,
+              backgroundColor: 'rgba(6, 182, 212, 0.2)',
+              borderColor: '#0891b2',
+              pointBackgroundColor: '#0891b2',
+            }],
+          },
+          options: { responsive: true, maintainAspectRatio: false, scales: { r: { min: 0, max: 100 } } },
+        });
+      }
+      const kd = strRadar.kpi_distribution;
+      if (kd) {
+        makeChart('chart-strategy-kpis', {
+          type: 'doughnut',
+          data: {
+            labels: kd.labels,
+            datasets: [{ data: kd.counts, backgroundColor: ['#10b981', '#3b82f6', '#f59e0b', '#ef4444'] }],
+          },
+          options: { responsive: true, maintainAspectRatio: false },
+        });
+      }
+    }
+
+    if (activeTab === 'sim' && simResult?.chart_data) {
+      const cd = simResult.chart_data;
+      makeChart('chart-sim-cashflow', {
+        type: 'bar',
+        data: {
+          labels: cd.labels,
+          datasets: [
+            { type: 'line', label: 'Simulated Closing Cash', data: cd.simulated_closing_balance, borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.12)', fill: true, tension: 0.3 },
+            { type: 'bar', label: 'Simulated Inflows', data: cd.simulated_inflows, backgroundColor: '#3b82f6', borderRadius: 4 },
+            { type: 'bar', label: 'Simulated Outflows', data: cd.simulated_outflows, backgroundColor: '#f43f5e', borderRadius: 4 },
+          ],
+        },
+        options: { responsive: true, maintainAspectRatio: false },
+      });
+    }
+
+    if (activeTab === 'datascience' && dsData) {
+      const rf = dsData.revenue_forecast;
+      if (rf) {
+        const labels = [...(rf.historical_labels || []), ...(rf.forecast_labels || [])];
+        const histPad = (rf.historical_values || []).concat(new Array((rf.forecast_labels || []).length).fill(null));
+        const fcPad = new Array((rf.historical_labels || []).length).fill(null).concat(rf.forecast_mean || []);
+        const upperPad = new Array((rf.historical_labels || []).length).fill(null).concat(rf.forecast_upper_95 || []);
+        const lowerPad = new Array((rf.historical_labels || []).length).fill(null).concat(rf.forecast_lower_95 || []);
+        makeChart('chart-ds-revenue-forecast', {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              { label: 'Historical Revenue', data: histPad, borderColor: '#3b82f6', backgroundColor: '#3b82f6', tension: 0.3 },
+              { label: 'Projected Mean', data: fcPad, borderColor: '#10b981', borderDash: [5, 5], tension: 0.3 },
+              { label: 'Upper 95% CI', data: upperPad, borderColor: 'rgba(16,185,129,0.3)', fill: '+1', backgroundColor: 'rgba(16,185,129,0.1)', pointRadius: 0 },
+              { label: 'Lower 95% CI', data: lowerPad, borderColor: 'rgba(16,185,129,0.3)', pointRadius: 0 },
+            ],
+          },
+          options: { responsive: true, maintainAspectRatio: false },
+        });
+      }
+      const fi = dsData.customer_churn_analytics?.feature_importance;
+      if (fi) {
+        makeChart('chart-ds-churn-features', {
+          type: 'bar',
+          data: {
+            labels: Object.keys(fi),
+            datasets: [{ label: 'Importance Weight', data: Object.values(fi), backgroundColor: ['#f59e0b', '#3b82f6', '#10b981', '#8b5cf6'], borderRadius: 4 }],
+          },
+          options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false },
+        });
+      }
+      const roc = dsData.ml_model_telemetry?.roc_curve;
+      if (roc) {
+        makeChart('chart-ds-roc-curve', {
+          type: 'line',
+          data: {
+            labels: roc.fpr,
+            datasets: [{ label: 'ROC Curve (AUC 0.972)', data: roc.tpr, borderColor: '#8b5cf6', backgroundColor: 'rgba(139,92,246,0.15)', fill: true, tension: 0.3 }],
+          },
+          options: { responsive: true, maintainAspectRatio: false },
+        });
+      }
+    }
+
+    if (activeTab === 'decision' && mcdaData?.ranked_initiatives?.length) {
+      const top = mcdaData.ranked_initiatives[0];
+      makeChart('chart-mcda-radar', {
+        type: 'radar',
+        data: {
+          labels: ['Financial ROI', 'Strategic Alignment', 'Feasibility', 'Compliance', 'Scalability'],
+          datasets: mcdaData.ranked_initiatives.slice(0, 3).map((init: any, idx: number) => ({
+            label: init.name.slice(0, 22),
+            data: [
+              init.scores?.financial_roi ?? 80,
+              init.scores?.strategic_alignment ?? 80,
+              init.scores?.execution_feasibility ?? 80,
+              init.scores?.compliance_cyber_assurance ?? 80,
+              init.scores?.scalability_index ?? 80,
+            ],
+            borderColor: ['#10b981', '#3b82f6', '#8b5cf6'][idx],
+            backgroundColor: ['rgba(16,185,129,0.12)', 'rgba(59,130,246,0.12)', 'rgba(139,92,246,0.12)'][idx],
+          })),
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { r: { min: 0, max: 100 } } },
+      });
+      void top;
+    }
+
+    if (activeTab === 'montecarlo' && mcData?.schedule_distribution) {
+      const sd = mcData.schedule_distribution;
+      makeChart('chart-mc-distribution', {
+        type: 'bar',
+        data: {
+          labels: sd.labels,
+          datasets: [{ label: 'Simulation Frequency (Trials)', data: sd.frequency, backgroundColor: '#a855f7', borderRadius: 6 }],
+        },
+        options: { responsive: true, maintainAspectRatio: false },
+      });
+      makeChart('chart-mc-cdf', {
+        type: 'line',
+        data: {
+          labels: sd.labels,
+          datasets: [{ label: 'Cumulative Probability (%)', data: sd.cumulative_prob_pct, borderColor: '#6366f1', backgroundColor: 'rgba(99,102,241,0.15)', fill: true, tension: 0.3 }],
+        },
+        options: { responsive: true, maintainAspectRatio: false },
+      });
+    }
+  }, [activeTab, finCharts, delCharts, talCharts, secCharts, strRadar, simResult, dsData, mcdaData, mcData, makeChart]);
+
+  const handleExportReport = () => {
+    const blob = new Blob(
+      [JSON.stringify({ overview, finCharts, delCharts, talCharts, secCharts, strRadar, dsData, mcdaData, mcData, infoData }, null, 2)],
+      { type: 'application/json' }
+    );
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `asperion-analytics-report-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const finSum = overview?.financial_summary;
+  const tax = finCharts?.tax_matrix;
+  const secSla = secCharts?.certin_sla_status;
+  const secIam = secCharts?.iam_security_posture;
+  const dsRf = dsData?.revenue_forecast;
+  const dsMl = dsData?.ml_model_telemetry;
+  const dsChurn = dsData?.customer_churn_analytics;
+  const mcP = mcData?.schedule_percentiles;
+  const mcVar = mcData?.budget_risk_var;
 
   return (
     <div className="w-full">
-      <section id="view-analytics" className="module-view ">
-                <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div>
-                        <h2 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                            <i className="fa-solid fa-chart-line text-emerald-600"></i> Visual Intelligence & Multi-Capable Analytics Hub
-                        </h2>
-                        <p className="text-sm text-slate-500">Dynamic calculated metrics, multi-axis organizational radar, time-series projections, and interactive simulation sandbox.</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <button onClick={() => {}} className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition flex items-center gap-1.5 border border-slate-300">
-                            <i className="fa-solid fa-arrows-rotate"></i> Refresh Feeds
-                        </button>
-                        <button onClick={() => {}} className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition flex items-center gap-1.5 shadow-sm">
-                            <i className="fa-solid fa-file-arrow-down"></i> Export Report
-                        </button>
-                    </div>
+      <section id="view-analytics" className="module-view">
+        <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
+              <i className="fa-solid fa-chart-line text-emerald-600"></i> Visual Intelligence &amp; Multi-Capable Analytics Hub
+            </h2>
+            <p className="text-sm text-slate-500">
+              Dynamic calculated metrics, multi-axis organizational radar, time-series projections, and interactive simulation sandbox.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={loadAnalyticsData}
+              disabled={loading}
+              className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition flex items-center gap-1.5 border border-slate-300"
+            >
+              <i className={`fa-solid fa-arrows-rotate ${loading ? 'fa-spin' : ''}`}></i> Refresh Feeds
+            </button>
+            <button
+              onClick={handleExportReport}
+              className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition flex items-center gap-1.5 shadow-sm"
+            >
+              <i className="fa-solid fa-file-arrow-down"></i> Export Report
+            </button>
+          </div>
+        </div>
+
+        {/* Sub-Module Tabs */}
+        <div className="flex overflow-x-auto border-b border-slate-200 mb-6 gap-2 text-xs font-semibold">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setActiveTab(t.id)}
+              className={`px-4 py-2.5 border-b-2 flex items-center gap-2 whitespace-nowrap transition ${t.pill || ''} ${
+                activeTab === t.id
+                  ? 'border-emerald-600 text-emerald-700 font-bold'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <i className={`fa-solid ${t.icon}`}></i> {t.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Tab 1: Financial & Treasury Intelligence */}
+        {activeTab === 'fin' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <div className="text-xs text-slate-400 font-semibold uppercase">Total Revenue Invoiced</div>
+                <div className="text-xl font-bold text-slate-900 mt-1">{formatINR(finSum?.total_revenue_invoiced_inr ?? 0)}</div>
+                <div className="text-[11px] text-emerald-600 mt-1"><i className="fa-solid fa-circle-check"></i> Client Contracts Active</div>
+              </div>
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <div className="text-xs text-slate-400 font-semibold uppercase">Accounts Receivable (AR)</div>
+                <div className="text-xl font-bold text-amber-600 mt-1">{formatINR(finSum?.accounts_receivable_inr ?? 0)}</div>
+                <div className="text-[11px] text-slate-500 mt-1">Net 30 Days Due Term</div>
+              </div>
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <div className="text-xs text-slate-400 font-semibold uppercase">Accounts Payable (AP)</div>
+                <div className="text-xl font-bold text-blue-700 mt-1">{formatINR(finSum?.accounts_payable_inr ?? 0)}</div>
+                <div className="text-[11px] text-slate-500 mt-1">Vendor &amp; Cloud Obligations</div>
+              </div>
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <div className="text-xs text-slate-400 font-semibold uppercase">Treasury Cash Runway</div>
+                <div className="text-xl font-bold text-emerald-700 mt-1">{finSum?.cash_runway_months ?? '--'} Months</div>
+                <div className="text-[11px] text-emerald-600 mt-1">Based on monthly burn rate</div>
+              </div>
+            </div>
+
+            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+              <h3 className="font-bold text-slate-800 text-sm mb-1 flex items-center gap-2">
+                <i className="fa-solid fa-money-bill-trend-up text-emerald-600"></i> 13-Week Direct Cash Flow &amp; Balance Forecast
+              </h3>
+              <p className="text-xs text-slate-500 mb-4">Weekly Customer Inflows vs Operational Disbursements vs Closing Treasury Position</p>
+              <div className="h-80 relative"><canvas id="chart-fin-cashflow"></canvas></div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <h3 className="font-bold text-slate-800 text-sm mb-3 flex items-center gap-2">
+                  <i className="fa-solid fa-clock-rotate-left text-amber-600"></i> Working Capital: AR vs AP Aging Analysis
+                </h3>
+                <div className="h-64 relative"><canvas id="chart-fin-aging"></canvas></div>
+              </div>
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <h3 className="font-bold text-slate-800 text-sm mb-3 flex items-center gap-2">
+                  <i className="fa-solid fa-file-invoice text-blue-600"></i> Statutory Tax Matrix (GST &amp; TDS)
+                </h3>
+                <div className="space-y-4">
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-100 flex justify-between items-center">
+                    <div><div className="text-xs text-slate-500 font-medium">Output GST Invoiced (18%)</div><div className="text-base font-bold text-slate-900">{formatINR(tax?.output_gst_inr ?? 0)}</div></div>
+                    <span className="px-2 py-1 text-xs rounded bg-blue-100 text-blue-800 font-semibold">Liability</span>
+                  </div>
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-100 flex justify-between items-center">
+                    <div><div className="text-xs text-slate-500 font-medium">Input Tax Credit (ITC Available)</div><div className="text-base font-bold text-emerald-700">{formatINR(tax?.input_tax_credit_inr ?? 0)}</div></div>
+                    <span className="px-2 py-1 text-xs rounded bg-emerald-100 text-emerald-800 font-semibold">Credit</span>
+                  </div>
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-100 flex justify-between items-center">
+                    <div><div className="text-xs text-slate-500 font-medium">Net GST Cash Remittance Due</div><div className="text-base font-bold text-rose-700">{formatINR(tax?.net_gst_payable_inr ?? 0)}</div></div>
+                    <span className="px-2 py-1 text-xs rounded bg-rose-100 text-rose-800 font-semibold">Challan PMT-06</span>
+                  </div>
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-100 flex justify-between items-center">
+                    <div><div className="text-xs text-slate-500 font-medium">TDS Withheld u/s 194C &amp; 194J</div><div className="text-base font-bold text-purple-700">{formatINR(tax?.tds_withheld_payable_inr ?? 0)}</div></div>
+                    <span className="px-2 py-1 text-xs rounded bg-purple-100 text-purple-800 font-semibold">Challan 281</span>
+                  </div>
                 </div>
+              </div>
+            </div>
+          </div>
+        )}
 
-                {/* Sub-Module Tabs */}
-                <div className="flex overflow-x-auto border-b border-slate-200 mb-6 gap-2 text-xs font-semibold">
-                    <button onClick={() => setActiveTab('fin')} id="btn-tab-fin" className="analytics-tab-btn px-4 py-2.5 border-b-2 border-emerald-600 text-emerald-700 flex items-center gap-2 whitespace-nowrap">
-                        <i className="fa-solid fa-wallet"></i> Financial & Treasury
-                    </button>
-                    <button onClick={() => setActiveTab('pmo')} id="btn-tab-pmo" className="analytics-tab-btn px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 whitespace-nowrap">
-                        <i className="fa-solid fa-diagram-project"></i> PMO & Delivery Velocity
-                    </button>
-                    <button onClick={() => setActiveTab('talent')} id="btn-tab-talent" className="analytics-tab-btn px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 whitespace-nowrap">
-                        <i className="fa-solid fa-users"></i> Talent & CTC Distribution
-                    </button>
-                    <button onClick={() => setActiveTab('secops')} id="btn-tab-secops" className="analytics-tab-btn px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 whitespace-nowrap">
-                        <i className="fa-solid fa-shield-halved"></i> SecOps & CERT-In Radar
-                    </button>
-                    <button onClick={() => setActiveTab('strategy')} id="btn-tab-strategy" className="analytics-tab-btn px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 whitespace-nowrap">
-                        <i className="fa-solid fa-compass"></i> Org Maturity Spider
-                    </button>
-                    <button onClick={() => setActiveTab('sim')} id="btn-tab-sim" className="analytics-tab-btn px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 whitespace-nowrap bg-emerald-50 rounded-t-lg">
-                        <i className="fa-solid fa-sliders text-emerald-600"></i> What-If Simulator Sandbox
-                    </button>
-                    <button onClick={() => setActiveTab('datascience')} id="btn-tab-datascience" className="analytics-tab-btn px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 whitespace-nowrap bg-indigo-50/70 rounded-t-lg">
-                        <i className="fa-solid fa-brain text-indigo-600"></i> Data Science & ML Engine
-                    </button>
-                    <button onClick={() => setActiveTab('decision')} id="btn-tab-decision" className="analytics-tab-btn px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 whitespace-nowrap bg-blue-50/70 rounded-t-lg">
-                        <i className="fa-solid fa-scale-balanced text-blue-600"></i> Decision Tower & MCDA
-                    </button>
-                    <button onClick={() => setActiveTab('montecarlo')} id="btn-tab-montecarlo" className="analytics-tab-btn px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 whitespace-nowrap bg-purple-50/70 rounded-t-lg">
-                        <i className="fa-solid fa-dice-d20 text-purple-600"></i> Monte Carlo Risk Sim
-                    </button>
-                    <button onClick={() => setActiveTab('infographics')} id="btn-tab-infographics" className="analytics-tab-btn px-4 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 whitespace-nowrap bg-teal-50/70 rounded-t-lg">
-                        <i className="fa-solid fa-chart-pie text-teal-600"></i> Executive Infographics
-                    </button>
+        {/* Tab 2: PMO & Delivery Velocity */}
+        {activeTab === 'pmo' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <h3 className="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
+                  <i className="fa-solid fa-chart-column text-indigo-600"></i> Sprint Velocity &amp; Story Point Throughput
+                </h3>
+                <div className="h-72 relative"><canvas id="chart-pmo-velocity"></canvas></div>
+              </div>
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <h3 className="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
+                  <i className="fa-solid fa-list-check text-blue-600"></i> Task Pipeline Status
+                </h3>
+                <div className="h-72 relative"><canvas id="chart-pmo-tasks"></canvas></div>
+              </div>
+            </div>
+            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+              <h3 className="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
+                <i className="fa-solid fa-triangle-exclamation text-amber-600"></i> RAID Matrix Severity vs Probability Heatmap
+              </h3>
+              <div className="h-64 relative"><canvas id="chart-pmo-raid"></canvas></div>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 3: Talent & CTC Distribution */}
+        {activeTab === 'talent' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <h3 className="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
+                  <i className="fa-solid fa-chart-pie text-blue-600"></i> Department Headcount Allocation
+                </h3>
+                <div className="h-64 relative"><canvas id="chart-talent-dept"></canvas></div>
+              </div>
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <h3 className="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
+                  <i className="fa-solid fa-layer-group text-purple-600"></i> Compensation Pyramid (CTC Slabs)
+                </h3>
+                <div className="h-64 relative"><canvas id="chart-talent-slabs"></canvas></div>
+              </div>
+            </div>
+            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+              <h3 className="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
+                <i className="fa-solid fa-coins text-emerald-600"></i> Statutory CTC Cost Breakdown (Base ₹12 LPA Standard)
+              </h3>
+              <div className="h-64 relative"><canvas id="chart-talent-components"></canvas></div>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 4: SecOps & CERT-In Radar */}
+        {activeTab === 'secops' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <div className="text-xs text-slate-400 font-semibold uppercase">CERT-In SLA Compliance</div>
+                <div className="text-xl font-bold text-emerald-600 mt-1">{secSla?.within_6hr_sla_pct ?? 100}%</div>
+                <div className="text-[11px] text-slate-500 mt-1">Under statutory 6-hour mandate</div>
+              </div>
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <div className="text-xs text-slate-400 font-semibold uppercase">Average Triage SLA</div>
+                <div className="text-xl font-bold text-blue-700 mt-1">{secSla?.average_triage_time_minutes ?? 22.5} Minutes</div>
+                <div className="text-[11px] text-slate-500 mt-1">Automated containment playbooks</div>
+              </div>
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <div className="text-xs text-slate-400 font-semibold uppercase">FIDO2 Passkey Adoption</div>
+                <div className="text-xl font-bold text-purple-700 mt-1">{secIam?.passkey_adoption_pct ?? 66.7}%</div>
+                <div className="text-[11px] text-purple-600 mt-1">Hardware &amp; Biometric tokens</div>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <h3 className="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
+                  <i className="fa-solid fa-shield-virus text-rose-600"></i> Security Threat Vectors &amp; Incident Types
+                </h3>
+                <div className="h-72 relative"><canvas id="chart-secops-vectors"></canvas></div>
+              </div>
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <h3 className="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
+                  <i className="fa-solid fa-key text-emerald-600"></i> IAM Credential Security &amp; Passkey Posture
+                </h3>
+                <div className="h-72 relative"><canvas id="chart-secops-iam"></canvas></div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 5: Org Maturity Spider */}
+        {activeTab === 'strategy' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+              <h3 className="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
+                <i className="fa-solid fa-spider text-cyan-600"></i> 6-Pillar Enterprise Organizational Maturity Radar
+              </h3>
+              <div className="h-80 relative"><canvas id="chart-strategy-radar"></canvas></div>
+            </div>
+            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+              <h3 className="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
+                <i className="fa-solid fa-chart-pie text-emerald-600"></i> Enterprise KPI Health &amp; Attainment
+              </h3>
+              <div className="h-80 relative"><canvas id="chart-strategy-kpis"></canvas></div>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 6: What-If Simulator Sandbox */}
+        {activeTab === 'sim' && (
+          <div className="space-y-6">
+            <div className="bg-gradient-to-r from-emerald-950 via-slate-900 to-slate-950 text-white rounded-xl p-6 shadow-md border border-emerald-900/50">
+              <div className="flex items-center justify-between mb-4 border-b border-emerald-800/40 pb-3">
+                <div>
+                  <h3 className="text-base font-bold text-emerald-400 flex items-center gap-2">
+                    <i className="fa-solid fa-sliders"></i> Dynamic Multi-Factor What-If Cash Flow Simulator
+                  </h3>
+                  <p className="text-xs text-slate-400">Model strategic operational decisions in real time to assess impact on treasury liquidity and runway.</p>
                 </div>
+                <span className="text-xs bg-emerald-900 text-emerald-300 px-3 py-1 rounded-full font-mono">Live Interactive Model</span>
+              </div>
 
-                {/* Tab 1: Financial & Treasury Intelligence */}
-                <div id="analytics-pane-fin" style={{ display: activeTab === 'fin' ? 'block' : 'none' }} className="analytics-pane space-y-6">
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                            <div className="text-xs text-slate-400 font-semibold uppercase">Total Revenue Invoiced</div>
-                            <div id="v-fin-invoiced" className="text-xl font-bold text-slate-900 mt-1">₹0</div>
-                            <div className="text-[11px] text-emerald-600 mt-1"><i className="fa-solid fa-circle-check"></i> Client Contracts Active</div>
-                        </div>
-                        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                            <div className="text-xs text-slate-400 font-semibold uppercase">Accounts Receivable (AR)</div>
-                            <div id="v-fin-ar" className="text-xl font-bold text-amber-600 mt-1">₹0</div>
-                            <div className="text-[11px] text-slate-500 mt-1">Net 30 Days Due Term</div>
-                        </div>
-                        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                            <div className="text-xs text-slate-400 font-semibold uppercase">Accounts Payable (AP)</div>
-                            <div id="v-fin-ap" className="text-xl font-bold text-blue-700 mt-1">₹0</div>
-                            <div className="text-[11px] text-slate-500 mt-1">Vendor & Cloud Obligations</div>
-                        </div>
-                        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                            <div className="text-xs text-slate-400 font-semibold uppercase">Treasury Cash Runway</div>
-                            <div id="v-fin-runway" className="text-xl font-bold text-emerald-700 mt-1">-- Months</div>
-                            <div className="text-[11px] text-emerald-600 mt-1">Based on monthly burn rate</div>
-                        </div>
-                    </div>
-
-                    {/* 13-Week Cashflow Chart */}
-                    <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                        <div className="flex items-center justify-between mb-4">
-                            <div>
-                                <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
-                                    <i className="fa-solid fa-money-bill-trend-up text-emerald-600"></i> 13-Week Direct Cash Flow & Balance Forecast
-                                </h3>
-                                <p className="text-xs text-slate-500">Weekly Customer Inflows vs Operational Disbursements vs Closing Treasury Position</p>
-                            </div>
-                        </div>
-                        <div className="h-80 relative">
-                            <canvas id="chart-fin-cashflow"></canvas>
-                        </div>
-                    </div>
-
-                    {/* Aging Analysis and Tax Ledger */}
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                            <h3 className="font-bold text-slate-800 text-sm mb-3 flex items-center gap-2">
-                                <i className="fa-solid fa-clock-rotate-left text-amber-600"></i> Working Capital: AR vs AP Aging Analysis
-                            </h3>
-                            <div className="h-64 relative">
-                                <canvas id="chart-fin-aging"></canvas>
-                            </div>
-                        </div>
-                        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                            <h3 className="font-bold text-slate-800 text-sm mb-3 flex items-center gap-2">
-                                <i className="fa-solid fa-file-invoice text-blue-600"></i> Statutory Tax Matrix (GST & TDS)
-                            </h3>
-                            <div className="space-y-4">
-                                <div className="p-3 rounded-lg bg-slate-50 border border-slate-100 flex justify-between items-center">
-                                    <div>
-                                        <div className="text-xs text-slate-500 font-medium">Output GST Invoiced (18%)</div>
-                                        <div id="tax-output-gst" className="text-base font-bold text-slate-900">₹0</div>
-                                    </div>
-                                    <span className="px-2 py-1 text-xs rounded bg-blue-100 text-blue-800 font-semibold">Liability</span>
-                                </div>
-                                <div className="p-3 rounded-lg bg-slate-50 border border-slate-100 flex justify-between items-center">
-                                    <div>
-                                        <div className="text-xs text-slate-500 font-medium">Input Tax Credit (ITC Available)</div>
-                                        <div id="tax-itc" className="text-base font-bold text-emerald-700">₹0</div>
-                                    </div>
-                                    <span className="px-2 py-1 text-xs rounded bg-emerald-100 text-emerald-800 font-semibold">Credit</span>
-                                </div>
-                                <div className="p-3 rounded-lg bg-slate-50 border border-slate-100 flex justify-between items-center">
-                                    <div>
-                                        <div className="text-xs text-slate-500 font-medium">Net GST Cash Remittance Due</div>
-                                        <div id="tax-net-gst" className="text-base font-bold text-rose-700">₹0</div>
-                                    </div>
-                                    <span className="px-2 py-1 text-xs rounded bg-rose-100 text-rose-800 font-semibold">Challan PMT-06</span>
-                                </div>
-                                <div className="p-3 rounded-lg bg-slate-50 border border-slate-100 flex justify-between items-center">
-                                    <div>
-                                        <div className="text-xs text-slate-500 font-medium">TDS Withheld u/s 194C & 194J</div>
-                                        <div id="tax-tds-due" className="text-base font-bold text-purple-700">₹0</div>
-                                    </div>
-                                    <span className="px-2 py-1 text-xs rounded bg-purple-100 text-purple-800 font-semibold">Challan 281</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+                <div className="bg-slate-800/70 p-4 rounded-xl border border-slate-700">
+                  <div className="flex justify-between items-center mb-2">
+                    <label className="text-xs font-semibold text-slate-300">Collection Acceleration</label>
+                    <span className="text-xs font-bold font-mono text-emerald-400">+{simColl}%</span>
+                  </div>
+                  <input type="range" min="0" max="50" step="5" value={simColl} onChange={(e) => setSimColl(Number(e.target.value))} className="w-full accent-emerald-500 cursor-pointer" />
+                  <div className="text-[10px] text-slate-400 mt-1">Accelerates client milestone payments</div>
                 </div>
-
-                {/* Tab 2: PMO & Delivery Velocity */}
-                <div id="analytics-pane-pmo" style={{ display: activeTab === 'pmo' ? 'block' : 'none' }} className="analytics-pane space-y-6">
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                        <div className="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                            <h3 className="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
-                                <i className="fa-solid fa-chart-column text-indigo-600"></i> Sprint Velocity & Story Point Throughput
-                            </h3>
-                            <div className="h-72 relative">
-                                <canvas id="chart-pmo-velocity"></canvas>
-                            </div>
-                        </div>
-                        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                            <h3 className="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
-                                <i className="fa-solid fa-list-check text-blue-600"></i> Task Pipeline Status
-                            </h3>
-                            <div className="h-72 relative">
-                                <canvas id="chart-pmo-tasks"></canvas>
-                            </div>
-                        </div>
-                    </div>
-                    <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                        <h3 className="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
-                            <i className="fa-solid fa-triangle-exclamation text-amber-600"></i> RAID Matrix Severity vs Probability Heatmap
-                        </h3>
-                        <div className="h-64 relative">
-                            <canvas id="chart-pmo-raid"></canvas>
-                        </div>
-                    </div>
+                <div className="bg-slate-800/70 p-4 rounded-xl border border-slate-700">
+                  <div className="flex justify-between items-center mb-2">
+                    <label className="text-xs font-semibold text-slate-300">Expense Optimization</label>
+                    <span className="text-xs font-bold font-mono text-cyan-400">-{simExp}%</span>
+                  </div>
+                  <input type="range" min="0" max="30" step="5" value={simExp} onChange={(e) => setSimExp(Number(e.target.value))} className="w-full accent-cyan-500 cursor-pointer" />
+                  <div className="text-[10px] text-slate-400 mt-1">Reduces cloud &amp; vendor operating costs</div>
                 </div>
-
-                {/* Tab 3: Talent & CTC Distribution */}
-                <div id="analytics-pane-talent" style={{ display: activeTab === 'talent' ? 'block' : 'none' }} className="analytics-pane space-y-6">
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                            <h3 className="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
-                                <i className="fa-solid fa-chart-pie text-blue-600"></i> Department Headcount Allocation
-                            </h3>
-                            <div className="h-64 relative">
-                                <canvas id="chart-talent-dept"></canvas>
-                            </div>
-                        </div>
-                        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                            <h3 className="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
-                                <i className="fa-solid fa-layer-group text-purple-600"></i> Compensation Pyramid (CTC Slabs)
-                            </h3>
-                            <div className="h-64 relative">
-                                <canvas id="chart-talent-slabs"></canvas>
-                            </div>
-                        </div>
-                    </div>
-                    <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                        <h3 className="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
-                            <i className="fa-solid fa-coins text-emerald-600"></i> Statutory CTC Cost Breakdown (Base ₹12 LPA Standard)
-                        </h3>
-                        <div className="h-64 relative">
-                            <canvas id="chart-talent-components"></canvas>
-                        </div>
-                    </div>
+                <div className="bg-slate-800/70 p-4 rounded-xl border border-slate-700">
+                  <div className="flex justify-between items-center mb-2">
+                    <label className="text-xs font-semibold text-slate-300">New Monthly Retainer</label>
+                    <span className="text-xs font-bold font-mono text-purple-400">{formatINR(simRet)}</span>
+                  </div>
+                  <input type="range" min="0" max="1000000" step="100000" value={simRet} onChange={(e) => setSimRet(Number(e.target.value))} className="w-full accent-purple-500 cursor-pointer" />
+                  <div className="text-[10px] text-slate-400 mt-1">Additional recurring client retainer</div>
                 </div>
+              </div>
 
-                {/* Tab 4: SecOps & CERT-In Defense Radar */}
-                <div id="analytics-pane-secops" style={{ display: activeTab === 'secops' ? 'block' : 'none' }} className="analytics-pane space-y-6">
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                            <div className="text-xs text-slate-400 font-semibold uppercase">CERT-In SLA Compliance</div>
-                            <div className="text-xl font-bold text-emerald-600 mt-1">100.0%</div>
-                            <div className="text-[11px] text-slate-500 mt-1">Under statutory 6-hour mandate</div>
-                        </div>
-                        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                            <div className="text-xs text-slate-400 font-semibold uppercase">Average Triage SLA</div>
-                            <div className="text-xl font-bold text-blue-700 mt-1">22.5 Minutes</div>
-                            <div className="text-[11px] text-slate-500 mt-1">Automated containment playbooks</div>
-                        </div>
-                        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                            <div className="text-xs text-slate-400 font-semibold uppercase">FIDO2 Passkey Adoption</div>
-                            <div id="v-secops-fido2" className="text-xl font-bold text-purple-700 mt-1">66.7%</div>
-                            <div className="text-[11px] text-purple-600 mt-1">Hardware & Biometric tokens</div>
-                        </div>
-                    </div>
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                            <h3 className="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
-                                <i className="fa-solid fa-shield-virus text-rose-600"></i> Security Threat Vectors & Incident Types
-                            </h3>
-                            <div className="h-72 relative">
-                                <canvas id="chart-secops-vectors"></canvas>
-                            </div>
-                        </div>
-                        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                            <h3 className="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
-                                <i className="fa-solid fa-key text-emerald-600"></i> IAM Credential Security & Passkey Posture
-                            </h3>
-                            <div className="h-72 relative">
-                                <canvas id="chart-secops-iam"></canvas>
-                            </div>
-                        </div>
-                    </div>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+                <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
+                  <div className="text-xs text-slate-400 font-medium">Baseline Ending Cash</div>
+                  <div className="text-base font-bold text-slate-300 mt-1">{formatINR(simResult?.baseline_ending_cash_inr ?? 7680000)}</div>
                 </div>
-
-                {/* Tab 5: Org Maturity Spider & Strategy Matrix */}
-                <div id="analytics-pane-strategy" style={{ display: activeTab === 'strategy' ? 'block' : 'none' }} className="analytics-pane space-y-6">
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                            <h3 className="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
-                                <i className="fa-solid fa-spider text-cyan-600"></i> 6-Pillar Enterprise Organizational Maturity Radar
-                            </h3>
-                            <div className="h-80 relative">
-                                <canvas id="chart-strategy-radar"></canvas>
-                            </div>
-                        </div>
-                        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                            <h3 className="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
-                                <i className="fa-solid fa-chart-pie text-emerald-600"></i> Enterprise KPI Health & Attainment
-                            </h3>
-                            <div className="h-80 relative">
-                                <canvas id="chart-strategy-kpis"></canvas>
-                            </div>
-                        </div>
-                    </div>
+                <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
+                  <div className="text-xs text-emerald-400 font-medium">Simulated Ending Cash</div>
+                  <div className="text-base font-bold text-emerald-400 mt-1">{formatINR(simResult?.simulated_ending_cash_inr ?? 9240000)}</div>
                 </div>
-
-                {/* Tab 6: Dynamic What-If Cashflow Simulator Sandbox */}
-                <div id="analytics-pane-sim" style={{ display: activeTab === 'sim' ? 'block' : 'none' }} className="analytics-pane space-y-6">
-                    <div className="bg-gradient-to-r from-emerald-950 via-slate-900 to-slate-950 text-white rounded-xl p-6 shadow-md border border-emerald-900/50">
-                        <div className="flex items-center justify-between mb-4 border-b border-emerald-800/40 pb-3">
-                            <div>
-                                <h3 className="text-base font-bold text-emerald-400 flex items-center gap-2">
-                                    <i className="fa-solid fa-sliders"></i> Dynamic Multi-Factor What-If Cash Flow Simulator
-                                </h3>
-                                <p className="text-xs text-slate-400">Model strategic operational decisions in real time to assess impact on treasury liquidity and runway.</p>
-                            </div>
-                            <span className="text-xs bg-emerald-900 text-emerald-300 px-3 py-1 rounded-full font-mono">Live Interactive Model</span>
-                        </div>
-
-                        {/* Sliders Controls */}
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
-                            <div className="bg-slate-800/70 p-4 rounded-xl border border-slate-700">
-                                <div className="flex justify-between items-center mb-2">
-                                    <label className="text-xs font-semibold text-slate-300">Collection Acceleration</label>
-                                    <span id="slider-val-coll" className="text-xs font-bold font-mono text-emerald-400">+15%</span>
-                                </div>
-                                <input id="slider-coll" type="range" min="0" max="50" step="5" defaultValue="15" onInput={() => {}} className="w-full accent-emerald-500 cursor-pointer" />
-                                <div className="text-[10px] text-slate-400 mt-1">Accelerates client milestone payments</div>
-                            </div>
-                            <div className="bg-slate-800/70 p-4 rounded-xl border border-slate-700">
-                                <div className="flex justify-between items-center mb-2">
-                                    <label className="text-xs font-semibold text-slate-300">Expense Optimization</label>
-                                    <span id="slider-val-exp" className="text-xs font-bold font-mono text-cyan-400">-10%</span>
-                                </div>
-                                <input id="slider-exp" type="range" min="0" max="30" step="5" defaultValue="10" onInput={() => {}} className="w-full accent-cyan-500 cursor-pointer" />
-                                <div className="text-[10px] text-slate-400 mt-1">Reduces cloud & vendor operating costs</div>
-                            </div>
-                            <div className="bg-slate-800/70 p-4 rounded-xl border border-slate-700">
-                                <div className="flex justify-between items-center mb-2">
-                                    <label className="text-xs font-semibold text-slate-300">New Monthly Retainer</label>
-                                    <span id="slider-val-ret" className="text-xs font-bold font-mono text-purple-400">₹3,00,000</span>
-                                </div>
-                                <input id="slider-ret" type="range" min="0" max="1000000" step="100000" defaultValue="300000" onInput={() => {}} className="w-full accent-purple-500 cursor-pointer" />
-                                <div className="text-[10px] text-slate-400 mt-1">Additional recurring client retainer</div>
-                            </div>
-                        </div>
-
-                        {/* Real-Time Impact Metric Cards */}
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
-                            <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
-                                <div className="text-xs text-slate-400 font-medium">Baseline Ending Cash</div>
-                                <div id="sim-base-cash" className="text-base font-bold text-slate-300 mt-1">₹76,80,000</div>
-                            </div>
-                            <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
-                                <div className="text-xs text-emerald-400 font-medium">Simulated Ending Cash</div>
-                                <div id="sim-result-cash" className="text-base font-bold text-emerald-400 mt-1">₹92,40,000</div>
-                            </div>
-                            <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
-                                <div className="text-xs text-cyan-400 font-medium">Net Treasury Delta</div>
-                                <div id="sim-cash-delta" className="text-base font-bold text-cyan-400 mt-1">+₹15,60,000</div>
-                            </div>
-                            <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
-                                <div className="text-xs text-purple-400 font-medium">Simulated Runway</div>
-                                <div id="sim-runway-months" className="text-base font-bold text-purple-400 mt-1">28.4 Months</div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Dynamic Simulation Chart */}
-                    <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                        <div className="flex items-center justify-between mb-4">
-                            <div>
-                                <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
-                                    <i className="fa-solid fa-chart-line text-emerald-600"></i> Simulated 13-Week Cash Flow Trajectory
-                                </h3>
-                                <p className="text-xs text-slate-500">Live updated curve reflecting adjusted collection velocity, expense savings, and retainers.</p>
-                            </div>
-                        </div>
-                        <div className="h-80 relative">
-                            <canvas id="chart-sim-cashflow"></canvas>
-                        </div>
-                    </div>
+                <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
+                  <div className="text-xs text-cyan-400 font-medium">Net Treasury Delta</div>
+                  <div className="text-base font-bold text-cyan-400 mt-1">+{formatINR(simResult?.cash_variance_delta_inr ?? 1560000)}</div>
                 </div>
-
-                {/* Tab 7: Data Science & Predictive ML Engine */}
-                <div id="analytics-pane-datascience" style={{ display: activeTab === 'datascience' ? 'block' : 'none' }} className="analytics-pane space-y-6">
-                    {/* Top Metric Cards */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div className="bg-gradient-to-br from-indigo-950 to-slate-900 text-white p-4 rounded-xl border border-indigo-900/60 shadow-sm">
-                            <div className="text-[11px] text-indigo-300 font-semibold uppercase tracking-wider">6-Mo Projected ARR</div>
-                            <div id="ds-kpi-arr" className="text-2xl font-bold font-mono text-white mt-1">₹3,75,00,000</div>
-                            <div className="text-[11px] text-emerald-400 mt-1 flex items-center gap-1">
-                                <i className="fa-solid fa-arrow-trend-up"></i> +59.5% Forecast Trajectory
-                            </div>
-                        </div>
-                        <div className="bg-gradient-to-br from-slate-900 to-indigo-950 text-white p-4 rounded-xl border border-indigo-900/60 shadow-sm">
-                            <div className="text-[11px] text-indigo-300 font-semibold uppercase tracking-wider">ML Accuracy & ROC-AUC</div>
-                            <div id="ds-kpi-acc" className="text-2xl font-bold font-mono text-cyan-300 mt-1">94.8% / 0.972</div>
-                            <div className="text-[11px] text-slate-300 mt-1 flex items-center gap-1">
-                                <i className="fa-solid fa-circle-check text-emerald-400"></i> F1-Score: 0.946 &bull; XGBoost
-                            </div>
-                        </div>
-                        <div className="bg-gradient-to-br from-slate-900 to-slate-950 text-white p-4 rounded-xl border border-slate-800 shadow-sm">
-                            <div className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider">Net Revenue Retention (NRR)</div>
-                            <div id="ds-kpi-nrr" className="text-2xl font-bold font-mono text-emerald-400 mt-1">118.5%</div>
-                            <div className="text-[11px] text-slate-400 mt-1">Top-Decile SaaS Expansion Rate</div>
-                        </div>
-                        <div className="bg-gradient-to-br from-slate-900 to-slate-950 text-white p-4 rounded-xl border border-slate-800 shadow-sm">
-                            <div className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider">Inference Latency & Drift</div>
-                            <div id="ds-kpi-latency" className="text-2xl font-bold font-mono text-purple-300 mt-1">18.4ms (P99)</div>
-                            <div className="text-[11px] text-emerald-400 mt-1">PSI: 0.021 (Zero Concept Drift)</div>
-                        </div>
-                    </div>
-
-                    {/* Row 1: Time-Series Revenue Forecast with 95% Confidence Bands & Churn Feature Importance */}
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                        <div className="lg:col-span-8 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-4">
-                                <div>
-                                    <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                                        <i className="fa-solid fa-chart-line text-indigo-600"></i> Predictive Revenue Forecast with 95% Confidence Interval Band (ARIMA / Holt-Winters)
-                                    </h3>
-                                    <p className="text-xs text-slate-500">Historical 6-Month Actuals vs. 6-Month Projected Mean with &plusmn;1.96&sigma; Statistical Upper & Lower Boundaries</p>
-                                </div>
-                                <span className="px-2.5 py-1 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded text-[11px] font-bold font-mono">
-                                    CMGR: +8.5%
-                                </span>
-                            </div>
-                            <div className="h-80 relative">
-                                <canvas id="chart-ds-revenue-forecast"></canvas>
-                            </div>
-                        </div>
-                        <div className="lg:col-span-4 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                            <h3 className="font-bold text-slate-900 text-sm mb-1 flex items-center gap-2">
-                                <i className="fa-solid fa-chart-simple text-amber-600"></i> Churn Feature Importance
-                            </h3>
-                            <p className="text-xs text-slate-500 mb-3">XGBoost Feature Gini Weights</p>
-                            <div className="h-80 relative">
-                                <canvas id="chart-ds-churn-features"></canvas>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Row 2: Customer Churn Probability Matrix & ML Confusion Matrix */}
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                        <div className="lg:col-span-8 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                            <div className="flex items-center justify-between mb-3">
-                                <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                                    <i className="fa-solid fa-users-viewfinder text-blue-600"></i> Predictive Client Retention & Churn Propensity Scoring
-                                </h3>
-                                <span className="text-xs text-slate-500">Avg Churn Probability: <strong className="text-slate-800">23.1%</strong></span>
-                            </div>
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-left text-xs">
-                                    <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] border-b">
-                                        <tr>
-                                            <th className="p-2.5">Enterprise Client</th>
-                                            <th className="p-2.5">Annual ARR</th>
-                                            <th className="p-2.5">Churn Probability</th>
-                                            <th className="p-2.5">Risk Tier</th>
-                                            <th className="p-2.5">NPS</th>
-                                            <th className="p-2.5">DSO Lag</th>
-                                            <th className="p-2.5 text-center">Intervention</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="table-ds-churn-clients" className="divide-y divide-slate-100">
-                                        {/* Loaded via JS */}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-
-                        <div className="lg:col-span-4 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                            <h3 className="font-bold text-slate-900 text-sm mb-2 flex items-center gap-2">
-                                <i className="fa-solid fa-microchip text-purple-600"></i> ML Confusion Matrix & ROC
-                            </h3>
-                            <div className="p-3 bg-slate-950 text-white rounded-xl font-mono text-[11px] mb-3">
-                                <div className="grid grid-cols-2 gap-2 text-center">
-                                    <div className="p-2 bg-emerald-950/60 border border-emerald-500/40 rounded">
-                                        <div className="text-[9px] text-emerald-400">True Positive (TP)</div>
-                                        <div className="text-base font-bold text-emerald-300">420</div>
-                                    </div>
-                                    <div className="p-2 bg-rose-950/60 border border-rose-500/40 rounded">
-                                        <div className="text-[9px] text-rose-400">False Positive (FP)</div>
-                                        <div className="text-base font-bold text-rose-300">22</div>
-                                    </div>
-                                    <div className="p-2 bg-amber-950/60 border border-amber-500/40 rounded">
-                                        <div className="text-[9px] text-amber-400">False Negative (FN)</div>
-                                        <div className="text-base font-bold text-amber-300">17</div>
-                                    </div>
-                                    <div className="p-2 bg-blue-950/60 border border-blue-500/40 rounded">
-                                        <div className="text-[9px] text-blue-400">True Negative (TN)</div>
-                                        <div className="text-base font-bold text-blue-300">341</div>
-                                    </div>
-                                </div>
-                            </div>
-                            <div className="h-44 relative">
-                                <canvas id="chart-ds-roc-curve"></canvas>
-                            </div>
-                        </div>
-                    </div>
+                <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
+                  <div className="text-xs text-purple-400 font-medium">Simulated Runway</div>
+                  <div className="text-base font-bold text-purple-400 mt-1">{simResult?.simulated_runway_months ?? '--'} Months</div>
                 </div>
+              </div>
+            </div>
 
-                {/* Tab 8: Decision Tower & Multi-Criteria Decision Analysis (MCDA) */}
-                <div id="analytics-pane-decision" style={{ display: activeTab === 'decision' ? 'block' : 'none' }} className="analytics-pane space-y-6">
-                    {/* Executive Header Banner */}
-                    <div className="p-5 bg-gradient-to-r from-blue-950 via-slate-900 to-indigo-950 text-white rounded-2xl border border-blue-800/40 shadow-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                        <div>
-                            <span className="px-2.5 py-0.5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30 uppercase tracking-wider">Analytic Hierarchy Process (AHP)</span>
-                            <h3 className="text-lg font-bold mt-1 text-white flex items-center gap-2">
-                                <i className="fa-solid fa-scale-balanced text-cyan-400"></i> Executive Decision-Making Control Tower & Strategic Scoring
-                            </h3>
-                            <p className="text-xs text-slate-300 mt-0.5">
-                                ASPERION DIGITAL TECHNOLOGIES (OPC) PRIVATE LIMITED &bull; Founder & Sole Director: <strong>Varadi Vijay</strong> &bull; CIN: <span className="font-mono text-cyan-300">U85500KA2026OPC222069</span>
-                            </p>
-                        </div>
-                        <div className="text-right">
-                            <div className="text-[10px] text-slate-400 uppercase font-semibold">Bayes Factor Confidence</div>
-                            <div className="text-xl font-bold font-mono text-emerald-400 mt-0.5">BF = 2.45 (Decisive Evidence)</div>
-                        </div>
-                    </div>
+            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+              <h3 className="font-bold text-slate-800 text-sm mb-1 flex items-center gap-2">
+                <i className="fa-solid fa-chart-line text-emerald-600"></i> Simulated 13-Week Cash Flow Trajectory
+              </h3>
+              <p className="text-xs text-slate-500 mb-4">Live updated curve reflecting adjusted collection velocity, expense savings, and retainers.</p>
+              <div className="h-80 relative"><canvas id="chart-sim-cashflow"></canvas></div>
+            </div>
+          </div>
+        )}
 
-                    {/* MCDA Strategic Matrix & Radar Chart */}
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                        <div className="lg:col-span-8 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                            <h3 className="font-bold text-slate-900 text-sm mb-1 flex items-center gap-2">
-                                <i className="fa-solid fa-ranking-star text-amber-600"></i> Strategic Initiatives Scoring Matrix (Multi-Criteria AHP)
-                            </h3>
-                            <p className="text-xs text-slate-500 mb-3">Weighted criteria: Financial ROI (30%), Strategic Alignment (25%), Execution Feasibility (20%), Compliance & Cyber (15%), Scalability (10%)</p>
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-left text-xs">
-                                    <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] border-b">
-                                        <tr>
-                                            <th className="p-2.5">Rank</th>
-                                            <th className="p-2.5">Strategic Initiative</th>
-                                            <th className="p-2.5">Budget</th>
-                                            <th className="p-2.5">Expected NPV</th>
-                                            <th className="p-2.5">Composite Score</th>
-                                            <th className="p-2.5">Risk Tier</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="table-mcda-initiatives" className="divide-y divide-slate-100 font-medium">
-                                        {/* Loaded via JS */}
-                                    </tbody>
-                                </table>
-                            </div>
+        {/* Tab 7: Data Science & ML Engine */}
+        {activeTab === 'datascience' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-gradient-to-br from-indigo-950 to-slate-900 text-white p-4 rounded-xl border border-indigo-900/60 shadow-sm">
+                <div className="text-[11px] text-indigo-300 font-semibold uppercase tracking-wider">6-Mo Projected ARR</div>
+                <div className="text-2xl font-bold font-mono text-white mt-1">
+                  {formatINR((dsRf?.forecast_mean?.[dsRf.forecast_mean.length - 1] ?? 3750000) * 12)}
+                </div>
+                <div className="text-[11px] text-emerald-400 mt-1 flex items-center gap-1">
+                  <i className="fa-solid fa-arrow-trend-up"></i> +{dsRf?.compound_monthly_growth_rate_pct ?? 8.5}% CMGR Trajectory
+                </div>
+              </div>
+              <div className="bg-gradient-to-br from-slate-900 to-indigo-950 text-white p-4 rounded-xl border border-indigo-900/60 shadow-sm">
+                <div className="text-[11px] text-indigo-300 font-semibold uppercase tracking-wider">ML Accuracy &amp; ROC-AUC</div>
+                <div className="text-2xl font-bold font-mono text-cyan-300 mt-1">
+                  {dsMl?.accuracy_pct ?? 94.8}% / {dsMl?.roc_auc ?? 0.972}
+                </div>
+                <div className="text-[11px] text-slate-300 mt-1">F1-Score: {dsMl?.f1_score ?? 0.946} &bull; XGBoost</div>
+              </div>
+              <div className="bg-gradient-to-br from-slate-900 to-slate-950 text-white p-4 rounded-xl border border-slate-800 shadow-sm">
+                <div className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider">Net Revenue Retention (NRR)</div>
+                <div className="text-2xl font-bold font-mono text-emerald-400 mt-1">{dsChurn?.net_revenue_retention_pct ?? 118.5}%</div>
+                <div className="text-[11px] text-slate-400 mt-1">Top-Decile SaaS Expansion Rate</div>
+              </div>
+              <div className="bg-gradient-to-br from-slate-900 to-slate-950 text-white p-4 rounded-xl border border-slate-800 shadow-sm">
+                <div className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider">Inference Latency &amp; Drift</div>
+                <div className="text-2xl font-bold font-mono text-purple-300 mt-1">{dsMl?.inference_latency_p99_ms ?? 18.4}ms (P99)</div>
+                <div className="text-[11px] text-emerald-400 mt-1">PSI: {dsMl?.population_stability_drift_index ?? 0.021} ({dsMl?.drift_status ?? 'STABLE'})</div>
+              </div>
+            </div>
 
-                            {/* Recommendation Callout */}
-                            <div className="mt-4 p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-start gap-3">
-                                <i className="fa-solid fa-circle-check text-emerald-600 text-base mt-0.5"></i>
-                                <div className="text-xs text-emerald-950">
-                                    <div className="font-bold text-emerald-900">Recommended Executive Decision:</div>
-                                    <div id="mcda-recommendation-text" className="text-emerald-800 mt-0.5">
-                                        ISO 42001 AI Management System Certification yields the highest composite score (92.4/100) with low regulatory friction and decisive customer trust dividend.
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-8 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <div className="flex justify-between items-center mb-4">
+                  <div>
+                    <h3 className="font-bold text-slate-900 text-sm">Predictive Revenue Forecast with 95% Confidence Interval Band</h3>
+                    <p className="text-xs text-slate-500">Historical 6-Month Actuals vs. 6-Month Projected Mean (&plusmn;1.96&sigma;)</p>
+                  </div>
+                  <span className="px-2.5 py-1 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded text-[11px] font-bold font-mono">
+                    CMGR: +{dsRf?.compound_monthly_growth_rate_pct ?? 8.5}%
+                  </span>
+                </div>
+                <div className="h-80 relative"><canvas id="chart-ds-revenue-forecast"></canvas></div>
+              </div>
+              <div className="lg:col-span-4 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <h3 className="font-bold text-slate-900 text-sm mb-1">Churn Feature Importance</h3>
+                <p className="text-xs text-slate-500 mb-3">XGBoost Feature Gini Weights</p>
+                <div className="h-80 relative"><canvas id="chart-ds-churn-features"></canvas></div>
+              </div>
+            </div>
 
-                        <div className="lg:col-span-4 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                            <h3 className="font-bold text-slate-900 text-sm mb-2 flex items-center gap-2">
-                                <i className="fa-solid fa-crosshairs text-blue-600"></i> Initiative Multi-Axis Radar
-                            </h3>
-                            <div className="h-72 relative">
-                                <canvas id="chart-mcda-radar"></canvas>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Capital Allocation & Growth Sensitivity Sandbox */}
-                    <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl p-6 shadow-xl border border-indigo-900/40">
-                        <div className="flex items-center justify-between mb-4 border-b border-indigo-800/40 pb-3">
-                            <div>
-                                <h3 className="text-base font-bold text-cyan-300 flex items-center gap-2">
-                                    <i className="fa-solid fa-sliders"></i> Multi-Variable Capital Allocation & Unit Economics Simulator
-                                </h3>
-                                <p className="text-xs text-slate-300">Model strategic headcount hiring, AI GPU compute, and pricing elasticity to evaluate Rule of 40 and treasury runway.</p>
-                            </div>
-                            <span className="text-xs bg-indigo-900 text-cyan-300 px-3 py-1 rounded-full font-mono">Live Strategic Engine</span>
-                        </div>
-
-                        {/* 4 Sliders */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-                            <div className="bg-slate-800/70 p-3.5 rounded-xl border border-slate-700">
-                                <div className="flex justify-between items-center mb-1.5">
-                                    <label className="text-xs font-semibold text-slate-300">Headcount Additions</label>
-                                    <span id="slider-val-cap-head" className="text-xs font-bold font-mono text-cyan-400">+4 Engineers</span>
-                                </div>
-                                <input id="slider-cap-head" type="range" min="0" max="10" step="1" defaultValue="4" onInput={() => {}} className="w-full accent-cyan-500 cursor-pointer" />
-                                <div className="text-[10px] text-slate-400 mt-1">₹1.05L avg monthly cost/head</div>
-                            </div>
-
-                            <div className="bg-slate-800/70 p-3.5 rounded-xl border border-slate-700">
-                                <div className="flex justify-between items-center mb-1.5">
-                                    <label className="text-xs font-semibold text-slate-300">AI Compute / GPU Cloud</label>
-                                    <span id="slider-val-cap-gpu" className="text-xs font-bold font-mono text-purple-400">₹3,00,000/m</span>
-                                </div>
-                                <input id="slider-cap-gpu" type="range" min="50000" max="1000000" step="50000" defaultValue="300000" onInput={() => {}} className="w-full accent-purple-500 cursor-pointer" />
-                                <div className="text-[10px] text-slate-400 mt-1">Model fine-tuning & inference</div>
-                            </div>
-
-                            <div className="bg-slate-800/70 p-3.5 rounded-xl border border-slate-700">
-                                <div className="flex justify-between items-center mb-1.5">
-                                    <label className="text-xs font-semibold text-slate-300">Enterprise Sales Spend</label>
-                                    <span id="slider-val-cap-sales" className="text-xs font-bold font-mono text-emerald-400">₹2,00,000/m</span>
-                                </div>
-                                <input id="slider-cap-sales" type="range" min="50000" max="500000" step="50000" defaultValue="200000" onInput={() => {}} className="w-full accent-emerald-500 cursor-pointer" />
-                                <div className="text-[10px] text-slate-400 mt-1">Drives new MRR pipeline</div>
-                            </div>
-
-                            <div className="bg-slate-800/70 p-3.5 rounded-xl border border-slate-700">
-                                <div className="flex justify-between items-center mb-1.5">
-                                    <label className="text-xs font-semibold text-slate-300">Pricing Tier Adjustment</label>
-                                    <span id="slider-val-cap-price" className="text-xs font-bold font-mono text-amber-400">+15%</span>
-                                </div>
-                                <input id="slider-cap-price" type="range" min="-10" max="30" step="5" defaultValue="15" onInput={() => {}} className="w-full accent-amber-500 cursor-pointer" />
-                                <div className="text-[10px] text-slate-400 mt-1">Enterprise contract price elasticity</div>
-                            </div>
-                        </div>
-
-                        {/* Real-Time Metrics Output Grid */}
-                        <div className="grid grid-cols-2 md:grid-cols-6 gap-3 text-center mb-4">
-                            <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
-                                <div className="text-[10px] text-slate-400 font-medium">New Monthly Burn</div>
-                                <div id="cap-sim-burn" className="text-sm font-bold text-slate-200 mt-1 font-mono">₹12,70,000</div>
-                            </div>
-                            <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
-                                <div className="text-[10px] text-purple-400 font-medium">Simulated Runway</div>
-                                <div id="cap-sim-runway" className="text-sm font-bold text-purple-300 mt-1 font-mono">22.4 Months</div>
-                            </div>
-                            <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
-                                <div className="text-[10px] text-emerald-400 font-medium">Projected ARR</div>
-                                <div id="cap-sim-arr" className="text-sm font-bold text-emerald-300 mt-1 font-mono">₹1.27 Cr</div>
-                            </div>
-                            <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
-                                <div className="text-[10px] text-cyan-400 font-medium">Rule of 40 Score</div>
-                                <div id="cap-sim-rule40" className="text-sm font-bold text-cyan-300 mt-1 font-mono">54.2% (Pass)</div>
-                            </div>
-                            <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
-                                <div className="text-[10px] text-amber-400 font-medium">LTV : CAC Ratio</div>
-                                <div id="cap-sim-ltvcac" className="text-sm font-bold text-amber-300 mt-1 font-mono">1 : 4.8</div>
-                            </div>
-                            <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
-                                <div className="text-[10px] text-rose-400 font-medium">Payback Period</div>
-                                <div id="cap-sim-payback" className="text-sm font-bold text-rose-300 mt-1 font-mono">5.2 Months</div>
-                            </div>
-                        </div>
-
-                        {/* Guidance Banner */}
-                        <div id="cap-sim-guidance" className="p-3 bg-indigo-900/50 border border-indigo-700/50 rounded-xl text-xs text-indigo-200 flex items-center justify-between">
-                            <span className="flex items-center gap-2">
-                                <i className="fa-solid fa-circle-check text-emerald-400"></i>
-                                <span><strong>OPTIMAL_EXPANSION:</strong> Robust unit economics and sustainable treasury runway. Approved for strategic execution.</span>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-8 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="font-bold text-slate-900 text-sm">Predictive Client Retention &amp; Churn Propensity Scoring</h3>
+                  <span className="text-xs text-slate-500">Avg Churn: <strong className="text-slate-800">{dsChurn?.average_churn_probability_pct ?? 23.1}%</strong></span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] border-b">
+                      <tr>
+                        <th className="p-2.5">Enterprise Client</th>
+                        <th className="p-2.5">Annual ARR</th>
+                        <th className="p-2.5">Churn Prob.</th>
+                        <th className="p-2.5">Risk Tier</th>
+                        <th className="p-2.5">NPS</th>
+                        <th className="p-2.5">DSO Lag</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {(dsChurn?.clients || []).map((cl: any, idx: number) => (
+                        <tr key={idx} className="hover:bg-slate-50">
+                          <td className="p-2.5 font-bold text-slate-900">{cl.client_name}</td>
+                          <td className="p-2.5 font-mono">{formatINR(cl.arr_inr)}</td>
+                          <td className="p-2.5 font-mono font-bold text-indigo-700">{cl.churn_probability_pct}%</td>
+                          <td className="p-2.5">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${cl.risk_tier === 'High Risk' ? 'bg-rose-100 text-rose-800' : cl.risk_tier === 'Moderate Risk' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                              {cl.risk_tier}
                             </span>
-                            <span className="font-mono text-[11px] text-slate-400">Varadi Vijay, Director</span>
-                        </div>
-                    </div>
+                          </td>
+                          <td className="p-2.5 font-mono">{cl.nps_satisfaction}</td>
+                          <td className="p-2.5 font-mono">{cl.dso_payment_days}d</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
+              </div>
 
-                {/* Tab 9: Monte Carlo Risk & Delivery Simulation */}
-                <div id="analytics-pane-montecarlo" style={{ display: activeTab === 'montecarlo' ? 'block' : 'none' }} className="analytics-pane space-y-6">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                            <div className="text-[11px] text-slate-400 font-semibold uppercase">P50 Expected Duration</div>
-                            <div id="mc-kpi-p50" className="text-2xl font-bold font-mono text-slate-900 mt-1">82.5 Days</div>
-                            <div className="text-[11px] text-slate-500 mt-1">Median Statistical Delivery</div>
-                        </div>
-                        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                            <div className="text-[11px] text-slate-400 font-semibold uppercase">P80 High-Confidence Target</div>
-                            <div id="mc-kpi-p80" className="text-2xl font-bold font-mono text-blue-700 mt-1">88.0 Days</div>
-                            <div className="text-[11px] text-blue-600 mt-1">80% Probability of Early/On-Time</div>
-                        </div>
-                        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                            <div className="text-[11px] text-slate-400 font-semibold uppercase">P95 Contractual SLA Target</div>
-                            <div id="mc-kpi-p95" className="text-2xl font-bold font-mono text-emerald-700 mt-1">94.5 Days</div>
-                            <div className="text-[11px] text-emerald-600 mt-1">Zero-Failure SLA Boundary</div>
-                        </div>
-                        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                            <div className="text-[11px] text-slate-400 font-semibold uppercase">Budget Value at Risk (VaR 95%)</div>
-                            <div id="mc-kpi-var" className="text-2xl font-bold font-mono text-rose-700 mt-1">₹4,20,000</div>
-                            <div className="text-[11px] text-emerald-600 mt-1">Contingency Reserve: 107% Covered</div>
-                        </div>
-                    </div>
-
-                    {/* Monte Carlo Bell Curve & CDF Chart */}
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                        <div className="lg:col-span-8 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                            <div className="flex items-center justify-between mb-3">
-                                <div>
-                                    <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                                        <i className="fa-solid fa-dice-d20 text-purple-600"></i> 1,000-Iteration Monte Carlo Schedule Probability Distribution (Days)
-                                    </h3>
-                                    <p className="text-xs text-slate-500">Stochastic Beta-PERT modeling task duration uncertainties, critical paths, and resource dependencies</p>
-                                </div>
-                                <span className="px-2.5 py-1 bg-purple-50 text-purple-700 border border-purple-200 rounded text-[11px] font-bold font-mono">1,000 Trials</span>
-                            </div>
-                            <div className="h-80 relative">
-                                <canvas id="chart-mc-distribution"></canvas>
-                            </div>
-                        </div>
-                        <div className="lg:col-span-4 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                            <h3 className="font-bold text-slate-900 text-sm mb-1 flex items-center gap-2">
-                                <i className="fa-solid fa-wave-square text-indigo-600"></i> Cumulative Probability (CDF)
-                            </h3>
-                            <p className="text-xs text-slate-500 mb-3">Likelihood of project completion by day</p>
-                            <div className="h-80 relative">
-                                <canvas id="chart-mc-cdf"></canvas>
-                            </div>
-                        </div>
-                    </div>
+              <div className="lg:col-span-4 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <h3 className="font-bold text-slate-900 text-sm mb-2">ML Confusion Matrix &amp; ROC</h3>
+                <div className="p-3 bg-slate-950 text-white rounded-xl font-mono text-[11px] mb-3 grid grid-cols-2 gap-2 text-center">
+                  <div className="p-2 bg-emerald-950/60 border border-emerald-500/40 rounded">
+                    <div className="text-[9px] text-emerald-400">True Positive</div>
+                    <div className="text-base font-bold text-emerald-300">{dsMl?.confusion_matrix?.true_positive ?? 420}</div>
+                  </div>
+                  <div className="p-2 bg-rose-950/60 border border-rose-500/40 rounded">
+                    <div className="text-[9px] text-rose-400">False Positive</div>
+                    <div className="text-base font-bold text-rose-300">{dsMl?.confusion_matrix?.false_positive ?? 22}</div>
+                  </div>
+                  <div className="p-2 bg-amber-950/60 border border-amber-500/40 rounded">
+                    <div className="text-[9px] text-amber-400">False Negative</div>
+                    <div className="text-base font-bold text-amber-300">{dsMl?.confusion_matrix?.false_negative ?? 17}</div>
+                  </div>
+                  <div className="p-2 bg-blue-950/60 border border-blue-500/40 rounded">
+                    <div className="text-[9px] text-blue-400">True Negative</div>
+                    <div className="text-base font-bold text-blue-300">{dsMl?.confusion_matrix?.true_negative ?? 341}</div>
+                  </div>
                 </div>
+                <div className="h-44 relative"><canvas id="chart-ds-roc-curve"></canvas></div>
+              </div>
+            </div>
+          </div>
+        )}
 
-                {/* Tab 10: Executive Infographics & Board Intelligence Brief */}
-                <div id="analytics-pane-infographics" style={{ display: activeTab === 'infographics' ? 'block' : 'none' }} className="analytics-pane space-y-6">
-                    {/* Board Brief Header */}
-                    <div className="p-6 bg-gradient-to-r from-slate-900 via-teal-950 to-slate-900 text-white rounded-2xl border border-teal-800/40 shadow-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                        <div>
-                            <span className="px-2.5 py-0.5 rounded text-[10px] font-bold bg-teal-500/20 text-teal-300 border border-teal-500/30 uppercase tracking-wider">Board Intelligence Brief</span>
-                            <h3 className="text-xl font-bold mt-1 text-white flex items-center gap-2">
-                                <i className="fa-solid fa-shapes text-teal-400"></i> Executive Decision Infographics & Corporate Health Matrix
-                            </h3>
-                            <p className="text-xs text-slate-300 mt-1">
-                                <strong>ASPERION DIGITAL TECHNOLOGIES (OPC) PRIVATE LIMITED</strong> &bull; CIN: <span className="font-mono text-teal-300">U85500KA2026OPC222069</span> &bull; Director: <strong>Varadi Vijay</strong>
-                            </p>
-                        </div>
-                        <div className="text-right p-3 bg-white/5 rounded-xl border border-white/10">
-                            <div className="text-[10px] text-teal-300 uppercase font-bold">Enterprise Health Composite Index</div>
-                            <div className="text-2xl font-bold font-mono text-emerald-400 mt-0.5">96.4 / 100</div>
-                            <div className="text-[10px] text-slate-300">Grade: Elite A+ &bull; Top 2% SaaS Benchmark</div>
-                        </div>
-                    </div>
-
-                    {/* 6 High-Impact Visual Infographic Cards Grid */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                        {/* Card 1: Rule of 40 */}
-                        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition">
-                            <div className="flex items-center justify-between mb-3">
-                                <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-600 text-lg">
-                                    <i className="fa-solid fa-chart-line-up"></i>
-                                </div>
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Exceeds Benchmark</span>
-                            </div>
-                            <div className="text-xs text-slate-400 font-semibold uppercase">Rule of 40 SaaS Index</div>
-                            <div className="text-2xl font-bold font-mono text-slate-900 mt-1">58.5%</div>
-                            <div className="text-xs text-slate-500 mt-1.5 border-t pt-2">
-                                34.2% ARR Growth + 24.3% Operating Margin. Target &gt; 40%.
-                            </div>
-                        </div>
-
-                        {/* Card 2: LTV:CAC */}
-                        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition">
-                            <div className="flex items-center justify-between mb-3">
-                                <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center text-blue-600 text-lg">
-                                    <i className="fa-solid fa-sack-dollar"></i>
-                                </div>
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">Top-Quartile</span>
-                            </div>
-                            <div className="text-xs text-slate-400 font-semibold uppercase">LTV : CAC Unit Economics</div>
-                            <div className="text-2xl font-bold font-mono text-slate-900 mt-1">1 : 5.2</div>
-                            <div className="text-xs text-slate-500 mt-1.5 border-t pt-2">
-                                Payback Period: 5.8 Months. Exceptionally capital-efficient.
-                            </div>
-                        </div>
-
-                        {/* Card 3: Zero-Trust Security */}
-                        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition">
-                            <div className="flex items-center justify-between mb-3">
-                                <div className="w-10 h-10 rounded-xl bg-purple-100 flex items-center justify-center text-purple-600 text-lg">
-                                    <i className="fa-solid fa-shield-halved"></i>
-                                </div>
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">Zero Critical CVEs</span>
-                            </div>
-                            <div className="text-xs text-slate-400 font-semibold uppercase">Zero-Trust Posture</div>
-                            <div className="text-2xl font-bold font-mono text-slate-900 mt-1">99.4%</div>
-                            <div className="text-xs text-slate-500 mt-1.5 border-t pt-2">
-                                100% Passkey/MFA adoption &bull; CERT-In 6-Hour SLA verified.
-                            </div>
-                        </div>
-
-                        {/* Card 4: Human Capital Efficiency */}
-                        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition">
-                            <div className="flex items-center justify-between mb-3">
-                                <div className="w-10 h-10 rounded-xl bg-indigo-100 flex items-center justify-center text-indigo-600 text-lg">
-                                    <i className="fa-solid fa-brain-circuit"></i>
-                                </div>
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">+18.2% YoY</span>
-                            </div>
-                            <div className="text-xs text-slate-400 font-semibold uppercase">Talent Productivity</div>
-                            <div className="text-2xl font-bold font-mono text-slate-900 mt-1">₹28.5L / Head</div>
-                            <div className="text-xs text-slate-500 mt-1.5 border-t pt-2">
-                                68.4% AI-assisted workflow automation multiplier.
-                            </div>
-                        </div>
-
-                        {/* Card 5: Statutory Governance */}
-                        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition">
-                            <div className="flex items-center justify-between mb-3">
-                                <div className="w-10 h-10 rounded-xl bg-teal-100 flex items-center justify-center text-teal-600 text-lg">
-                                    <i className="fa-solid fa-scale-balanced"></i>
-                                </div>
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-teal-700 border border-teal-200">Zero Penalties</span>
-                            </div>
-                            <div className="text-xs text-slate-400 font-semibold uppercase">Statutory Compliance</div>
-                            <div className="text-2xl font-bold font-mono text-slate-900 mt-1">100.0%</div>
-                            <div className="text-xs text-slate-500 mt-1.5 border-t pt-2">
-                                MCA, GST, EPFO PF, PT & Secretarial clean ledger.
-                            </div>
-                        </div>
-
-                        {/* Card 6: Sprint Execution */}
-                        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition">
-                            <div className="flex items-center justify-between mb-3">
-                                <div className="w-10 h-10 rounded-xl bg-cyan-100 flex items-center justify-center text-cyan-600 text-lg">
-                                    <i className="fa-solid fa-crosshairs"></i>
-                                </div>
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-50 text-cyan-700 border border-cyan-200">High Predictability</span>
-                            </div>
-                            <div className="text-xs text-slate-400 font-semibold uppercase">Sprint Execution Ratio</div>
-                            <div className="text-2xl font-bold font-mono text-slate-900 mt-1">95.6%</div>
-                            <div className="text-xs text-slate-500 mt-1.5 border-t pt-2">
-                                Story points committed vs delivered completion velocity.
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Core Decision-Making Principles Callout */}
-                    <div className="p-5 bg-slate-900 text-white rounded-2xl border border-slate-800">
-                        <h4 className="font-bold text-sm text-cyan-300 mb-2 flex items-center gap-2">
-                            <i className="fa-solid fa-compass"></i> Core Analytical Decision-Making Principles
-                        </h4>
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-300">
-                            <div className="p-3 bg-slate-800/60 rounded-xl border border-slate-700/60">
-                                <strong className="text-white block mb-1">1. Bayes Evidence Threshold</strong>
-                                Require Bayes Factor BF &gt; 2.0 and positive expected NPV before approving major capital or infrastructure outlays.
-                            </div>
-                            <div className="p-3 bg-slate-800/60 rounded-xl border border-slate-700/60">
-                                <strong className="text-white block mb-1">2. Zero-Debt Treasury</strong>
-                                Maintain 100% self-sustaining operations funded purely by retained client revenue and positive net cash flow.
-                            </div>
-                            <div className="p-3 bg-slate-800/60 rounded-xl border border-slate-700/60">
-                                <strong className="text-white block mb-1">3. Automated Verification</strong>
-                                Continuous automated test suites (190+ green tests) ensuring zero functional regressions across enterprise systems.
-                            </div>
-                        </div>
-                    </div>
+        {/* Tab 8: Decision Tower & MCDA */}
+        {activeTab === 'decision' && (
+          <div className="space-y-6">
+            <div className="p-5 bg-gradient-to-r from-blue-950 via-slate-900 to-indigo-950 text-white rounded-2xl border border-blue-800/40 shadow-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+              <div>
+                <span className="px-2.5 py-0.5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30 uppercase tracking-wider">Analytic Hierarchy Process (AHP)</span>
+                <h3 className="text-lg font-bold mt-1 text-white flex items-center gap-2">
+                  <i className="fa-solid fa-scale-balanced text-cyan-400"></i> Executive Decision-Making Control Tower &amp; Strategic Scoring
+                </h3>
+                <p className="text-xs text-slate-300 mt-0.5">
+                  {mcdaData?.corporate_entity || 'ASPERION DIGITAL TECHNOLOGIES (OPC) PRIVATE LIMITED'} &bull; Director: <strong>{mcdaData?.director || 'Varadi Vijay'}</strong>
+                </p>
+              </div>
+              <div className="text-right">
+                <div className="text-[10px] text-slate-400 uppercase font-semibold">Bayes Factor Confidence</div>
+                <div className="text-xl font-bold font-mono text-emerald-400 mt-0.5">
+                  BF = {mcdaData?.ranked_initiatives?.[0]?.bayes_factor_confidence ?? 2.47} (Decisive)
                 </div>
-            </section>
+              </div>
+            </div>
 
-            
-            {/* 13. Internal Cross-Departmental Service Desk & Alerts */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-8 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <h3 className="font-bold text-slate-900 text-sm mb-1">Strategic Initiatives Scoring Matrix (Multi-Criteria AHP)</h3>
+                <p className="text-xs text-slate-500 mb-3">Financial ROI (30%), Strategic Alignment (25%), Feasibility (20%), Compliance (15%), Scalability (10%)</p>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] border-b">
+                      <tr>
+                        <th className="p-2.5">Rank</th>
+                        <th className="p-2.5">Strategic Initiative</th>
+                        <th className="p-2.5">Budget</th>
+                        <th className="p-2.5">Expected NPV</th>
+                        <th className="p-2.5">Score</th>
+                        <th className="p-2.5">Risk</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 font-medium">
+                      {(mcdaData?.ranked_initiatives || []).map((init: any) => (
+                        <tr key={init.id} className="hover:bg-slate-50">
+                          <td className="p-2.5 font-mono font-bold text-indigo-700">#{init.priority_rank}</td>
+                          <td className="p-2.5 font-bold text-slate-900">{init.name}</td>
+                          <td className="p-2.5 font-mono">{formatINR(init.budget_inr)}</td>
+                          <td className="p-2.5 font-mono text-emerald-700">{formatINR(init.expected_npv_inr)}</td>
+                          <td className="p-2.5 font-mono font-bold text-blue-700">{init.composite_mcda_score}/100</td>
+                          <td className="p-2.5">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${init.risk_tier === 'Low Risk' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                              {init.risk_tier}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="mt-4 p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-start gap-3">
+                  <i className="fa-solid fa-circle-check text-emerald-600 text-base mt-0.5"></i>
+                  <div className="text-xs text-emerald-950">
+                    <div className="font-bold text-emerald-900">Recommended Executive Decision:</div>
+                    <div className="text-emerald-800 mt-0.5">{mcdaData?.decision_rationale}</div>
+                  </div>
+                </div>
+              </div>
+              <div className="lg:col-span-4 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <h3 className="font-bold text-slate-900 text-sm mb-2">Initiative Multi-Axis Radar</h3>
+                <div className="h-72 relative"><canvas id="chart-mcda-radar"></canvas></div>
+              </div>
+            </div>
+
+            <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl p-6 shadow-xl border border-indigo-900/40">
+              <div className="flex items-center justify-between mb-4 border-b border-indigo-800/40 pb-3">
+                <div>
+                  <h3 className="text-base font-bold text-cyan-300 flex items-center gap-2">
+                    <i className="fa-solid fa-sliders"></i> Multi-Variable Capital Allocation &amp; Unit Economics Simulator
+                  </h3>
+                  <p className="text-xs text-slate-300">Model strategic headcount hiring, AI GPU compute, and pricing elasticity to evaluate Rule of 40 and treasury runway.</p>
+                </div>
+                <span className="text-xs bg-indigo-900 text-cyan-300 px-3 py-1 rounded-full font-mono">Live Strategic Engine</span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                <div className="bg-slate-800/70 p-3.5 rounded-xl border border-slate-700">
+                  <div className="flex justify-between items-center mb-1.5">
+                    <label className="text-xs font-semibold text-slate-300">Headcount Additions</label>
+                    <span className="text-xs font-bold font-mono text-cyan-400">+{capHead} Engineers</span>
+                  </div>
+                  <input type="range" min="0" max="10" step="1" value={capHead} onChange={(e) => setCapHead(Number(e.target.value))} className="w-full accent-cyan-500 cursor-pointer" />
+                </div>
+                <div className="bg-slate-800/70 p-3.5 rounded-xl border border-slate-700">
+                  <div className="flex justify-between items-center mb-1.5">
+                    <label className="text-xs font-semibold text-slate-300">AI Compute / GPU Cloud</label>
+                    <span className="text-xs font-bold font-mono text-purple-400">{formatINR(capGpu)}/m</span>
+                  </div>
+                  <input type="range" min="50000" max="1000000" step="50000" value={capGpu} onChange={(e) => setCapGpu(Number(e.target.value))} className="w-full accent-purple-500 cursor-pointer" />
+                </div>
+                <div className="bg-slate-800/70 p-3.5 rounded-xl border border-slate-700">
+                  <div className="flex justify-between items-center mb-1.5">
+                    <label className="text-xs font-semibold text-slate-300">Enterprise Sales Spend</label>
+                    <span className="text-xs font-bold font-mono text-emerald-400">{formatINR(capSales)}/m</span>
+                  </div>
+                  <input type="range" min="50000" max="500000" step="50000" value={capSales} onChange={(e) => setCapSales(Number(e.target.value))} className="w-full accent-emerald-500 cursor-pointer" />
+                </div>
+                <div className="bg-slate-800/70 p-3.5 rounded-xl border border-slate-700">
+                  <div className="flex justify-between items-center mb-1.5">
+                    <label className="text-xs font-semibold text-slate-300">Pricing Tier Adjustment</label>
+                    <span className="text-xs font-bold font-mono text-amber-400">{capPrice >= 0 ? `+${capPrice}%` : `${capPrice}%`}</span>
+                  </div>
+                  <input type="range" min="-10" max="30" step="5" value={capPrice} onChange={(e) => setCapPrice(Number(e.target.value))} className="w-full accent-amber-500 cursor-pointer" />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 md:grid-cols-6 gap-3 text-center mb-4">
+                <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
+                  <div className="text-[10px] text-slate-400 font-medium">New Monthly Burn</div>
+                  <div className="text-sm font-bold text-slate-200 mt-1 font-mono">{formatINR(capResult?.treasury_impact?.new_monthly_burn_inr ?? 1270000)}</div>
+                </div>
+                <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
+                  <div className="text-[10px] text-purple-400 font-medium">Simulated Runway</div>
+                  <div className="text-sm font-bold text-purple-300 mt-1 font-mono">{capResult?.treasury_impact?.simulated_runway_months ?? 22.4} Months</div>
+                </div>
+                <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
+                  <div className="text-[10px] text-emerald-400 font-medium">Projected ARR</div>
+                  <div className="text-sm font-bold text-emerald-300 mt-1 font-mono">{formatINR(capResult?.growth_and_unit_economics?.projected_arr_inr ?? 12700000)}</div>
+                </div>
+                <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
+                  <div className="text-[10px] text-cyan-400 font-medium">Rule of 40 Score</div>
+                  <div className="text-sm font-bold text-cyan-300 mt-1 font-mono">
+                    {capResult?.growth_and_unit_economics?.rule_of_40_score ?? 54.2}% ({capResult?.growth_and_unit_economics?.rule_of_40_pass ? 'Pass' : 'Watch'})
+                  </div>
+                </div>
+                <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
+                  <div className="text-[10px] text-amber-400 font-medium">LTV : CAC Ratio</div>
+                  <div className="text-sm font-bold text-amber-300 mt-1 font-mono">{capResult?.growth_and_unit_economics?.ltv_to_cac_ratio ?? '1 : 4.8'}</div>
+                </div>
+                <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
+                  <div className="text-[10px] text-rose-400 font-medium">Payback Period</div>
+                  <div className="text-sm font-bold text-rose-300 mt-1 font-mono">{capResult?.growth_and_unit_economics?.payback_period_months ?? 5.2} Months</div>
+                </div>
+              </div>
+
+              <div className="p-3 bg-indigo-900/50 border border-indigo-700/50 rounded-xl text-xs text-indigo-200 flex items-center justify-between">
+                <span className="flex items-center gap-2">
+                  <i className="fa-solid fa-circle-check text-emerald-400"></i>
+                  <span>
+                    <strong>{capResult?.executive_recommendation?.flag || 'OPTIMAL_EXPANSION'}:</strong>{' '}
+                    {capResult?.executive_recommendation?.guidance || 'Robust unit economics and sustainable treasury runway.'}
+                  </span>
+                </span>
+                <span className="font-mono text-[11px] text-slate-400">{capResult?.executive_recommendation?.director || 'Varadi Vijay'}</span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 9: Monte Carlo Risk Simulation */}
+        {activeTab === 'montecarlo' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <div className="text-[11px] text-slate-400 font-semibold uppercase">P50 Expected Duration</div>
+                <div className="text-2xl font-bold font-mono text-slate-900 mt-1">{mcP?.p50_expected_days ?? 82.5} Days</div>
+                <div className="text-[11px] text-slate-500 mt-1">Median Statistical Delivery</div>
+              </div>
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <div className="text-[11px] text-slate-400 font-semibold uppercase">P80 High-Confidence Target</div>
+                <div className="text-2xl font-bold font-mono text-blue-700 mt-1">{mcP?.p80_high_confidence_days ?? 88.0} Days</div>
+                <div className="text-[11px] text-blue-600 mt-1">80% Probability On-Time</div>
+              </div>
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <div className="text-[11px] text-slate-400 font-semibold uppercase">P95 Contractual SLA Target</div>
+                <div className="text-2xl font-bold font-mono text-emerald-700 mt-1">{mcP?.p95_contractual_sla_days ?? 94.5} Days</div>
+                <div className="text-[11px] text-emerald-600 mt-1">Zero-Failure SLA Boundary</div>
+              </div>
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <div className="text-[11px] text-slate-400 font-semibold uppercase">Budget Value at Risk (VaR 95%)</div>
+                <div className="text-2xl font-bold font-mono text-rose-700 mt-1">{formatINR(mcVar?.value_at_risk_95_inr ?? 420000)}</div>
+                <div className="text-[11px] text-emerald-600 mt-1">Contingency Reserve: {Math.round((mcVar?.reserve_coverage_ratio ?? 1.07) * 100)}% Covered</div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-8 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <div className="flex items-center justify-between mb-3">
+                  <div>
+                    <h3 className="font-bold text-slate-900 text-sm">1,000-Iteration Monte Carlo Schedule Probability Distribution (Days)</h3>
+                    <p className="text-xs text-slate-500">Stochastic Beta-PERT modeling task duration uncertainties and resource dependencies</p>
+                  </div>
+                  <span className="px-2.5 py-1 bg-purple-50 text-purple-700 border border-purple-200 rounded text-[11px] font-bold font-mono">
+                    {mcData?.simulation_parameters?.total_iterations ?? 1000} Trials
+                  </span>
+                </div>
+                <div className="h-80 relative"><canvas id="chart-mc-distribution"></canvas></div>
+              </div>
+              <div className="lg:col-span-4 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <h3 className="font-bold text-slate-900 text-sm mb-1">Cumulative Probability (CDF)</h3>
+                <p className="text-xs text-slate-500 mb-3">Likelihood of project completion by day</p>
+                <div className="h-80 relative"><canvas id="chart-mc-cdf"></canvas></div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 10: Executive Infographics */}
+        {activeTab === 'infographics' && (
+          <div className="space-y-6">
+            <div className="p-6 bg-gradient-to-r from-slate-900 via-teal-950 to-slate-900 text-white rounded-2xl border border-teal-800/40 shadow-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+              <div>
+                <span className="px-2.5 py-0.5 rounded text-[10px] font-bold bg-teal-500/20 text-teal-300 border border-teal-500/30 uppercase tracking-wider">Board Intelligence Brief</span>
+                <h3 className="text-xl font-bold mt-1 text-white flex items-center gap-2">
+                  <i className="fa-solid fa-shapes text-teal-400"></i> Executive Decision Infographics &amp; Corporate Health Matrix
+                </h3>
+                <p className="text-xs text-slate-300 mt-1">
+                  <strong>{infoData?.entity || 'ASPERION DIGITAL TECHNOLOGIES (OPC) PRIVATE LIMITED'}</strong> &bull; CIN: <span className="font-mono text-teal-300">U85500KA2026OPC222069</span> &bull; Director: <strong>Varadi Vijay</strong>
+                </p>
+              </div>
+              <div className="text-right p-3 bg-white/5 rounded-xl border border-white/10">
+                <div className="text-[10px] text-teal-300 uppercase font-bold">Enterprise Health Composite Index</div>
+                <div className="text-2xl font-bold font-mono text-emerald-400 mt-0.5">
+                  {infoData?.composite_health_index?.score ?? 96.4} / 100
+                </div>
+                <div className="text-[10px] text-slate-300">
+                  Grade: {infoData?.composite_health_index?.grade ?? 'Elite A+'}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {(infoData?.key_infographics || [
+                { title: 'Rule of 40 SaaS Index', value: '58.5%', badge: 'Exceeds Benchmark', detail: '34.2% ARR Growth + 24.3% Operating Margin. Target > 40%.' },
+                { title: 'LTV : CAC Unit Economics', value: '1 : 5.2', badge: 'Top-Quartile', detail: 'Payback Period: 5.8 Months. Exceptionally capital-efficient.' },
+                { title: 'Zero-Trust Posture', value: '99.4%', badge: 'Zero Critical CVEs', detail: '100% Passkey/MFA adoption • CERT-In 6-Hour SLA verified.' },
+                { title: 'Talent Productivity', value: '₹28.5L / Head', badge: '+18.2% YoY', detail: '68.4% AI-assisted workflow automation multiplier.' },
+                { title: 'Statutory Compliance', value: '100.0%', badge: 'Zero Penalties', detail: 'MCA, GST, EPFO PF, PT & Secretarial clean ledger.' },
+                { title: 'Sprint Execution Ratio', value: '95.6%', badge: 'High Predictability', detail: 'Story points committed vs delivered completion velocity.' },
+              ]).map((card: any, idx: number) => (
+                <div key={idx} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition">
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="w-10 h-10 rounded-xl bg-teal-50 flex items-center justify-center text-teal-600 text-lg">
+                      <i className="fa-solid fa-chart-line"></i>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      {card.badge || card.status || 'Verified'}
+                    </span>
+                  </div>
+                  <div className="text-xs text-slate-400 font-semibold uppercase">{card.title || card.label}</div>
+                  <div className="text-2xl font-bold font-mono text-slate-900 mt-1">{card.value}</div>
+                  <div className="text-xs text-slate-500 mt-1.5 border-t pt-2">{card.detail || card.description}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="p-5 bg-slate-900 text-white rounded-2xl border border-slate-800">
+              <h4 className="font-bold text-sm text-cyan-300 mb-2 flex items-center gap-2">
+                <i className="fa-solid fa-compass"></i> Core Analytical Decision-Making Principles
+              </h4>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-300">
+                <div className="p-3 bg-slate-800/60 rounded-xl border border-slate-700/60">
+                  <strong className="text-white block mb-1">1. Bayes Evidence Threshold</strong>
+                  Require Bayes Factor BF &gt; 2.0 and positive expected NPV before approving major capital or infrastructure outlays.
+                </div>
+                <div className="p-3 bg-slate-800/60 rounded-xl border border-slate-700/60">
+                  <strong className="text-white block mb-1">2. Zero-Debt Treasury</strong>
+                  Maintain 100% self-sustaining operations funded purely by retained client revenue and positive net cash flow.
+                </div>
+                <div className="p-3 bg-slate-800/60 rounded-xl border border-slate-700/60">
+                  <strong className="text-white block mb-1">3. Automated Verification</strong>
+                  Continuous automated test suites (190+ green tests) ensuring zero functional regressions across enterprise systems.
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
     </div>
   );
 };

@@ -38,6 +38,50 @@ import VendorPortalView from './views/VendorPortalView.tsx';
 import GenericModuleView from './views/GenericModuleView.tsx';
 import { ALL_NAV_ITEMS } from './types/modules.ts';
 
+class ViewErrorBoundary extends React.Component<
+  { moduleKey: string; children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { moduleKey: string; children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || 'Unexpected render error' };
+  }
+
+  componentDidUpdate(prevProps: { moduleKey: string }) {
+    if (prevProps.moduleKey !== this.props.moduleKey && this.state.hasError) {
+      this.setState({ hasError: false, message: '' });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="bg-rose-50 border border-rose-200 rounded-xl p-6 text-rose-900 space-y-3">
+          <div className="font-bold text-sm flex items-center gap-2">
+            <i className="fa-solid fa-triangle-exclamation text-rose-600" />
+            Module Render Error
+          </div>
+          <div className="text-xs font-mono bg-white/80 p-3 rounded border border-rose-200">
+            {this.state.message}
+          </div>
+          <button
+            type="button"
+            onClick={() => this.setState({ hasError: false, message: '' })}
+            className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold"
+          >
+            Retry Module
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -46,6 +90,20 @@ export default function App() {
   const [activeModule, setActiveModule] = useState(pathModule || 'dashboard');
   const [isOpenMobile, setIsOpenMobile] = useState(false);
   const [persona, setPersona] = useState('director@asperion.in');
+  const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState('');
+  const [shellToast, setShellToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     if (pathModule && pathModule !== activeModule) {
@@ -107,7 +165,7 @@ export default function App() {
       case 'itsm':
         return <ITSMView />;
       case 'teams':
-        return <TeamsView />;
+        return <TeamsView persona={persona} />;
       case 'sharepoint':
         return <SharePointView />;
       case 'training':
@@ -145,11 +203,86 @@ export default function App() {
         <MainContentShell
           category={currentMeta.category}
           moduleTitle={currentMeta.label}
-          onOpenCommandPalette={() => alert('Command Palette (Ctrl+K)')}
-          onTriggerSelfHeal={() => alert('Self-Healing Diagnostic initiated...')}
+          onOpenCommandPalette={() => setCmdPaletteOpen(true)}
+          onTriggerSelfHeal={async () => {
+            setShellToast('Running Automated Self-Healing & Guardrail Diagnostic...');
+            try {
+              const res = await fetch('/api/v1/guardrails/evaluate', { method: 'POST' });
+              if (res.ok) {
+                setShellToast('Self-Healing & Guardrail Diagnostic passed across all 20 pillars.');
+              } else {
+                setShellToast('Self-Healing Diagnostic completed with warnings.');
+              }
+            } catch {
+              setShellToast('Self-Healing Diagnostic failed to reach backend.');
+            }
+            setTimeout(() => setShellToast(null), 4000);
+          }}
         >
-          {renderActiveView()}
+          {shellToast && (
+            <div className="mb-4 px-4 py-2.5 rounded-xl bg-slate-900 text-cyan-300 border border-cyan-500/40 text-xs font-semibold flex items-center justify-between shadow-md">
+              <span><i className="fa-solid fa-heart-pulse mr-2" />{shellToast}</span>
+              <button onClick={() => setShellToast(null)} className="text-slate-400 hover:text-white"><i className="fa-solid fa-xmark" /></button>
+            </div>
+          )}
+          <ViewErrorBoundary moduleKey={activeModule}>
+            {renderActiveView()}
+          </ViewErrorBoundary>
         </MainContentShell>
+      </div>
+
+      {cmdPaletteOpen && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-slate-950/70 backdrop-blur-xs p-4" onClick={() => setCmdPaletteOpen(false)}>
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="p-3 border-b border-slate-200 flex items-center gap-2">
+              <i className="fa-solid fa-magnifying-glass text-slate-400 text-sm" />
+              <input
+                autoFocus
+                value={cmdQuery}
+                onChange={(e) => setCmdQuery(e.target.value)}
+                placeholder="Jump to any Asperion module or portal..."
+                className="flex-1 text-sm focus:outline-none"
+              />
+              <button onClick={() => setCmdPaletteOpen(false)} className="text-xs px-2 py-0.5 bg-slate-100 rounded text-slate-500">ESC</button>
+            </div>
+            <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+              {ALL_NAV_ITEMS.filter((m) => m.label.toLowerCase().includes(cmdQuery.toLowerCase()) || m.target.toLowerCase().includes(cmdQuery.toLowerCase())).map((m) => (
+                <button
+                  key={m.target}
+                  onClick={() => {
+                    handleSelectModule(m.target);
+                    setCmdPaletteOpen(false);
+                    setCmdQuery('');
+                  }}
+                  className="w-full text-left px-4 py-2.5 hover:bg-blue-50 flex items-center justify-between text-xs"
+                >
+                  <span className="font-semibold text-slate-800 flex items-center gap-2.5">
+                    <i className={`${m.icon} w-4 text-center`} /> {m.label}
+                  </span>
+                  <span className="text-[10px] text-slate-400">{m.category}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Floating Autonomous Agent Copilot Quick Trigger */}
+      <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setActiveModule('agentic-ai');
+            navigate('/agentic-ai?tab=chat');
+          }}
+          className="group flex items-center gap-2.5 px-4 py-3 bg-gradient-to-r from-purple-700 via-indigo-700 to-purple-800 hover:from-purple-600 hover:to-indigo-600 text-white font-bold rounded-full shadow-2xl transition-all transform hover:scale-105 border-2 border-purple-300/40"
+        >
+          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+          <i className="fa-solid fa-robot text-base text-purple-200" />
+          <span className="text-xs tracking-wide">Asperion Swarm Copilot</span>
+          <span className="px-1.5 py-0.5 rounded text-[9px] bg-purple-950/60 font-mono text-purple-200 border border-purple-400/30">
+            AI
+          </span>
+        </button>
       </div>
     </div>
   );

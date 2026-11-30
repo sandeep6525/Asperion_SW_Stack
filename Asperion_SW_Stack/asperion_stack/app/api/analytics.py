@@ -89,7 +89,7 @@ def get_executive_overview(db: Session = Depends(get_db)):
     today_dt = date.today()
     in_compliance = sum(
         1 for c in compliance_items 
-        if c.status in ["Filed", "Completed", "Complied"] or (c.due_date and c.due_date >= today_dt)
+        if c.status in ["Filed", "Completed", "Complied", "Upcoming", "Active"] or (c.due_date and c.due_date >= today_dt)
     )
     statutory_compliance_index_pct = round((in_compliance / total_compliance * 100), 1) if total_compliance > 0 else 100.0
 

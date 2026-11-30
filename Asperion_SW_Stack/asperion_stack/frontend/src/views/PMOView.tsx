@@ -1,100 +1,336 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
+import { formatINR, formatDate } from '../utils/formatters';
+
+type PMOTab = 'portfolio' | 'sprint' | 'stage1' | 'stage2' | 'capacity' | 'steerco' | 'uat' | 'raid';
+type PMOModal = 'intake' | 'project' | 'project_detail' | 'task' | 'charter' | 'capacity' | 'steerco' | 'uat' | 'raid' | 'closure' | null;
 
 export const PMOView: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<string>('portfolio');
+  const [activeTab, setActiveTab] = useState<PMOTab>('portfolio');
   const [projects, setProjects] = useState<any[]>([]);
+  const [tasks, setTasks] = useState<any[]>([]);
   const [intakes, setIntakes] = useState<any[]>([]);
   const [charters, setCharters] = useState<any[]>([]);
   const [capacity, setCapacity] = useState<any[]>([]);
   const [steerco, setSteerco] = useState<any[]>([]);
   const [uatSignoffs, setUatSignoffs] = useState<any[]>([]);
   const [raidLogs, setRaidLogs] = useState<any[]>([]);
+  const [closures, setClosures] = useState<any[]>([]);
+
   const [loading, setLoading] = useState<boolean>(true);
+  const [busy, setBusy] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  useEffect(() => {
-    async function loadPMOData() {
-      setLoading(true);
-      try {
-        const [projRes, intRes, charRes] = await Promise.all([
-          axios.get('/api/v1/pmo/projects').catch(() => ({ data: [] })),
-          axios.get('/api/v1/pmo/intakes').catch(() => ({ data: [] })),
-          axios.get('/api/v1/pmo/charters').catch(() => ({ data: [] })),
-        ]);
-        setProjects(Array.isArray(projRes.data) ? projRes.data : []);
-        setIntakes(Array.isArray(intRes.data) ? intRes.data : []);
-        setCharters(Array.isArray(charRes.data) ? charRes.data : []);
+  const [projectSearch, setProjectSearch] = useState<string>('');
+  const [projectStatusFilter, setProjectStatusFilter] = useState<string>('ALL');
+  const [sprintProjectFilter, setSprintProjectFilter] = useState<string>('ALL');
+  const [steercoStatusFilter, setSteercoStatusFilter] = useState<string>('ALL');
+  const [raidTypeFilter, setRaidTypeFilter] = useState<string>('ALL');
+  const [raidSeverityFilter, setRaidSeverityFilter] = useState<string>('ALL');
+  const [selectedProject, setSelectedProject] = useState<any>(null);
+  const [modal, setModal] = useState<PMOModal>(null);
 
-        // Demo sample capacity, steerco, uat, raid
-        setCapacity([
-          { role: 'Staff React Engineer', allocated: '100%', project: 'Zenith Omni-Channel Commerce', billable: '100% Billable' },
-          { role: 'Backend FastAPI Architect', allocated: '100%', project: 'Core Enterprise OS v1.0', billable: '100% Billable' },
-          { role: 'DevSecOps & SRE Lead', allocated: '80%', project: 'CERT-In Statutory Sentinel', billable: 'Internal Security' },
-        ]);
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const nextMonthStr = new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10);
 
-        setSteerco([
-          { ref: 'SC-DEC-2026-01', decision: 'Approval of React 19 Frontend Migration', owner: 'Sole Director (Varadi Vijay)', date: '2026-03-01', status: 'EXECUTED' },
-          { ref: 'SC-DEC-2026-02', decision: 'ISO 27001 Surveillance Audit Budget Allocation', owner: 'CISO / Lead Architect', date: '2026-03-15', status: 'APPROVED' },
-        ]);
+  const [intakeForm, setIntakeForm] = useState({
+    intake_code: '',
+    project_name: '',
+    sponsor: 'Varadi Vijay (Director)',
+    client_or_internal: 'Enterprise Client',
+    strategic_fit: 'High',
+    expected_value: 'Revenue expansion & client retention',
+    estimated_budget_inr: '1500000',
+  });
 
-        setUatSignoffs([
-          { prj: 'Zenith Global Commerce', milestone: 'Milestone 1: Core API & Microservices', signoffDate: '2026-02-15', clientRep: 'Zenith VP Tech', status: 'SIGNED_OFF' },
-          { prj: 'Zenith Global Commerce', milestone: 'Milestone 2: B2B Commerce & Payments', signoffDate: '2026-03-31', clientRep: 'Zenith VP Tech', status: 'IN_UAT' },
-        ]);
+  const [projectForm, setProjectForm] = useState({
+    project_code: '',
+    name: '',
+    client_name: 'Enterprise Client',
+    project_type: 'Client Delivery',
+    sponsor: 'Varadi Vijay',
+    project_manager: 'PMO Lead',
+    start_date: todayStr,
+    target_end_date: nextMonthStr,
+    priority: 'High',
+    budget_inr: '2500000',
+    estimated_effort_days: '60',
+  });
 
-        setRaidLogs([
-          { type: 'RISK', desc: 'Potential 45-day MSME payment delay from vendor side', severity: 'MEDIUM', mitigation: 'Automated Chapter XVII-B TDS and Samadhaan check', owner: 'Finance Lead' },
-          { type: 'DEPENDENCY', desc: 'CERT-In NTP time-sync lock on multi-cloud hosts', severity: 'HIGH', mitigation: 'NPL India atomic clock primary and secondary NTP daemons', owner: 'SRE Lead' },
-        ]);
-      } catch (err) {
-        console.error('PMO Load Error:', err);
-      } finally {
-        setLoading(false);
+  const [taskForm, setTaskForm] = useState({
+    project_id: '',
+    wbs_code: '',
+    task_name: '',
+    assigned_to: 'Engineering Team',
+    sprint_phase: 'Sprint 1',
+    estimated_hours: '16',
+    priority: 'High',
+    status: 'To Do',
+  });
+
+  const [charterForm, setCharterForm] = useState({
+    project_id: '',
+    charter_code: '',
+    problem_statement: '',
+    measurable_success_criteria: '',
+    scope_included: '',
+    scope_excluded: 'Out-of-scope legacy migrations',
+  });
+
+  const [capForm, setCapForm] = useState({
+    project_id: '',
+    role_title: 'Staff Full-Stack Engineer',
+    person_or_vendor: '',
+    skill_area: 'React / FastAPI',
+    required_hours: '80',
+    available_hours: '80',
+  });
+
+  const [steercoForm, setSteercoForm] = useState({
+    project_id: '',
+    item_type: 'Action',
+    source_meeting: 'Weekly SteerCo',
+    title_or_decision: '',
+    owner: 'PMO Lead',
+    due_date: todayStr,
+  });
+
+  const [uatForm, setUatForm] = useState({
+    project_id: '',
+    deliverable_name: '',
+    test_or_review_type: 'Client UAT',
+    acceptance_criteria: '',
+    test_lead: 'Lead QA',
+    client_reviewer: 'Client SPOC',
+  });
+
+  const [raidForm, setRaidForm] = useState({
+    project_id: '',
+    item_type: 'Risk',
+    title: '',
+    severity_impact: 'Medium',
+    mitigation_plan: '',
+    owner: 'Project Manager',
+  });
+
+  const [closureForm, setClosureForm] = useState({
+    project_id: '',
+    closure_area: 'Client Handover & Sign-off',
+    description: '',
+    evidence_signoff: 'Client Acceptance Certificate',
+    owner: 'PMO Lead',
+    lessons_learned_summary: '',
+  });
+
+  const showFeedback = (type: 'success' | 'error', message: string) => {
+    setFeedback({ type, message });
+    setTimeout(() => setFeedback(null), 5000);
+  };
+
+  const loadPMOData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [projRes, taskRes, intRes, charRes, capRes, scRes, uatRes, raidRes, closeRes] = await Promise.all([
+        axios.get('/api/v1/pmo/projects'),
+        axios.get('/api/v1/pmo/tasks').catch(() => ({ data: [] })),
+        axios.get('/api/v1/pmo/intakes').catch(() => ({ data: [] })),
+        axios.get('/api/v1/pmo/charters').catch(() => ({ data: [] })),
+        axios.get('/api/v1/pmo/capacity-plan').catch(() => ({ data: [] })),
+        axios.get('/api/v1/pmo/actions-decisions').catch(() => ({ data: [] })),
+        axios.get('/api/v1/pmo/quality-uat').catch(() => ({ data: [] })),
+        axios.get('/api/v1/pmo/raid-items').catch(() => ({ data: [] })),
+        axios.get('/api/v1/pmo/closures').catch(() => ({ data: [] })),
+      ]);
+
+      const projs = Array.isArray(projRes.data) ? projRes.data : [];
+      setProjects(projs);
+      if (projs.length > 0) {
+        const firstId = String(projs[0].id);
+        setTaskForm((p) => (p.project_id ? p : { ...p, project_id: firstId }));
+        setCharterForm((p) => (p.project_id ? p : { ...p, project_id: firstId }));
+        setCapForm((p) => (p.project_id ? p : { ...p, project_id: firstId }));
+        setSteercoForm((p) => (p.project_id ? p : { ...p, project_id: firstId }));
+        setUatForm((p) => (p.project_id ? p : { ...p, project_id: firstId }));
+        setRaidForm((p) => (p.project_id ? p : { ...p, project_id: firstId }));
+        setClosureForm((p) => (p.project_id ? p : { ...p, project_id: firstId }));
       }
+      setTasks(Array.isArray(taskRes.data) ? taskRes.data : []);
+      setIntakes(Array.isArray(intRes.data) ? intRes.data : []);
+      setCharters(Array.isArray(charRes.data) ? charRes.data : []);
+      setCapacity(Array.isArray(capRes.data) ? capRes.data : []);
+      setSteerco(Array.isArray(scRes.data) ? scRes.data : []);
+      setUatSignoffs(Array.isArray(uatRes.data) ? uatRes.data : []);
+      setRaidLogs(Array.isArray(raidRes.data) ? raidRes.data : []);
+      setClosures(Array.isArray(closeRes.data) ? closeRes.data : []);
+    } catch (err: any) {
+      setError(err?.response?.data?.detail || 'Failed to load PMO & Delivery records.');
+    } finally {
+      setLoading(false);
     }
-    loadPMOData();
   }, []);
 
-  const formatINR = (val: number) =>
-    new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(val || 0);
+  useEffect(() => {
+    loadPMOData();
+  }, [loadPMOData]);
+
+  const handleMoveTask = async (taskId: number, status: 'To Do' | 'In Progress' | 'Done') => {
+    setBusy(true);
+    try {
+      await axios.patch(`/api/v1/pmo/tasks/${taskId}/status`, { status });
+      showFeedback('success', `Task moved to "${status}".`);
+      await loadPMOData();
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'Failed to update task status.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSubmit = async (
+    e: React.FormEvent,
+    url: string,
+    payload: any,
+    successMsg: string,
+    targetTab?: PMOTab
+  ) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await axios.post(url, payload);
+      setModal(null);
+      showFeedback('success', successMsg);
+      if (targetTab) setActiveTab(targetTab);
+      await loadPMOData();
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'Operation failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const filteredProjects = projects.filter((p) => {
+    const matchesStatus = projectStatusFilter === 'ALL' || p.status === projectStatusFilter;
+    const q = projectSearch.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      (p.project_code || '').toLowerCase().includes(q) ||
+      (p.name || '').toLowerCase().includes(q) ||
+      (p.client_name || '').toLowerCase().includes(q) ||
+      (p.project_manager || '').toLowerCase().includes(q);
+    return matchesStatus && matchesSearch;
+  });
+
+  const filteredTasks = tasks.filter(
+    (t) => sprintProjectFilter === 'ALL' || String(t.project_id) === sprintProjectFilter
+  );
+
+  const projectNameById = (id: number) => {
+    const p = projects.find((pr) => pr.id === id);
+    return p ? `${p.project_code} — ${p.name}` : `Project #${id}`;
+  };
 
   return (
     <section id="view-pmo" className="module-view space-y-6">
+      {feedback && (
+        <div
+          className={`px-4 py-3 rounded-xl text-xs font-semibold border flex items-center justify-between ${
+            feedback.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
+          }`}
+        >
+          <span>{feedback.message}</span>
+          <button onClick={() => setFeedback(null)}><i className="fa-solid fa-xmark" /></button>
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 p-6 rounded-2xl border border-slate-800 text-white shadow-xl">
         <div>
-          <div className="flex items-center gap-2 mb-1.5">
+          <div className="flex flex-wrap items-center gap-2 mb-1.5">
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/40">
-              PRINCE2 & STAGE-GATE GOVERNANCE
+              PMBOK 7 &amp; STAGE-GATE GOVERNANCE
             </span>
-            <span className="text-xs text-slate-400">Fixed-Price & T&M Client Engineering Delivery</span>
+            <span className="text-xs text-slate-400">Fixed-Price &amp; T&amp;M Client Engineering Delivery</span>
           </div>
           <h2 className="text-2xl font-black text-white flex items-center gap-2.5">
-            <i className="fa-solid fa-diagram-project text-blue-400"></i> PMO & Enterprise Delivery Command
+            <i className="fa-solid fa-diagram-project text-blue-400" /> PMO &amp; Enterprise Delivery Command
           </h2>
           <p className="text-xs text-slate-300 mt-0.5">
             End-to-end delivery framework: 5 Stage-Gates, sprint velocity, resource utilization, SteerCo governance, and client UAT sign-offs.
           </p>
         </div>
-        <div className="flex gap-2">
-          <button onClick={() => alert('New Project Intake')} className="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-lg transition shadow flex items-center gap-1.5">
-            <i className="fa-solid fa-plus"></i> New Project Intake
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => setModal('intake')}
+            className="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-lg transition shadow flex items-center gap-1.5"
+          >
+            <i className="fa-solid fa-plus" /> New Project Intake
+          </button>
+          <button
+            onClick={() => setModal('steerco')}
+            className="px-3.5 py-2 bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs rounded-lg transition shadow flex items-center gap-1.5"
+          >
+            <i className="fa-solid fa-list-check" /> Log SteerCo Action
           </button>
         </div>
       </div>
 
-      {/* Sub-Tabs */}
+      {error && (
+        <div className="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-xl text-xs flex items-center justify-between">
+          <span>{error}</span>
+          <button onClick={loadPMOData} className="px-3 py-1 bg-rose-600 text-white rounded-lg font-bold">Retry</button>
+        </div>
+      )}
+
+      {/* 5 Stage-Gate Governance Pipeline Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-slate-400">
+          <div className="text-[10px] font-bold uppercase text-slate-400">Stage Gate 1</div>
+          <div className="text-sm font-bold text-slate-800 mt-0.5">Project Intake</div>
+          <div className="text-xl font-extrabold text-blue-700 mt-1">{loading ? '...' : intakes.length}</div>
+          <div className="text-[10px] text-slate-500">Business Case &amp; Strategic Fit</div>
+        </div>
+        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-blue-500">
+          <div className="text-[10px] font-bold uppercase text-slate-400">Stage Gate 2</div>
+          <div className="text-sm font-bold text-slate-800 mt-0.5">Charter Baseline</div>
+          <div className="text-xl font-extrabold text-indigo-700 mt-1">{loading ? '...' : charters.length}</div>
+          <div className="text-[10px] text-indigo-600">Signed-off Scope Baseline</div>
+        </div>
+        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-indigo-600">
+          <div className="text-[10px] font-bold uppercase text-slate-400">Stage Gate 3</div>
+          <div className="text-sm font-bold text-slate-800 mt-0.5">Sprint Execution</div>
+          <div className="text-xl font-extrabold text-purple-700 mt-1">{loading ? '...' : projects.length}</div>
+          <div className="text-[10px] text-purple-600">{tasks.length} WBS Tasks &amp; Capacity</div>
+        </div>
+        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-amber-500">
+          <div className="text-[10px] font-bold uppercase text-slate-400">Stage Gate 4</div>
+          <div className="text-sm font-bold text-slate-800 mt-0.5">Quality &amp; UAT</div>
+          <div className="text-xl font-extrabold text-amber-600 mt-1">{loading ? '...' : uatSignoffs.length}</div>
+          <div className="text-[10px] text-emerald-600">Client UAT Sign-offs</div>
+        </div>
+        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-emerald-600">
+          <div className="text-[10px] font-bold uppercase text-slate-400">Stage Gate 5</div>
+          <div className="text-sm font-bold text-slate-800 mt-0.5">Closure &amp; Lessons</div>
+          <div className="text-xl font-extrabold text-emerald-700 mt-1">{loading ? '...' : closures.length}</div>
+          <div className="text-[10px] text-emerald-600">Accepted &amp; Handed Over</div>
+        </div>
+      </div>
+
+      {/* 8 Internal PMO Sub-Tabs */}
       <div className="bg-white p-2 rounded-xl border border-slate-200 shadow-sm">
         <div className="flex flex-wrap items-center gap-1.5">
           {[
-            { id: 'portfolio', label: '1. Projects Portfolio', icon: 'fa-folder-open' },
-            { id: 'sprint', label: '2. Sprint Execution Board', icon: 'fa-bars-staggered' },
-            { id: 'stage1', label: '3. Stage-Gate 1: Intake', icon: 'fa-inbox' },
-            { id: 'stage2', label: '4. Stage-Gate 2: Charters', icon: 'fa-file-contract' },
-            { id: 'capacity', label: '5. Resource Capacity Plan', icon: 'fa-people-arrows' },
-            { id: 'steerco', label: '6. SteerCo Action Register', icon: 'fa-gavel' },
-            { id: 'uat', label: '7. Stage-Gate 4: UAT Sign-off', icon: 'fa-clipboard-check' },
-            { id: 'raid', label: '8. RAID Log (Risks/Issues)', icon: 'fa-shield-halved' },
+            { id: 'portfolio' as PMOTab, label: '1. Projects Portfolio', icon: 'fa-folder-open' },
+            { id: 'sprint' as PMOTab, label: '2. Sprint Execution Board', icon: 'fa-bars-staggered' },
+            { id: 'stage1' as PMOTab, label: '3. Stage-Gate 1: Intake', icon: 'fa-inbox' },
+            { id: 'stage2' as PMOTab, label: '4. Stage-Gate 2: Charters', icon: 'fa-file-contract' },
+            { id: 'capacity' as PMOTab, label: '5. Resource Capacity Plan', icon: 'fa-people-arrows' },
+            { id: 'steerco' as PMOTab, label: '6. SteerCo Action Register', icon: 'fa-gavel' },
+            { id: 'uat' as PMOTab, label: '7. Stage-Gate 4: UAT Sign-off', icon: 'fa-clipboard-check' },
+            { id: 'raid' as PMOTab, label: '8. RAID Log (Risks/Issues)', icon: 'fa-shield-halved' },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -105,7 +341,7 @@ export const PMOView: React.FC = () => {
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
               }`}
             >
-              <i className={`fa-solid ${tab.icon}`}></i> {tab.label}
+              <i className={`fa-solid ${tab.icon}`} /> {tab.label}
             </button>
           ))}
         </div>
@@ -113,256 +349,855 @@ export const PMOView: React.FC = () => {
 
       {/* Tab Content */}
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-5">
-        {activeTab === 'portfolio' && (
-          <div className="space-y-4">
-            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-              <i className="fa-solid fa-folder-open text-blue-600"></i> Active Projects Portfolio & Financial Health
-            </h3>
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] border-b">
-                <tr>
-                  <th className="p-3">Project Code</th>
-                  <th className="p-3">Project Name & Client</th>
-                  <th className="p-3">Contract Value</th>
-                  <th className="p-3">Progress</th>
-                  <th className="p-3">Delivery Lead</th>
-                  <th className="p-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {[
-                  { code: 'PRJ-ZENITH-2026', name: 'Zenith Global Omni-Channel Commerce', client: 'Zenith Global Retail Ltd', value: 4500000, prog: 78, pm: 'Arjun Sharma', status: 'ON_TRACK' },
-                  { code: 'PRJ-APEX-02', name: 'Apex Logistics Freight IoT Gateway', client: 'Apex Logistics India', value: 2800000, prog: 45, pm: 'Priya Nair', status: 'ON_TRACK' },
-                  { code: 'PRJ-FINTECH-03', name: 'Micro-Lending Credit Risk Engine', client: 'FinTech Capital', value: 3600000, prog: 90, pm: 'Rohan Verma', status: 'UAT_PHASE' },
-                ].map((p, idx) => (
-                  <tr key={idx} className="hover:bg-slate-50 transition">
-                    <td className="p-3 font-mono font-bold text-blue-600">{p.code}</td>
-                    <td className="p-3">
-                      <div className="font-bold text-slate-900">{p.name}</div>
-                      <div className="text-[11px] text-slate-400">{p.client}</div>
-                    </td>
-                    <td className="p-3 font-semibold text-slate-800">{formatINR(p.value)}</td>
-                    <td className="p-3">
-                      <div className="flex items-center gap-2">
-                        <div className="w-24 bg-slate-200 h-1.5 rounded-full overflow-hidden">
-                          <div className="bg-blue-600 h-full rounded-full" style={{ width: `${p.prog}%` }}></div>
+        {loading ? (
+          <div className="p-10 text-center text-xs text-slate-400">
+            <i className="fa-solid fa-spinner fa-spin mr-2" /> Loading PMO &amp; Enterprise Delivery records...
+          </div>
+        ) : (
+          <>
+            {/* 1. Projects Portfolio */}
+            {activeTab === 'portfolio' && (
+              <div className="space-y-4">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                  <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                    <i className="fa-solid fa-folder-open text-blue-600" /> Active Projects Portfolio &amp; Financial Health ({filteredProjects.length})
+                  </h3>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      value={projectSearch}
+                      onChange={(e) => setProjectSearch(e.target.value)}
+                      placeholder="Search code, project, client..."
+                      className="px-3 py-1.5 text-xs border rounded-lg bg-slate-50 w-52"
+                    />
+                    <select
+                      value={projectStatusFilter}
+                      onChange={(e) => setProjectStatusFilter(e.target.value)}
+                      className="px-2.5 py-1.5 text-xs border rounded-lg bg-slate-50"
+                    >
+                      <option value="ALL">All Statuses</option>
+                      {Array.from(new Set(projects.map((p) => p.status).filter(Boolean))).map((st) => (
+                        <option key={st} value={st}>{st}</option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={() => setModal('project')}
+                      className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold"
+                    >
+                      + New Project
+                    </button>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] border-b">
+                      <tr>
+                        <th className="p-3">Project Code</th>
+                        <th className="p-3">Project Name &amp; Client</th>
+                        <th className="p-3">Contract Value</th>
+                        <th className="p-3">Progress</th>
+                        <th className="p-3">Delivery Lead</th>
+                        <th className="p-3">Timeline</th>
+                        <th className="p-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredProjects.length === 0 ? (
+                        <tr><td colSpan={7} className="p-6 text-center text-slate-400">No projects match your filter.</td></tr>
+                      ) : (
+                        filteredProjects.map((p) => {
+                          const prog =
+                            p.estimated_effort_days > 0
+                              ? Math.min(100, Math.round(((p.actual_effort_days || 0) / p.estimated_effort_days) * 100))
+                              : p.status === 'Completed'
+                                ? 100
+                                : 50;
+                          return (
+                            <tr key={p.id} className="hover:bg-slate-50 transition">
+                              <td className="p-3 font-mono font-bold text-blue-600">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedProject(p);
+                                    setModal('project_detail');
+                                  }}
+                                  className="hover:underline text-left"
+                                >
+                                  {p.project_code}
+                                </button>
+                              </td>
+                              <td className="p-3">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedProject(p);
+                                    setModal('project_detail');
+                                  }}
+                                  className="font-bold text-slate-900 hover:text-blue-700 text-left"
+                                >
+                                  {p.name}
+                                </button>
+                                <div className="text-[11px] text-slate-400">{p.client_name} &bull; {p.project_type}</div>
+                              </td>
+                              <td className="p-3 font-semibold text-slate-800">{formatINR(p.budget_inr || 0)}</td>
+                              <td className="p-3">
+                                <div className="flex items-center gap-2">
+                                  <div className="w-24 bg-slate-200 h-1.5 rounded-full overflow-hidden">
+                                    <div className="bg-blue-600 h-full rounded-full" style={{ width: `${prog}%` }} />
+                                  </div>
+                                  <span className="font-bold text-slate-700">{prog}%</span>
+                                </div>
+                              </td>
+                              <td className="p-3 font-medium text-slate-700">{p.project_manager}</td>
+                              <td className="p-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                                {formatDate(p.start_date)} &rarr; {formatDate(p.target_end_date)}
+                              </td>
+                              <td className="p-3">
+                                <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[10px]">
+                                  {p.status}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* 2. Sprint Execution Board */}
+            {activeTab === 'sprint' && (
+              <div className="space-y-4">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                  <div>
+                    <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                      <i className="fa-solid fa-bars-staggered text-blue-600" /> Sprint Execution Board ({filteredTasks.length} WBS Tasks)
+                    </h3>
+                    <p className="text-xs text-slate-500">Move tasks across To Do, In Progress, and Done / Verified.</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(() => {
+                      const totalH = filteredTasks.reduce((s, t) => s + Number(t.estimated_hours || 0), 0);
+                      const doneH = filteredTasks
+                        .filter((t) => t.status === 'Done')
+                        .reduce((s, t) => s + Number(t.estimated_hours || 0), 0);
+                      const burn = totalH > 0 ? Math.round((doneH / totalH) * 100) : null;
+                      return (
+                        <span className="px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200 text-[11px] font-bold">
+                          Burn-up: {burn !== null ? `${doneH}h / ${totalH}h (${burn}%)` : 'N/A (No Tasks)'}
+                        </span>
+                      );
+                    })()}
+                    <select
+                      value={sprintProjectFilter}
+                      onChange={(e) => setSprintProjectFilter(e.target.value)}
+                      className="px-2.5 py-1.5 text-xs border rounded-lg bg-slate-50"
+                    >
+                      <option value="ALL">All Projects</option>
+                      {projects.map((p) => (
+                        <option key={p.id} value={String(p.id)}>{p.project_code}</option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={() => setModal('task')}
+                      className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold"
+                    >
+                      + Add WBS Task
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {[
+                    { key: 'To Do' as const, label: 'To Do', boxClass: 'bg-slate-100 border-slate-200', titleClass: 'text-slate-700' },
+                    { key: 'In Progress' as const, label: 'In Progress', boxClass: 'bg-blue-50 border-blue-200', titleClass: 'text-blue-800' },
+                    { key: 'Done' as const, label: 'Done / Verified', boxClass: 'bg-emerald-50 border-emerald-200', titleClass: 'text-emerald-800' },
+                  ].map((col) => {
+                    const colTasks = filteredTasks.filter((t) => (t.status || 'To Do') === col.key);
+                    return (
+                      <div key={col.key} className={`p-4 rounded-xl border ${col.boxClass} space-y-3`}>
+                        <div className="flex justify-between items-center">
+                          <span className={`font-bold text-xs uppercase tracking-wider ${col.titleClass}`}>{col.label}</span>
+                          <span className="px-2 py-0.5 rounded-full bg-white text-[10px] font-bold text-slate-700 border">{colTasks.length}</span>
                         </div>
-                        <span className="font-bold text-slate-700">{p.prog}%</span>
+                        {colTasks.length === 0 ? (
+                          <div className="p-4 text-center text-[11px] text-slate-400 bg-white/60 rounded-lg border border-dashed">No tasks</div>
+                        ) : (
+                          colTasks.map((t) => (
+                            <div key={t.id} className="bg-white p-3 rounded-lg border border-slate-200 shadow-xs space-y-2 text-xs">
+                              <div className="flex justify-between items-center">
+                                <span className="font-mono text-[10px] font-bold text-blue-600">{t.wbs_code}</span>
+                                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-semibold">{t.estimated_hours}h</span>
+                              </div>
+                              <div className="font-bold text-slate-900">{t.task_name}</div>
+                              <div className="text-[11px] text-slate-500">
+                                {t.assigned_to} &bull; {t.sprint_phase}
+                              </div>
+                              <div className="flex flex-wrap gap-1 pt-1 border-t border-slate-100">
+                                {(['To Do', 'In Progress', 'Done'] as const)
+                                  .filter((s) => s !== col.key)
+                                  .map((target) => (
+                                    <button
+                                      key={target}
+                                      disabled={busy}
+                                      onClick={() => handleMoveTask(t.id, target)}
+                                      className="px-2 py-0.5 bg-slate-100 hover:bg-blue-600 hover:text-white rounded text-[10px] font-bold transition"
+                                    >
+                                      &rarr; {target}
+                                    </button>
+                                  ))}
+                              </div>
+                            </div>
+                          ))
+                        )}
                       </div>
-                    </td>
-                    <td className="p-3 text-slate-700">{p.pm}</td>
-                    <td className="p-3">
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">{p.status}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {activeTab === 'sprint' && (
-          <div className="space-y-4">
-            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-              <i className="fa-solid fa-bars-staggered text-blue-600"></i> Sprint Execution Board (Sprint 1 - Core Foundations)
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
-                <div className="font-bold text-xs text-slate-700 uppercase mb-3 flex justify-between">
-                  <span>To Do (Backlog)</span>
-                  <span className="bg-slate-200 text-slate-700 px-2 py-0.5 rounded text-[10px]">2 Items</span>
+                    );
+                  })}
                 </div>
-                <div className="space-y-2 text-xs">
-                  <div className="bg-white p-3 rounded-lg border shadow-xs">
-                    <span className="text-[10px] font-mono font-bold text-blue-600">WBS 2.4</span>
-                    <div className="font-semibold text-slate-800 mt-1">Multi-Cloud Terraform Script Validation</div>
-                    <div className="text-[10px] text-slate-400 mt-1">Assigned: DevSecOps Lead</div>
+              </div>
+            )}
+
+            {/* 3. Stage-Gate 1: Intake */}
+            {activeTab === 'stage1' && (
+              <div className="space-y-4">
+                <div className="flex justify-between items-center">
+                  <h3 className="font-bold text-slate-900 text-sm">Stage-Gate 1: Project Intake &amp; Business Cases ({intakes.length})</h3>
+                  <button onClick={() => setModal('intake')} className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold">
+                    + New Intake
+                  </button>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] border-b">
+                      <tr>
+                        <th className="p-3">Intake Code</th>
+                        <th className="p-3">Project Name</th>
+                        <th className="p-3">Client / Sponsor</th>
+                        <th className="p-3">Strategic Fit</th>
+                        <th className="p-3 text-right">Est. Budget</th>
+                        <th className="p-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {intakes.length === 0 ? (
+                        <tr><td colSpan={6} className="p-6 text-center text-slate-400">No project intakes logged.</td></tr>
+                      ) : (
+                        intakes.map((i) => (
+                          <tr key={i.id}>
+                            <td className="p-3 font-mono font-bold text-blue-700">{i.intake_code}</td>
+                            <td className="p-3 font-bold text-slate-900">{i.project_name}</td>
+                            <td className="p-3">{i.client_or_internal} &bull; {i.sponsor}</td>
+                            <td className="p-3">{i.strategic_fit}</td>
+                            <td className="p-3 text-right font-mono font-bold">{formatINR(i.estimated_budget_inr)}</td>
+                            <td className="p-3"><span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-[10px]">{i.intake_status}</span></td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* 4. Stage-Gate 2: Charters */}
+            {activeTab === 'stage2' && (
+              <div className="space-y-4">
+                <div className="flex justify-between items-center">
+                  <h3 className="font-bold text-slate-900 text-sm">Stage-Gate 2: Baselined Project Charters ({charters.length})</h3>
+                  <button onClick={() => setModal('charter')} className="px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-bold">
+                    + New Charter
+                  </button>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] border-b">
+                      <tr>
+                        <th className="p-3">Charter Ref</th>
+                        <th className="p-3">Project</th>
+                        <th className="p-3">Problem / Opportunity</th>
+                        <th className="p-3">Success Criteria</th>
+                        <th className="p-3">Signoff Authority</th>
+                        <th className="p-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {charters.length === 0 ? (
+                        <tr><td colSpan={6} className="p-6 text-center text-slate-400">No project charters baselined.</td></tr>
+                      ) : (
+                        charters.map((c) => (
+                          <tr key={c.id}>
+                            <td className="p-3 font-mono font-bold text-indigo-700">{c.charter_code}</td>
+                            <td className="p-3 font-medium">{projectNameById(c.project_id)}</td>
+                            <td className="p-3 text-slate-600 max-w-xs truncate">{c.problem_statement}</td>
+                            <td className="p-3 text-slate-600 max-w-xs truncate">{c.measurable_success_criteria}</td>
+                            <td className="p-3">{c.signed_off_by}</td>
+                            <td className="p-3"><span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">{c.signoff_status}</span></td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* 5. Resource Capacity Plan */}
+            {activeTab === 'capacity' && (
+              <div className="space-y-4">
+                <div className="flex justify-between items-center">
+                  <h3 className="font-bold text-slate-900 text-sm">Resource Capacity &amp; Skills Allocation Plan ({capacity.length})</h3>
+                  <button onClick={() => setModal('capacity')} className="px-3 py-1.5 bg-purple-600 text-white rounded-lg text-xs font-bold">
+                    + Add Allocation
+                  </button>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] border-b">
+                      <tr>
+                        <th className="p-3">Role</th>
+                        <th className="p-3">Resource Name</th>
+                        <th className="p-3">Project</th>
+                        <th className="p-3 text-right">Required (h)</th>
+                        <th className="p-3 text-right">Available (h)</th>
+                        <th className="p-3 text-right">Util %</th>
+                        <th className="p-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {capacity.length === 0 ? (
+                        <tr><td colSpan={7} className="p-6 text-center text-slate-400">No capacity allocations recorded.</td></tr>
+                      ) : (
+                        capacity.map((c) => (
+                          <tr key={c.id}>
+                            <td className="p-3 font-bold text-slate-900">{c.role_title}</td>
+                            <td className="p-3">{c.person_or_vendor} ({c.skill_area})</td>
+                            <td className="p-3">{projectNameById(c.project_id)}</td>
+                            <td className="p-3 text-right font-mono">{c.required_hours}h</td>
+                            <td className="p-3 text-right font-mono">{c.available_hours}h</td>
+                            <td className="p-3 text-right font-mono font-bold">{c.utilization_pct}%</td>
+                            <td className="p-3"><span className="px-2 py-0.5 rounded bg-purple-50 text-purple-700 font-bold text-[10px]">{c.status}</span></td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* 6. SteerCo Action Register */}
+            {activeTab === 'steerco' && (
+              <div className="space-y-4">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                  <h3 className="font-bold text-slate-900 text-sm">SteerCo Action &amp; Decision Register ({steerco.length})</h3>
+                  <div className="flex flex-wrap gap-2">
+                    <select
+                      value={steercoStatusFilter}
+                      onChange={(e) => setSteercoStatusFilter(e.target.value)}
+                      className="px-2.5 py-1.5 text-xs border rounded-lg bg-slate-50"
+                    >
+                      <option value="ALL">All Statuses</option>
+                      <option value="Open">Open</option>
+                      <option value="Closed">Closed</option>
+                      <option value="Approved">Approved</option>
+                    </select>
+                    <button onClick={() => setModal('steerco')} className="px-3 py-1.5 bg-amber-600 text-white rounded-lg text-xs font-bold">
+                      + Log SteerCo Action
+                    </button>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] border-b">
+                      <tr>
+                        <th className="p-3">Type</th>
+                        <th className="p-3">Action / Decision</th>
+                        <th className="p-3">Meeting</th>
+                        <th className="p-3">Owner</th>
+                        <th className="p-3">Due Date</th>
+                        <th className="p-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {steerco.filter((s) => steercoStatusFilter === 'ALL' || s.status === steercoStatusFilter).length === 0 ? (
+                        <tr><td colSpan={6} className="p-6 text-center text-slate-400">No SteerCo actions or decisions match filter.</td></tr>
+                      ) : (
+                        steerco
+                          .filter((s) => steercoStatusFilter === 'ALL' || s.status === steercoStatusFilter)
+                          .map((s) => {
+                            const overdue = Boolean(s.due_date && s.due_date < todayStr && s.status !== 'Closed');
+                            return (
+                              <tr key={s.id} className={overdue ? 'bg-rose-50/40' : ''}>
+                                <td className="p-3 font-mono font-bold text-amber-700">{s.item_type}</td>
+                                <td className="p-3 font-bold text-slate-900">{s.title_or_decision}</td>
+                                <td className="p-3">{s.source_meeting}</td>
+                                <td className="p-3">{s.owner}</td>
+                                <td className="p-3 font-mono">
+                                  {s.due_date || '-'}
+                                  {overdue && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-bold">OVERDUE</span>}
+                                </td>
+                                <td className="p-3"><span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-[10px]">{s.status}</span></td>
+                              </tr>
+                            );
+                          })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* 7. Stage-Gate 4: UAT Sign-off & Stage-Gate 5: Closure */}
+            {activeTab === 'uat' && (
+              <div className="space-y-6">
+                <div className="space-y-3">
+                  <div className="flex justify-between items-center">
+                    <h3 className="font-bold text-slate-900 text-sm">Stage-Gate 4: Quality &amp; Client UAT Sign-offs ({uatSignoffs.length})</h3>
+                    <button onClick={() => setModal('uat')} className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-bold">
+                      + Log UAT Sign-off
+                    </button>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] border-b">
+                        <tr>
+                          <th className="p-3">Project</th>
+                          <th className="p-3">Deliverable</th>
+                          <th className="p-3">Review Type</th>
+                          <th className="p-3">QA Lead</th>
+                          <th className="p-3">Client Reviewer</th>
+                          <th className="p-3">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {uatSignoffs.length === 0 ? (
+                          <tr><td colSpan={6} className="p-6 text-center text-slate-400">No UAT sign-offs recorded.</td></tr>
+                        ) : (
+                          uatSignoffs.map((u) => (
+                            <tr key={u.id}>
+                              <td className="p-3 font-medium">{projectNameById(u.project_id)}</td>
+                              <td className="p-3 font-bold text-slate-900">{u.deliverable_name}</td>
+                              <td className="p-3">{u.test_or_review_type}</td>
+                              <td className="p-3">{u.test_lead}</td>
+                              <td className="p-3">{u.client_reviewer}</td>
+                              <td className="p-3"><span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">{u.status}</span></td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Stage-Gate 5: Closure & Lessons Learned */}
+                <div className="pt-4 border-t border-slate-200 space-y-3">
+                  <div className="flex justify-between items-center">
+                    <h3 className="font-bold text-slate-900 text-sm">Stage-Gate 5: Project Closure &amp; Lessons Learned ({closures.length})</h3>
+                    <button onClick={() => setModal('closure')} className="px-3 py-1.5 bg-slate-800 text-white rounded-lg text-xs font-bold">
+                      + Log Closure
+                    </button>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] border-b">
+                        <tr>
+                          <th className="p-3">Project</th>
+                          <th className="p-3">Closure Area</th>
+                          <th className="p-3">Description</th>
+                          <th className="p-3">Evidence</th>
+                          <th className="p-3">Owner</th>
+                          <th className="p-3">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {closures.length === 0 ? (
+                          <tr><td colSpan={6} className="p-6 text-center text-slate-400">No project closures recorded yet.</td></tr>
+                        ) : (
+                          closures.map((cl) => (
+                            <tr key={cl.id}>
+                              <td className="p-3 font-medium">{projectNameById(cl.project_id)}</td>
+                              <td className="p-3 font-bold text-slate-900">{cl.closure_area}</td>
+                              <td className="p-3 text-slate-600">{cl.description}</td>
+                              <td className="p-3">{cl.evidence_signoff}</td>
+                              <td className="p-3">{cl.owner}</td>
+                              <td className="p-3"><span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">{cl.closure_status}</span></td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
                   </div>
                 </div>
               </div>
+            )}
 
-              <div className="bg-blue-50/50 p-4 rounded-xl border border-blue-200">
-                <div className="font-bold text-xs text-blue-900 uppercase mb-3 flex justify-between">
-                  <span>In Progress</span>
-                  <span className="bg-blue-200 text-blue-800 px-2 py-0.5 rounded text-[10px]">3 Items</span>
-                </div>
-                <div className="space-y-2 text-xs">
-                  <div className="bg-white p-3 rounded-lg border border-blue-200 shadow-xs">
-                    <span className="text-[10px] font-mono font-bold text-blue-600">WBS 1.2</span>
-                    <div className="font-semibold text-slate-800 mt-1">Full React 19 Frontend Migration & Hardening</div>
-                    <div className="text-[10px] text-emerald-600 font-bold mt-1">95% Completed</div>
+            {/* 8. RAID Log */}
+            {activeTab === 'raid' && (
+              <div className="space-y-4">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                  <h3 className="font-bold text-slate-900 text-sm">RAID Log: Risks, Assumptions, Issues &amp; Dependencies ({raidLogs.length})</h3>
+                  <div className="flex flex-wrap gap-2">
+                    <select value={raidTypeFilter} onChange={(e) => setRaidTypeFilter(e.target.value)} className="px-2.5 py-1.5 text-xs border rounded-lg bg-slate-50">
+                      <option value="ALL">All Types</option>
+                      <option value="Risk">Risk</option>
+                      <option value="Assumption">Assumption</option>
+                      <option value="Issue">Issue</option>
+                      <option value="Dependency">Dependency</option>
+                    </select>
+                    <select value={raidSeverityFilter} onChange={(e) => setRaidSeverityFilter(e.target.value)} className="px-2.5 py-1.5 text-xs border rounded-lg bg-slate-50">
+                      <option value="ALL">All Severities</option>
+                      <option value="Low">Low</option>
+                      <option value="Medium">Medium</option>
+                      <option value="High">High</option>
+                      <option value="Critical">Critical</option>
+                    </select>
+                    <button onClick={() => setModal('raid')} className="px-3 py-1.5 bg-rose-600 text-white rounded-lg text-xs font-bold">
+                      + Log RAID Item
+                    </button>
                   </div>
                 </div>
-              </div>
-
-              <div className="bg-emerald-50/50 p-4 rounded-xl border border-emerald-200">
-                <div className="font-bold text-xs text-emerald-900 uppercase mb-3 flex justify-between">
-                  <span>Done / Verified</span>
-                  <span className="bg-emerald-200 text-emerald-800 px-2 py-0.5 rounded text-[10px]">8 Items</span>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] border-b">
+                      <tr>
+                        <th className="p-3">Type</th>
+                        <th className="p-3">Title</th>
+                        <th className="p-3">Project</th>
+                        <th className="p-3">Severity</th>
+                        <th className="p-3">Mitigation Plan</th>
+                        <th className="p-3">Owner</th>
+                        <th className="p-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {raidLogs.filter((r) => (raidTypeFilter === 'ALL' || r.item_type === raidTypeFilter) && (raidSeverityFilter === 'ALL' || r.severity_impact === raidSeverityFilter)).length === 0 ? (
+                        <tr><td colSpan={7} className="p-6 text-center text-slate-400">No RAID items match your filter.</td></tr>
+                      ) : (
+                        raidLogs
+                          .filter((r) => (raidTypeFilter === 'ALL' || r.item_type === raidTypeFilter) && (raidSeverityFilter === 'ALL' || r.severity_impact === raidSeverityFilter))
+                          .map((r) => (
+                            <tr key={r.id}>
+                              <td className="p-3 font-mono font-bold text-rose-700">{r.item_type}</td>
+                              <td className="p-3 font-bold text-slate-900">{r.title}</td>
+                              <td className="p-3">{projectNameById(r.project_id)}</td>
+                              <td className="p-3">
+                                <span className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                                  r.severity_impact === 'High' || r.severity_impact === 'Critical'
+                                    ? 'bg-rose-100 text-rose-800'
+                                    : 'bg-amber-100 text-amber-800'
+                                }`}>
+                                  {r.severity_impact}
+                                </span>
+                              </td>
+                              <td className="p-3 text-slate-600 max-w-xs truncate">{r.mitigation_plan || '-'}</td>
+                              <td className="p-3">{r.owner}</td>
+                              <td className="p-3"><span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold text-[10px]">{r.status}</span></td>
+                            </tr>
+                          ))
+                      )}
+                    </tbody>
+                  </table>
                 </div>
-                <div className="space-y-2 text-xs">
-                  <div className="bg-white p-3 rounded-lg border border-emerald-200 shadow-xs">
-                    <span className="text-[10px] font-mono font-bold text-emerald-600">WBS 1.1</span>
-                    <div className="font-semibold text-slate-800 mt-1">FastAPI Backend Pytest Suite (235/235 Passed)</div>
-                    <div className="text-[10px] text-slate-400 mt-1">Verified on SQLite WAL</div>
-                  </div>
-                </div>
               </div>
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'stage1' && (
-          <div className="space-y-4">
-            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-              <i className="fa-solid fa-inbox text-blue-600"></i> Stage-Gate 1: Project Intake & Business Cases
-            </h3>
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] border-b">
-                <tr>
-                  <th className="p-3">Intake Code</th>
-                  <th className="p-3">Proposed Initiative</th>
-                  <th className="p-3">Sponsor / Client</th>
-                  <th className="p-3">Strategic Alignment</th>
-                  <th className="p-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {[
-                  { code: 'INT-2026-01', title: 'Autonomous Swarm AI for Supply Chain', sponsor: 'Directorate', align: 'Strategic Innovation', status: 'GATE_1_PASSED' },
-                  { code: 'INT-2026-02', title: 'Open Banking Account Aggregator Integration', sponsor: 'FinTech Capital', align: 'Revenue Growth', status: 'UNDER_REVIEW' },
-                ].map((item, i) => (
-                  <tr key={i} className="hover:bg-slate-50 transition">
-                    <td className="p-3 font-mono font-bold text-blue-600">{item.code}</td>
-                    <td className="p-3 font-semibold text-slate-800">{item.title}</td>
-                    <td className="p-3 text-slate-600">{item.sponsor}</td>
-                    <td className="p-3 text-slate-500">{item.align}</td>
-                    <td className="p-3"><span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">{item.status}</span></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {activeTab === 'capacity' && (
-          <div className="space-y-4">
-            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-              <i className="fa-solid fa-people-arrows text-purple-600"></i> Resource Capacity & Skills Allocation Plan
-            </h3>
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] border-b">
-                <tr>
-                  <th className="p-3">Role / Skill Domain</th>
-                  <th className="p-3">Allocation %</th>
-                  <th className="p-3">Active Project Assignment</th>
-                  <th className="p-3">Billability</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {capacity.map((c, i) => (
-                  <tr key={i} className="hover:bg-slate-50 transition">
-                    <td className="p-3 font-bold text-slate-800">{c.role}</td>
-                    <td className="p-3 font-bold text-emerald-600 font-mono">{c.allocated}</td>
-                    <td className="p-3 text-slate-700">{c.project}</td>
-                    <td className="p-3"><span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800">{c.billable}</span></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {activeTab === 'steerco' && (
-          <div className="space-y-4">
-            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-              <i className="fa-solid fa-gavel text-amber-600"></i> SteerCo Action & Decision Register
-            </h3>
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] border-b">
-                <tr>
-                  <th className="p-3">Decision Ref</th>
-                  <th className="p-3">Decision Subject</th>
-                  <th className="p-3">Authorizing Officer</th>
-                  <th className="p-3">Date</th>
-                  <th className="p-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {steerco.map((s, i) => (
-                  <tr key={i} className="hover:bg-slate-50 transition">
-                    <td className="p-3 font-mono font-bold text-amber-700">{s.ref}</td>
-                    <td className="p-3 font-semibold text-slate-800">{s.decision}</td>
-                    <td className="p-3 text-slate-600">{s.owner}</td>
-                    <td className="p-3 text-slate-500">{s.date}</td>
-                    <td className="p-3"><span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">{s.status}</span></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {activeTab === 'uat' && (
-          <div className="space-y-4">
-            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-              <i className="fa-solid fa-clipboard-check text-emerald-600"></i> Stage-Gate 4: Quality & UAT Acceptance Sign-Offs
-            </h3>
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] border-b">
-                <tr>
-                  <th className="p-3">Project</th>
-                  <th className="p-3">Milestone Subject</th>
-                  <th className="p-3">Client Representative</th>
-                  <th className="p-3">Sign-off Date</th>
-                  <th className="p-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {uatSignoffs.map((u, i) => (
-                  <tr key={i} className="hover:bg-slate-50 transition">
-                    <td className="p-3 font-bold text-slate-900">{u.prj}</td>
-                    <td className="p-3 text-slate-800 font-semibold">{u.milestone}</td>
-                    <td className="p-3 text-slate-600">{u.clientRep}</td>
-                    <td className="p-3 text-slate-500">{u.signoffDate}</td>
-                    <td className="p-3"><span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">{u.status}</span></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {activeTab === 'raid' && (
-          <div className="space-y-4">
-            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-              <i className="fa-solid fa-shield-halved text-rose-600"></i> RAID Log (Risks, Assumptions, Issues, Dependencies)
-            </h3>
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] border-b">
-                <tr>
-                  <th className="p-3">RAID Classification</th>
-                  <th className="p-3">Description & Impact</th>
-                  <th className="p-3">Severity</th>
-                  <th className="p-3">Mitigation Action</th>
-                  <th className="p-3">Owner</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {raidLogs.map((r, i) => (
-                  <tr key={i} className="hover:bg-slate-50 transition">
-                    <td className="p-3 font-bold font-mono text-purple-700">{r.type}</td>
-                    <td className="p-3 text-slate-800">{r.desc}</td>
-                    <td className="p-3"><span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">{r.severity}</span></td>
-                    <td className="p-3 text-slate-600">{r.mitigation}</td>
-                    <td className="p-3 font-medium text-slate-700">{r.owner}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+            )}
+          </>
         )}
       </div>
+
+      {/* Modal: New Project Intake */}
+      {modal === 'intake' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+          <form
+            onSubmit={(e) =>
+              handleSubmit(
+                e,
+                '/api/v1/pmo/intakes',
+                {
+                  ...intakeForm,
+                  intake_code: intakeForm.intake_code.trim() || `INT-${Math.floor(100 + Math.random() * 899)}`,
+                  estimated_budget_inr: parseFloat(intakeForm.estimated_budget_inr) || 0,
+                },
+                'Project Intake submitted!',
+                'stage1'
+              )
+            }
+            className="bg-white rounded-2xl shadow-2xl border max-w-md w-full overflow-hidden"
+          >
+            <div className="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
+              <h3 className="font-bold text-sm">Stage-Gate 1: New Project Intake</h3>
+              <button type="button" onClick={() => setModal(null)}><i className="fa-solid fa-xmark" /></button>
+            </div>
+            <div className="p-6 space-y-3 text-xs">
+              <div><label className="block font-bold mb-1">Intake Code</label><input value={intakeForm.intake_code} onChange={(e) => setIntakeForm({ ...intakeForm, intake_code: e.target.value })} placeholder="INT-2026-01" className="w-full px-3 py-2 border rounded-lg" /></div>
+              <div><label className="block font-bold mb-1">Project Name *</label><input required value={intakeForm.project_name} onChange={(e) => setIntakeForm({ ...intakeForm, project_name: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+              <div><label className="block font-bold mb-1">Client / Internal</label><input value={intakeForm.client_or_internal} onChange={(e) => setIntakeForm({ ...intakeForm, client_or_internal: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+              <div><label className="block font-bold mb-1">Estimated Budget (INR)</label><input type="number" value={intakeForm.estimated_budget_inr} onChange={(e) => setIntakeForm({ ...intakeForm, estimated_budget_inr: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+            </div>
+            <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
+              <button type="button" onClick={() => setModal(null)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
+              <button type="submit" disabled={busy} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold">Submit Intake</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: New Project */}
+      {modal === 'project' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+          <form
+            onSubmit={(e) =>
+              handleSubmit(
+                e,
+                '/api/v1/pmo/projects',
+                {
+                  ...projectForm,
+                  project_code: projectForm.project_code.trim() || `PRJ-${Math.floor(100 + Math.random() * 899)}`,
+                  budget_inr: parseFloat(projectForm.budget_inr) || 0,
+                  estimated_effort_days: parseFloat(projectForm.estimated_effort_days) || 30,
+                },
+                'Project created in Portfolio!',
+                'portfolio'
+              )
+            }
+            className="bg-white rounded-2xl shadow-2xl border max-w-md w-full overflow-hidden"
+          >
+            <div className="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
+              <h3 className="font-bold text-sm">Create Active Project</h3>
+              <button type="button" onClick={() => setModal(null)}><i className="fa-solid fa-xmark" /></button>
+            </div>
+            <div className="p-6 grid grid-cols-2 gap-3 text-xs">
+              <div><label className="block font-bold mb-1">Code</label><input value={projectForm.project_code} onChange={(e) => setProjectForm({ ...projectForm, project_code: e.target.value })} placeholder="PRJ-2026-01" className="w-full px-3 py-2 border rounded-lg" /></div>
+              <div><label className="block font-bold mb-1">Client</label><input value={projectForm.client_name} onChange={(e) => setProjectForm({ ...projectForm, client_name: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+              <div className="col-span-2"><label className="block font-bold mb-1">Project Name *</label><input required value={projectForm.name} onChange={(e) => setProjectForm({ ...projectForm, name: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+              <div><label className="block font-bold mb-1">Delivery Lead</label><input value={projectForm.project_manager} onChange={(e) => setProjectForm({ ...projectForm, project_manager: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+              <div><label className="block font-bold mb-1">Budget (INR)</label><input type="number" value={projectForm.budget_inr} onChange={(e) => setProjectForm({ ...projectForm, budget_inr: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+            </div>
+            <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
+              <button type="button" onClick={() => setModal(null)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
+              <button type="submit" disabled={busy} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold">Create Project</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Add WBS Task */}
+      {modal === 'task' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+          <form
+            onSubmit={(e) =>
+              handleSubmit(
+                e,
+                '/api/v1/pmo/tasks',
+                {
+                  ...taskForm,
+                  project_id: Number(taskForm.project_id),
+                  wbs_code: taskForm.wbs_code.trim() || `WBS-${Math.floor(100 + Math.random() * 899)}`,
+                  estimated_hours: parseFloat(taskForm.estimated_hours) || 8,
+                },
+                'WBS Task added to Sprint Board!',
+                'sprint'
+              )
+            }
+            className="bg-white rounded-2xl shadow-2xl border max-w-md w-full overflow-hidden"
+          >
+            <div className="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
+              <h3 className="font-bold text-sm">Add Sprint WBS Task</h3>
+              <button type="button" onClick={() => setModal(null)}><i className="fa-solid fa-xmark" /></button>
+            </div>
+            <div className="p-6 space-y-3 text-xs">
+              <div>
+                <label className="block font-bold mb-1">Project *</label>
+                <select required value={taskForm.project_id} onChange={(e) => setTaskForm({ ...taskForm, project_id: e.target.value })} className="w-full px-3 py-2 border rounded-lg">
+                  {projects.map((p) => <option key={p.id} value={p.id}>{p.project_code} &mdash; {p.name}</option>)}
+                </select>
+              </div>
+              <div><label className="block font-bold mb-1">Task Name *</label><input required value={taskForm.task_name} onChange={(e) => setTaskForm({ ...taskForm, task_name: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+              <div className="grid grid-cols-2 gap-3">
+                <div><label className="block font-bold mb-1">Assigned To</label><input value={taskForm.assigned_to} onChange={(e) => setTaskForm({ ...taskForm, assigned_to: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                <div><label className="block font-bold mb-1">Est. Hours</label><input type="number" value={taskForm.estimated_hours} onChange={(e) => setTaskForm({ ...taskForm, estimated_hours: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+              </div>
+            </div>
+            <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
+              <button type="button" onClick={() => setModal(null)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
+              <button type="submit" disabled={busy} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold">Add Task</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Charter, Capacity, SteerCo, UAT, RAID */}
+      {(modal === 'charter' || modal === 'capacity' || modal === 'steerco' || modal === 'uat' || modal === 'raid') && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+          <form
+            onSubmit={(e) => {
+              if (modal === 'charter') {
+                handleSubmit(e, '/api/v1/pmo/charters', {
+                  ...charterForm,
+                  project_id: Number(charterForm.project_id),
+                  charter_code: charterForm.charter_code.trim() || `CHR-${Math.floor(100 + Math.random() * 899)}`,
+                }, 'Charter baselined!', 'stage2');
+              } else if (modal === 'capacity') {
+                handleSubmit(e, '/api/v1/pmo/capacity-plan', {
+                  ...capForm,
+                  project_id: Number(capForm.project_id),
+                  required_hours: parseFloat(capForm.required_hours) || 80,
+                  available_hours: parseFloat(capForm.available_hours) || 80,
+                }, 'Capacity allocation added!', 'capacity');
+              } else if (modal === 'steerco') {
+                handleSubmit(e, '/api/v1/pmo/actions-decisions', {
+                  ...steercoForm,
+                  project_id: Number(steercoForm.project_id),
+                }, 'SteerCo action logged!', 'steerco');
+              } else if (modal === 'uat') {
+                handleSubmit(e, '/api/v1/pmo/quality-uat', {
+                  ...uatForm,
+                  project_id: Number(uatForm.project_id),
+                }, 'UAT sign-off logged!', 'uat');
+              } else {
+                handleSubmit(e, '/api/v1/pmo/raid-items', {
+                  ...raidForm,
+                  project_id: Number(raidForm.project_id),
+                }, 'RAID item logged!', 'raid');
+              }
+            }}
+            className="bg-white rounded-2xl shadow-2xl border max-w-md w-full overflow-hidden"
+          >
+            <div className="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
+              <h3 className="font-bold text-sm uppercase">{modal} Entry</h3>
+              <button type="button" onClick={() => setModal(null)}><i className="fa-solid fa-xmark" /></button>
+            </div>
+            <div className="p-6 space-y-3 text-xs">
+              <div>
+                <label className="block font-bold mb-1">Project *</label>
+                <select
+                  required
+                  value={
+                    modal === 'charter' ? charterForm.project_id :
+                    modal === 'capacity' ? capForm.project_id :
+                    modal === 'steerco' ? steercoForm.project_id :
+                    modal === 'uat' ? uatForm.project_id : raidForm.project_id
+                  }
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (modal === 'charter') setCharterForm({ ...charterForm, project_id: v });
+                    else if (modal === 'capacity') setCapForm({ ...capForm, project_id: v });
+                    else if (modal === 'steerco') setSteercoForm({ ...steercoForm, project_id: v });
+                    else if (modal === 'uat') setUatForm({ ...uatForm, project_id: v });
+                    else setRaidForm({ ...raidForm, project_id: v });
+                  }}
+                  className="w-full px-3 py-2 border rounded-lg"
+                >
+                  {projects.map((p) => <option key={p.id} value={p.id}>{p.project_code} &mdash; {p.name}</option>)}
+                </select>
+              </div>
+              {modal === 'charter' && (
+                <>
+                  <div><label className="block font-bold mb-1">Problem Statement *</label><input required value={charterForm.problem_statement} onChange={(e) => setCharterForm({ ...charterForm, problem_statement: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                  <div><label className="block font-bold mb-1">Success Criteria *</label><input required value={charterForm.measurable_success_criteria} onChange={(e) => setCharterForm({ ...charterForm, measurable_success_criteria: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                  <div><label className="block font-bold mb-1">Scope Included *</label><input required value={charterForm.scope_included} onChange={(e) => setCharterForm({ ...charterForm, scope_included: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                </>
+              )}
+              {modal === 'capacity' && (
+                <>
+                  <div><label className="block font-bold mb-1">Resource Name *</label><input required value={capForm.person_or_vendor} onChange={(e) => setCapForm({ ...capForm, person_or_vendor: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                  <div><label className="block font-bold mb-1">Role Title</label><input value={capForm.role_title} onChange={(e) => setCapForm({ ...capForm, role_title: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div><label className="block font-bold mb-1">Required (h)</label><input type="number" value={capForm.required_hours} onChange={(e) => setCapForm({ ...capForm, required_hours: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                    <div><label className="block font-bold mb-1">Available (h)</label><input type="number" value={capForm.available_hours} onChange={(e) => setCapForm({ ...capForm, available_hours: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                  </div>
+                </>
+              )}
+              {modal === 'steerco' && (
+                <>
+                  <div><label className="block font-bold mb-1">Action / Decision *</label><input required value={steercoForm.title_or_decision} onChange={(e) => setSteercoForm({ ...steercoForm, title_or_decision: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                  <div><label className="block font-bold mb-1">Owner</label><input value={steercoForm.owner} onChange={(e) => setSteercoForm({ ...steercoForm, owner: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                </>
+              )}
+              {modal === 'uat' && (
+                <>
+                  <div><label className="block font-bold mb-1">Deliverable Name *</label><input required value={uatForm.deliverable_name} onChange={(e) => setUatForm({ ...uatForm, deliverable_name: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                  <div><label className="block font-bold mb-1">Acceptance Criteria *</label><input required value={uatForm.acceptance_criteria} onChange={(e) => setUatForm({ ...uatForm, acceptance_criteria: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                </>
+              )}
+              {modal === 'raid' && (
+                <>
+                  <div><label className="block font-bold mb-1">Title *</label><input required value={raidForm.title} onChange={(e) => setRaidForm({ ...raidForm, title: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                  <div><label className="block font-bold mb-1">Mitigation Plan</label><input value={raidForm.mitigation_plan} onChange={(e) => setRaidForm({ ...raidForm, mitigation_plan: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                </>
+              )}
+            </div>
+            <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
+              <button type="button" onClick={() => setModal(null)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
+              <button type="submit" disabled={busy} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold">Save</button>
+            </div>
+          </form>
+        </div>
+      )}
+      {/* Modal: Project Dossier */}
+      {modal === 'project_detail' && selectedProject && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl shadow-2xl border max-w-lg w-full overflow-hidden">
+            <div className="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
+              <h3 className="font-bold text-sm">{selectedProject.project_code} &mdash; {selectedProject.name}</h3>
+              <button onClick={() => setModal(null)}><i className="fa-solid fa-xmark" /></button>
+            </div>
+            <div className="p-6 space-y-2.5 text-xs text-slate-700">
+              <div className="grid grid-cols-2 gap-2">
+                <div><strong>Client:</strong> {selectedProject.client_name}</div>
+                <div><strong>Type:</strong> {selectedProject.project_type}</div>
+                <div><strong>Sponsor:</strong> {selectedProject.sponsor}</div>
+                <div><strong>Delivery Lead:</strong> {selectedProject.project_manager}</div>
+                <div><strong>Start Date:</strong> {formatDate(selectedProject.start_date)}</div>
+                <div><strong>Target End:</strong> {formatDate(selectedProject.target_end_date)}</div>
+                <div><strong>Contract Budget:</strong> {formatINR(selectedProject.budget_inr)}</div>
+                <div><strong>Status:</strong> {selectedProject.status}</div>
+              </div>
+            </div>
+            <div className="px-6 py-3 bg-slate-50 border-t flex justify-end">
+              <button onClick={() => setModal(null)} className="px-4 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-bold">Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Project Closure & Lessons Learned */}
+      {modal === 'closure' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+          <form
+            onSubmit={(e) =>
+              handleSubmit(
+                e,
+                '/api/v1/pmo/closures',
+                { ...closureForm, project_id: Number(closureForm.project_id) },
+                'Stage-Gate 5 Closure logged!',
+                'uat'
+              )
+            }
+            className="bg-white rounded-2xl shadow-2xl border max-w-md w-full overflow-hidden"
+          >
+            <div className="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
+              <h3 className="font-bold text-sm">Stage-Gate 5: Project Closure &amp; Lessons</h3>
+              <button type="button" onClick={() => setModal(null)}><i className="fa-solid fa-xmark" /></button>
+            </div>
+            <div className="p-6 space-y-3 text-xs">
+              <div>
+                <label className="block font-bold mb-1">Project *</label>
+                <select required value={closureForm.project_id} onChange={(e) => setClosureForm({ ...closureForm, project_id: e.target.value })} className="w-full px-3 py-2 border rounded-lg">
+                  {projects.map((p) => <option key={p.id} value={p.id}>{p.project_code} &mdash; {p.name}</option>)}
+                </select>
+              </div>
+              <div><label className="block font-bold mb-1">Closure Area *</label><input required value={closureForm.closure_area} onChange={(e) => setClosureForm({ ...closureForm, closure_area: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+              <div><label className="block font-bold mb-1">Description *</label><textarea required rows={2} value={closureForm.description} onChange={(e) => setClosureForm({ ...closureForm, description: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+              <div><label className="block font-bold mb-1">Lessons Learned</label><input value={closureForm.lessons_learned_summary} onChange={(e) => setClosureForm({ ...closureForm, lessons_learned_summary: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+            </div>
+            <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
+              <button type="button" onClick={() => setModal(null)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
+              <button type="submit" disabled={busy} className="px-4 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-bold">Log Closure</button>
+            </div>
+          </form>
+        </div>
+      )}
     </section>
   );
 };

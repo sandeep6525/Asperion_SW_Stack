@@ -1,117 +1,268 @@
-// @ts-ignore
-import { loadGovernance } from '../utils/dataLoaders.js';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
+import { formatDate } from '../utils/formatters';
+
+interface Resolution {
+  id: number;
+  resolution_number: string;
+  title: string;
+  subject_category: string;
+  date_passed: string;
+  status: string;
+}
+
+interface ComplianceItem {
+  id: number;
+  compliance_name: string;
+  statutory_authority: string;
+  form_or_return: string;
+  due_date: string;
+  frequency: string;
+  penalty_risk: string;
+}
+
+interface CorporatePolicy {
+  id: number;
+  policy_code: string;
+  policy_name: string;
+  category: string;
+  effective_date: string;
+  description?: string;
+}
+
+interface AuditLog {
+  id: number;
+  created_at: string;
+  module: string;
+  severity: string;
+  event_type: string;
+  description: string;
+  actor: string;
+}
 
 export const GovernanceView: React.FC = () => {
-  useEffect(() => {
+  const [resolutions, setResolutions] = useState<Resolution[]>([]);
+  const [compliance, setCompliance] = useState<ComplianceItem[]>([]);
+  const [policies, setPolicies] = useState<CorporatePolicy[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
-      loadGovernance();
-    } catch (e) {
-      console.error('Error in loadGovernance:', e);
+      const [resRes, compRes, polRes, auditRes] = await Promise.all([
+        axios.get<Resolution[]>('/api/v1/governance/resolutions'),
+        axios.get<ComplianceItem[]>('/api/v1/governance/compliance-calendar'),
+        axios.get<CorporatePolicy[]>('/api/v1/governance/policies'),
+        axios.get<AuditLog[]>('/api/v1/governance/audit-logs'),
+      ]);
+      setResolutions(Array.isArray(resRes.data) ? resRes.data : []);
+      setCompliance(Array.isArray(compRes.data) ? compRes.data : []);
+      setPolicies(Array.isArray(polRes.data) ? polRes.data : []);
+      setAuditLogs(Array.isArray(auditRes.data) ? auditRes.data : []);
+    } catch (err: any) {
+      console.error('Error loading governance:', err);
+      setError(err?.response?.data?.detail || 'Failed to load Corporate Governance & OPC Registers.');
+    } finally {
+      setLoading(false);
     }
   }, []);
 
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
   return (
     <div className="w-full">
-      <section id="view-governance" className="module-view ">
-                <div className="mb-6 flex justify-between items-center">
-                    <div>
-                        <h2 className="text-2xl font-bold text-slate-900">Corporate Governance & OPC Registers</h2>
-                        <p className="text-sm text-slate-500">Board resolutions, MCA/ROC filings, compliance calendar, and delegation of authority.</p>
-                    </div>
-                </div>
-                
-                <div className="grid grid-cols-1 gap-6">
-                    <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                        <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
-                            <i className="fa-solid fa-gavel text-blue-600"></i> Board / Sole Director Resolutions
-                        </h3>
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left text-sm">
-                                <thead className="bg-slate-50 text-slate-600 uppercase text-xs border-b">
-                                    <tr>
-                                        <th className="p-3">Resolution No</th>
-                                        <th className="p-3">Title / Subject</th>
-                                        <th className="p-3">Category</th>
-                                        <th className="p-3">Date Passed</th>
-                                        <th className="p-3">Status</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="table-resolutions"></tbody>
-                            </table>
-                        </div>
-                    </div>
+      <section id="view-governance" className="module-view space-y-6">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+          <div>
+            <h2 className="text-2xl font-bold text-slate-900">Corporate Governance &amp; OPC Registers</h2>
+            <p className="text-sm text-slate-500">
+              Board resolutions, MCA/ROC filings, compliance calendar, and delegation of authority.
+            </p>
+          </div>
+          <button
+            onClick={loadData}
+            disabled={loading}
+            className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold transition flex items-center gap-1.5"
+          >
+            <i className={`fa-solid fa-rotate ${loading ? 'fa-spin' : ''}`} /> Refresh Registers
+          </button>
+        </div>
 
-                    <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                        <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
-                            <i className="fa-solid fa-calendar-days text-amber-600"></i> Statutory Compliance Calendar (MCA / GST / TDS / PT)
-                        </h3>
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left text-sm">
-                                <thead className="bg-slate-50 text-slate-600 uppercase text-xs border-b">
-                                    <tr>
-                                        <th className="p-3">Compliance Item</th>
-                                        <th className="p-3">Statutory Authority</th>
-                                        <th className="p-3">Form / Return</th>
-                                        <th className="p-3">Due Date</th>
-                                        <th className="p-3">Frequency</th>
-                                        <th className="p-3">Penalty Risk</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="table-compliance"></tbody>
-                            </table>
-                        </div>
-                    </div>
+        {error && (
+          <div className="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-xl text-xs flex items-center justify-between">
+            <span>
+              <i className="fa-solid fa-triangle-exclamation mr-2" />
+              {error}
+            </span>
+            <button onClick={loadData} className="px-3 py-1 bg-rose-600 text-white rounded-lg font-bold">
+              Retry
+            </button>
+          </div>
+        )}
 
-                    <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                        <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
-                            <i className="fa-solid fa-shield-halved text-purple-600"></i> Corporate Policy Catalog
-                        </h3>
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left text-sm">
-                                <thead className="bg-slate-50 text-slate-600 uppercase text-xs border-b">
-                                    <tr>
-                                        <th className="p-3">Policy Code</th>
-                                        <th className="p-3">Policy Name</th>
-                                        <th className="p-3">Category</th>
-                                        <th className="p-3">Effective Date</th>
-                                        <th className="p-3">Scope / Summary</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="table-policies"></tbody>
-                            </table>
-                        </div>
-                    </div>
+        <div className="grid grid-cols-1 gap-6">
+          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
+              <i className="fa-solid fa-gavel text-blue-600" /> Board / Sole Director Resolutions
+            </h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 text-slate-600 uppercase text-xs border-b">
+                  <tr>
+                    <th className="p-3">Resolution No</th>
+                    <th className="p-3">Title / Subject</th>
+                    <th className="p-3">Category</th>
+                    <th className="p-3">Date Passed</th>
+                    <th className="p-3">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr><td colSpan={5} className="p-6 text-center text-slate-400 text-xs">Loading board resolutions...</td></tr>
+                  ) : resolutions.length === 0 ? (
+                    <tr><td colSpan={5} className="p-6 text-center text-slate-400 text-xs">No board resolutions recorded.</td></tr>
+                  ) : (
+                    resolutions.map((r) => (
+                      <tr key={r.id || r.resolution_number} className="border-b border-slate-100 hover:bg-slate-50">
+                        <td className="p-3 font-semibold text-blue-900">{r.resolution_number}</td>
+                        <td className="p-3 font-medium text-slate-800">{r.title}</td>
+                        <td className="p-3"><span className="px-2 py-1 text-xs rounded bg-blue-50 text-blue-700 font-medium">{r.subject_category}</span></td>
+                        <td className="p-3 text-slate-500">{formatDate(r.date_passed)}</td>
+                        <td className="p-3"><span className="px-2 py-1 text-xs rounded bg-emerald-50 text-emerald-700 font-medium">{r.status}</span></td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
 
-                    <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                        <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
-                            <i className="fa-solid fa-clock-rotate-left text-indigo-600"></i> Enterprise Audit Trail (Immutable Activity Records)
-                        </h3>
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left text-sm">
-                                <thead className="bg-slate-50 text-slate-600 uppercase text-xs border-b">
-                                    <tr>
-                                        <th className="p-3">Timestamp</th>
-                                        <th className="p-3">Module</th>
-                                        <th className="p-3">Severity</th>
-                                        <th className="p-3">Event Type</th>
-                                        <th className="p-3">Description</th>
-                                        <th className="p-3">Actor</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="table-audit-logs"></tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </section>
+          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
+              <i className="fa-solid fa-calendar-days text-amber-600" /> Statutory Compliance Calendar (MCA / GST / TDS / PT)
+            </h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 text-slate-600 uppercase text-xs border-b">
+                  <tr>
+                    <th className="p-3">Compliance Item</th>
+                    <th className="p-3">Statutory Authority</th>
+                    <th className="p-3">Form / Return</th>
+                    <th className="p-3">Due Date</th>
+                    <th className="p-3">Frequency</th>
+                    <th className="p-3">Penalty Risk</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr><td colSpan={6} className="p-6 text-center text-slate-400 text-xs">Loading compliance calendar...</td></tr>
+                  ) : compliance.length === 0 ? (
+                    <tr><td colSpan={6} className="p-6 text-center text-slate-400 text-xs">No compliance items scheduled.</td></tr>
+                  ) : (
+                    compliance.map((c) => (
+                      <tr key={c.id || c.compliance_name} className="border-b border-slate-100 hover:bg-slate-50">
+                        <td className="p-3 font-medium text-slate-800">{c.compliance_name}</td>
+                        <td className="p-3 text-slate-600">{c.statutory_authority}</td>
+                        <td className="p-3 font-mono text-xs text-blue-600 font-semibold">{c.form_or_return}</td>
+                        <td className="p-3 font-semibold text-rose-600">{formatDate(c.due_date)}</td>
+                        <td className="p-3 text-slate-500">{c.frequency}</td>
+                        <td className="p-3">
+                          <span className={`px-2 py-1 text-xs rounded font-medium ${c.penalty_risk === 'Critical' ? 'bg-red-100 text-red-800' : 'bg-amber-50 text-amber-800'}`}>
+                            {c.penalty_risk}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
 
+          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
+              <i className="fa-solid fa-shield-halved text-purple-600" /> Corporate Policy Catalog
+            </h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 text-slate-600 uppercase text-xs border-b">
+                  <tr>
+                    <th className="p-3">Policy Code</th>
+                    <th className="p-3">Policy Name</th>
+                    <th className="p-3">Category</th>
+                    <th className="p-3">Effective Date</th>
+                    <th className="p-3">Scope / Summary</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr><td colSpan={5} className="p-6 text-center text-slate-400 text-xs">Loading policies...</td></tr>
+                  ) : policies.length === 0 ? (
+                    <tr><td colSpan={5} className="p-6 text-center text-slate-400 text-xs">No corporate policies found.</td></tr>
+                  ) : (
+                    policies.map((p) => (
+                      <tr key={p.id || p.policy_code} className="border-b border-slate-100 hover:bg-slate-50">
+                        <td className="p-3 font-mono text-xs text-blue-700 font-semibold">{p.policy_code}</td>
+                        <td className="p-3 font-medium text-slate-800">{p.policy_name}</td>
+                        <td className="p-3 text-slate-600">{p.category}</td>
+                        <td className="p-3 text-slate-500">{formatDate(p.effective_date)}</td>
+                        <td className="p-3 text-xs text-slate-500">{p.description || '-'}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
 
-
-
-
-            {/* 3. CRM View */}
+          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
+              <i className="fa-solid fa-clock-rotate-left text-indigo-600" /> Enterprise Audit Trail (Immutable Activity Records)
+            </h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 text-slate-600 uppercase text-xs border-b">
+                  <tr>
+                    <th className="p-3">Timestamp</th>
+                    <th className="p-3">Module</th>
+                    <th className="p-3">Severity</th>
+                    <th className="p-3">Event Type</th>
+                    <th className="p-3">Description</th>
+                    <th className="p-3">Actor</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr><td colSpan={6} className="p-6 text-center text-slate-400 text-xs">Loading audit trail...</td></tr>
+                  ) : auditLogs.length === 0 ? (
+                    <tr><td colSpan={6} className="p-6 text-center text-slate-400 text-xs">No audit trail records found.</td></tr>
+                  ) : (
+                    auditLogs.map((a) => (
+                      <tr key={a.id} className="border-b border-slate-100 hover:bg-slate-50 text-xs">
+                        <td className="p-2.5 font-mono text-slate-500">{new Date(a.created_at).toLocaleString('en-IN')}</td>
+                        <td className="p-2.5 font-semibold text-blue-800">{a.module}</td>
+                        <td className="p-2.5">
+                          <span className={`px-2 py-0.5 rounded font-bold ${a.severity === 'CRITICAL' ? 'bg-red-100 text-red-700' : a.severity === 'WARNING' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'}`}>
+                            {a.severity}
+                          </span>
+                        </td>
+                        <td className="p-2.5 font-mono text-slate-700">{a.event_type}</td>
+                        <td className="p-2.5 text-slate-800">{a.description}</td>
+                        <td className="p-2.5 text-slate-500">{a.actor}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   );
 };

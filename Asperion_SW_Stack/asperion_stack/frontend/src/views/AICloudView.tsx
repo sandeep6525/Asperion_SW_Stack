@@ -1,16 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 
 export const AICloudView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'models' | 'mcps' | 'cloud' | 'certs' | 'alerts'>('models');
   const [isAlertModalOpen, setIsAlertModalOpen] = useState(false);
-  const [overview, setOverview] = useState<any>({
-    monthly_spend: 38400,
-    monthly_budget: 50000,
-    active_mcp_servers: 4,
-    cloud_uptime: '99.98%',
-    authenticity_certs: 6,
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [alertForm, setAlertForm] = useState({
+    rule_code: '',
+    target_role: 'Sole Director & Head of Finance (Varadi Vijay)',
+    title: 'Statutory Compliance / Critical Escalation Notice',
+    severity: 'CRITICAL',
+    message: 'Immediate intervention required: Verified statutory invariant trigger flagged. Please review in executive cockpit.',
   });
+  const [overview, setOverview] = useState<any>(null);
 
   const [models, setModels] = useState<any[]>([
     {
@@ -125,97 +129,157 @@ export const AICloudView: React.FC = () => {
     { title: 'Monthly AI Token Quota 85% Warning', target: 'Lead Architect', channel: 'Slack #devsecops + Email', threshold: '₹42,500 Burn', status: 'ACTIVE' },
   ]);
 
-  useEffect(() => {
-    async function loadData() {
-      try {
-        const [overRes, modRes, mcpRes, nodeRes, certRes, ruleRes] = await Promise.all([
-          axios.get('/api/v1/ai-cloud/overview').catch(() => null),
-          axios.get('/api/v1/ai-cloud/ai-models').catch(() => null),
-          axios.get('/api/v1/ai-cloud/mcp-servers').catch(() => null),
-          axios.get('/api/v1/ai-cloud/cloud-nodes').catch(() => null),
-          axios.get('/api/v1/ai-cloud/certificates').catch(() => null),
-          axios.get('/api/v1/ai-cloud/alert-rules').catch(() => null),
-        ]);
+  const showFeedback = (type: 'success' | 'error', message: string) => {
+    setFeedback({ type, message });
+    setTimeout(() => setFeedback(null), 5000);
+  };
 
-        if (overRes?.data) setOverview(overRes.data);
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [overRes, modRes, mcpRes, nodeRes, certRes, ruleRes] = await Promise.all([
+        axios.get('/api/v1/ai-cloud/overview').catch(() => null),
+        axios.get('/api/v1/ai-cloud/ai-models').catch(() => null),
+        axios.get('/api/v1/ai-cloud/mcp-servers').catch(() => null),
+        axios.get('/api/v1/ai-cloud/cloud-nodes').catch(() => null),
+        axios.get('/api/v1/ai-cloud/certificates').catch(() => null),
+        axios.get('/api/v1/ai-cloud/alert-rules').catch(() => null),
+      ]);
 
-        if (Array.isArray(modRes?.data) && modRes.data.length > 0) {
-          setModels(modRes.data.map((m: any) => ({
-            code: m.endpoint_code || m.code || `EP-${m.id}`,
-            name: m.model_name || m.name,
-            provider: m.provider || 'Enterprise Cloud',
-            role: m.model_family || m.role || 'Enterprise AI',
-            context: m.context_window_tokens ? `${m.context_window_tokens.toLocaleString()} Tokens` : m.context || '128K Tokens',
-            limits: m.rpm_limit ? `${m.rpm_limit} RPM / ${Math.round((m.tpm_limit || 0)/1000)}K TPM` : m.limits || '60 RPM',
-            latency: m.avg_latency_ms ? `${Math.round(m.avg_latency_ms)}ms` : m.latency || '240ms',
-            cost: m.cost_per_million_tokens_inr ? `₹${m.cost_per_million_tokens_inr} / 1M` : m.cost || '₹100 / 1M',
-            spend: m.current_month_usage_inr ? `₹${m.current_month_usage_inr.toLocaleString()}` : m.spend || '₹0',
-            budget: m.monthly_budget_inr ? `₹${m.monthly_budget_inr.toLocaleString()}` : m.budget || '₹20,000',
-            spend_pct: m.monthly_budget_inr ? Math.round(((m.current_month_usage_inr || 0) / m.monthly_budget_inr) * 100) : m.spend_pct || 50,
-            vault: m.api_key_vault_ref || m.vault || 'VAULT-SEC-01',
-          })));
-        }
+      if (overRes?.data) setOverview(overRes.data);
 
-        if (Array.isArray(mcpRes?.data) && mcpRes.data.length > 0) {
-          setMcps(mcpRes.data.map((s: any) => ({
-            name: s.name,
-            command: s.endpoint_or_command || s.command,
-            transport: s.transport_type ? `${s.transport_type.toUpperCase()} Protocol` : s.transport,
-            tools_count: s.exposed_tools_count ?? s.tools_count ?? 8,
-            status: s.last_ping_status?.includes('Healthy') || s.is_connected ? 'HEALTHY' : (s.status || 'ACTIVE'),
-            description: s.description || 'Enterprise MCP Integration Bridge',
-          })));
-        }
-
-        if (Array.isArray(nodeRes?.data) && nodeRes.data.length > 0) {
-          setCloudNodes(nodeRes.data.map((n: any) => ({
-            region: `${n.cloud_provider} ${n.region}`,
-            cluster: n.cluster_or_service_name || n.node_code,
-            nodes: n.compute_capacity || '8 Nodes',
-            pods: n.resource_type || 'Active Workload',
-            health: n.uptime_sla_pct ? `${n.uptime_sla_pct}%` : '99.9%',
-            role: n.technical_lead ? `Lead: ${n.technical_lead}` : 'Enterprise Cluster',
-          })));
-        }
-
-        if (Array.isArray(certRes?.data) && certRes.data.length > 0) {
-          setCerts(certRes.data.map((c: any) => ({
-            code: c.cert_code || `DSC-${c.id}`,
-            name: c.certificate_name || c.name,
-            entity: c.subject_entity || 'ASPERION DIGITAL TECHNOLOGIES',
-            ca: c.issuing_authority || c.ca,
-            algo: `${c.key_algorithm || ''} (${c.fips_compliance_level || 'FIPS 140-3'})`,
-            fp: c.public_key_fingerprint ? `${c.public_key_fingerprint.slice(0, 16)}...` : c.fp,
-            val: c.days_until_expiry ? `${c.days_until_expiry} Days Left` : c.val,
-            status: c.status?.toUpperCase() || 'VALID',
-          })));
-        }
-
-        if (Array.isArray(ruleRes?.data) && ruleRes.data.length > 0) {
-          setAlertRules(ruleRes.data.map((r: any) => ({
-            title: r.title,
-            target: r.target_head_role || 'Sole Director',
-            channel: r.dispatch_channels || 'WhatsApp + Email',
-            threshold: r.trigger_condition || 'Invariant Trigger',
-            status: r.is_active ? 'ACTIVE' : 'STANDBY',
-          })));
-        }
-      } catch (err) {
-        console.error('Failed to load AI Cloud telemetry:', err);
+      if (Array.isArray(modRes?.data)) {
+        setModels(modRes.data.map((m: any) => ({
+          code: m.endpoint_code || m.code || `EP-${m.id}`,
+          name: m.model_name || m.name,
+          provider: m.provider || 'Enterprise Cloud',
+          role: m.model_family || m.role || 'Enterprise AI',
+          context: m.context_window_tokens ? `${m.context_window_tokens.toLocaleString()} Tokens` : m.context || '128K Tokens',
+          limits: m.rpm_limit ? `${m.rpm_limit} RPM / ${Math.round((m.tpm_limit || 0) / 1000)}K TPM` : m.limits || '60 RPM',
+          latency: m.avg_latency_ms ? `${Math.round(m.avg_latency_ms)}ms` : m.latency || '240ms',
+          cost: m.cost_per_million_tokens_inr ? `₹${m.cost_per_million_tokens_inr} / 1M` : m.cost || '₹100 / 1M',
+          spend: m.current_month_usage_inr != null ? `₹${Number(m.current_month_usage_inr).toLocaleString('en-IN')}` : m.spend || '₹0',
+          budget: m.monthly_budget_inr != null ? `₹${Number(m.monthly_budget_inr).toLocaleString('en-IN')}` : m.budget || '₹20,000',
+          spend_pct: m.monthly_budget_inr ? Math.round(((m.current_month_usage_inr || 0) / m.monthly_budget_inr) * 100) : 0,
+          vault: m.api_key_vault_ref || m.vault || 'VAULT-SEC-01',
+        })));
       }
+
+      if (Array.isArray(mcpRes?.data)) {
+        setMcps(mcpRes.data.map((s: any) => ({
+          server_id: s.server_id,
+          name: s.name,
+          command: s.endpoint_or_command || s.command,
+          transport: s.transport_type || s.transport || 'stdio',
+          protocol_version: s.protocol_version || '2024-11-05',
+          auth_mode: s.auth_mode || 'IAM_OIDC_Role',
+          tools_count: s.exposed_tools_count ?? 0,
+          resources_count: s.exposed_resources_count ?? 0,
+          ping_status: s.last_ping_status || (s.is_connected ? 'Healthy' : 'Offline'),
+          description: s.description || 'Enterprise MCP Integration Bridge',
+        })));
+      }
+
+      if (Array.isArray(nodeRes?.data)) {
+        setCloudNodes(nodeRes.data.map((n: any) => ({
+          region: `${n.cloud_provider} ${n.region}`,
+          cluster: n.cluster_or_service_name || n.node_code,
+          nodes: n.compute_capacity || '8 Nodes',
+          pods: n.resource_type || 'Active Workload',
+          health: n.uptime_sla_pct ? `${n.uptime_sla_pct}%` : '99.9%',
+          role: n.technical_lead ? `Lead: ${n.technical_lead}` : 'Enterprise Cluster',
+        })));
+      }
+
+      if (Array.isArray(certRes?.data)) {
+        setCerts(certRes.data.map((c: any) => ({
+          code: c.cert_code || `DSC-${c.id}`,
+          name: c.certificate_name || c.name,
+          entity: c.subject_entity || 'ASPERION DIGITAL TECHNOLOGIES',
+          ca: c.issuing_authority || c.ca,
+          algo: `${c.key_algorithm || ''} (${c.fips_compliance_level || 'FIPS 140-3'})`,
+          fp: c.public_key_fingerprint ? `${c.public_key_fingerprint.slice(0, 16)}...` : '-',
+          val: c.days_until_expiry != null ? `${c.days_until_expiry} Days Left` : '-',
+          status: c.status?.toUpperCase() || 'VALID',
+        })));
+      }
+
+      if (Array.isArray(ruleRes?.data)) {
+        const mappedRules = ruleRes.data.map((r: any) => ({
+          rule_code: r.rule_code,
+          title: r.title,
+          target: r.target_head_role || 'Sole Director',
+          channel: r.dispatch_channels || 'WhatsApp + Email',
+          threshold: r.trigger_condition || 'Invariant Trigger',
+          status: r.is_active ? 'ACTIVE' : 'STANDBY',
+        }));
+        setAlertRules(mappedRules);
+        if (mappedRules.length > 0 && !alertForm.rule_code) {
+          setAlertForm((prev) => ({ ...prev, rule_code: mappedRules[0].rule_code }));
+        }
+      }
+    } catch (err) {
+      console.error('Failed to load AI Cloud telemetry:', err);
+    } finally {
+      setLoading(false);
     }
+  }, [alertForm.rule_code]);
+
+  useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData]);
+
+  const handlePingMCP = async (serverId: string) => {
+    if (!serverId) return;
+    setBusy(true);
+    try {
+      const res = await axios.post(`/api/v1/ai-cloud/mcp-servers/${encodeURIComponent(serverId)}/ping`);
+      showFeedback('success', `MCP ${serverId}: ${res.data?.latency || 'Healthy'}`);
+      await loadData();
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || `Failed to ping MCP ${serverId}.`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDispatchAlert = async (ruleCode: string, customMessage?: string) => {
+    const code = ruleCode || alertRules[0]?.rule_code;
+    if (!code) {
+      showFeedback('error', 'No executive alert rule configured to dispatch.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await axios.post(`/api/v1/ai-cloud/alert-rules/${encodeURIComponent(code)}/dispatch`, null, {
+        params: customMessage ? { custom_message: customMessage } : undefined,
+      });
+      setIsAlertModalOpen(false);
+      showFeedback('success', `Executive alert (${code}) transmitted via WhatsApp Cloud API, SES & Header Tray!`);
+      await loadData();
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'Failed to dispatch executive alert.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
+      {feedback && (
+        <div className={`px-4 py-3 rounded-xl border text-xs font-semibold flex items-center justify-between shadow-sm ${feedback.type === 'success' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-rose-50 text-rose-800 border-rose-200'}`}>
+          <span>{feedback.message}</span>
+          <button onClick={() => setFeedback(null)} className="text-slate-400 hover:text-slate-700"><i className="fa-solid fa-xmark" /></button>
+        </div>
+      )}
+
       {/* Top Header Banner */}
       <div className="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-slate-200 gap-4">
         <div>
           <div className="flex items-center gap-3">
             <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
               <i className="fa-solid fa-microchip text-violet-600"></i>
-              AI APIs, Model Context Protocol (MCP), Multi-Cloud & Authenticity Mesh
+              AI APIs, Model Context Protocol (MCP), Multi-Cloud &amp; Authenticity Mesh
             </h2>
             <span className="bg-violet-100 text-violet-800 border border-violet-300 px-2.5 py-0.5 rounded-full text-xs font-semibold">
               Enterprise Agentic Layer
@@ -233,12 +297,11 @@ export const AICloudView: React.FC = () => {
             <i className="fa-solid fa-bullhorn"></i> Dispatch Head Alert
           </button>
           <button
-            onClick={() => {
-              window.location.reload();
-            }}
+            onClick={loadData}
+            disabled={loading}
             className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border rounded-lg text-xs font-semibold transition flex items-center gap-1.5"
           >
-            <i className="fa-solid fa-arrows-rotate"></i> Refresh Mesh
+            <i className={`fa-solid fa-arrows-rotate ${loading ? 'fa-spin' : ''}`}></i> Refresh Mesh
           </button>
         </div>
       </div>
@@ -249,9 +312,11 @@ export const AICloudView: React.FC = () => {
           <div>
             <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">AI API Token Budget</div>
             <div className="text-2xl font-black text-violet-600 mt-1">
-              ₹{overview.monthly_spend ? overview.monthly_spend.toLocaleString() : '38,400'} / ₹{overview.monthly_budget ? overview.monthly_budget.toLocaleString() : '50,000'}
+              {loading ? '...' : `₹${Number(overview?.ai_total_spend_inr ?? overview?.monthly_spend ?? 0).toLocaleString('en-IN')} / ₹${Number(overview?.ai_total_budget_inr ?? overview?.monthly_budget ?? 0).toLocaleString('en-IN')}`}
             </div>
-            <div className="text-[10px] text-slate-500 mt-0.5">76.8% monthly spend quota utilized</div>
+            <div className="text-[10px] text-slate-500 mt-0.5">
+              {overview?.ai_budget_utilization_pct != null ? `${overview.ai_budget_utilization_pct}% monthly token budget utilized` : 'Monthly token budget'}
+            </div>
           </div>
           <div className="w-12 h-12 bg-violet-50 rounded-xl flex items-center justify-center text-violet-600 text-xl border border-violet-100">
             <i className="fa-solid fa-brain"></i>
@@ -272,7 +337,7 @@ export const AICloudView: React.FC = () => {
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between stat-card">
           <div>
             <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Cloud SLA Uptime</div>
-            <div className="text-2xl font-black text-emerald-600 mt-1">{overview.cloud_uptime || '99.98%'}</div>
+            <div className="text-2xl font-black text-emerald-600 mt-1">{overview?.cloud_uptime || (overview?.cloud_sla_uptime_pct != null ? `${overview.cloud_sla_uptime_pct}%` : '99.98%')}</div>
             <div className="text-[10px] text-slate-500 mt-0.5">Multi-Region Kubernetes & CDN</div>
           </div>
           <div className="w-12 h-12 bg-emerald-50 rounded-xl flex items-center justify-center text-emerald-600 text-xl border border-emerald-100">
@@ -406,27 +471,37 @@ export const AICloudView: React.FC = () => {
       {activeTab === 'mcps' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {mcps.map((s, idx) => (
-            <div key={idx} className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between stat-card">
+            <div key={s.server_id || idx} className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between stat-card">
               <div>
-                <div className="flex justify-between items-start mb-2">
-                  <div className="flex items-center gap-2">
-                    <i className="fa-solid fa-server text-indigo-600"></i>
-                    <h4 className="font-bold text-slate-800 text-sm">{s.name}</h4>
+                <div className="flex justify-between items-start gap-2 mb-2">
+                  <div>
+                    <div className="font-mono text-[10px] font-bold text-indigo-600 uppercase">{s.server_id || `MCP-${idx + 1}`}</div>
+                    <h4 className="font-bold text-slate-900 text-sm">{s.name}</h4>
                   </div>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                    {s.status}
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
+                    &bull; {s.ping_status || s.status || 'Healthy'}
                   </span>
                 </div>
-                <p className="text-xs text-slate-500 mb-3">{s.description}</p>
-                <div className="bg-slate-900 text-slate-200 p-2.5 rounded-lg font-mono text-[11px] mb-3 overflow-x-auto">
-                  <code>$ {s.command}</code>
+                <p className="text-xs text-slate-600 mb-3">{s.description}</p>
+                <div className="space-y-1 text-[11px] text-slate-500 mb-3">
+                  <div>Transport: <strong className="font-mono text-indigo-700">{s.transport} ({s.protocol_version || '2024-11-05'})</strong></div>
+                  <div>Endpoint / Execution: <code className="font-mono text-slate-800">{s.command}</code></div>
+                  <div>Authentication: <strong className="font-mono text-slate-700">{s.auth_mode || 'IAM_OIDC_Role'}</strong></div>
                 </div>
               </div>
-              <div className="flex justify-between items-center text-xs border-t pt-3 text-slate-500">
-                <span>Transport: <strong className="text-slate-700">{s.transport}</strong></span>
-                <span className="px-2 py-1 bg-indigo-50 text-indigo-700 font-bold rounded">
-                  {s.tools_count} Tools Bound
-                </span>
+              <div className="flex justify-between items-center text-xs border-t pt-3">
+                <div className="flex items-center gap-1.5">
+                  <span className="px-2 py-0.5 bg-indigo-50 text-indigo-700 font-bold rounded text-[11px]">{s.tools_count} Tools</span>
+                  <span className="px-2 py-0.5 bg-slate-100 text-slate-700 font-semibold rounded text-[11px]">{s.resources_count ?? 0} Resources</span>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handlePingMCP(s.server_id)}
+                  className="px-3 py-1 bg-slate-100 hover:bg-indigo-50 text-indigo-700 border border-slate-200 rounded-lg text-[11px] font-bold flex items-center gap-1"
+                >
+                  <i className="fa-solid fa-bolt" /> Ping Test
+                </button>
               </div>
             </div>
           ))}
@@ -513,7 +588,12 @@ export const AICloudView: React.FC = () => {
               </div>
               <div className="border-t pt-2 mt-3 flex justify-between text-[11px] text-slate-400 font-mono">
                 <span>Threshold: {a.threshold}</span>
-                <button onClick={() => alert(`Simulating test ping for: ${a.title}`)} className="text-violet-600 hover:text-violet-800 font-bold">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleDispatchAlert(a.rule_code)}
+                  className="text-violet-600 hover:text-violet-800 font-bold"
+                >
                   Test Ping
                 </button>
               </div>
@@ -538,45 +618,62 @@ export const AICloudView: React.FC = () => {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                alert('Omni-Head Alert Dispatched Successfully!');
-                setIsAlertModalOpen(false);
+                handleDispatchAlert(alertForm.rule_code, `${alertForm.title} — ${alertForm.message}`);
               }}
               className="space-y-3"
             >
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Target Department Head & Role</label>
-                <select className="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-slate-50 font-medium">
-                  <option value="Sole Director & Head of Finance (Varadi Vijay)">Sole Director & Head of Finance (Varadi Vijay)</option>
-                  <option value="CISO & Sole Director">CISO & Information Security Lead</option>
-                  <option value="Head of Procurement & Accounts Payable">Head of Procurement & Accounts Payable</option>
-                  <option value="Head of PMO & Project Delivery (Arjun Sharma)">Head of PMO & Project Delivery (Arjun Sharma)</option>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Target Department Head &amp; Role</label>
+                <select
+                  value={alertForm.target_role}
+                  onChange={(e) => setAlertForm({ ...alertForm, target_role: e.target.value })}
+                  className="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-slate-50 font-medium"
+                >
+                  <option value="Sole Director & Head of Finance (Varadi Vijay)">Sole Director &amp; Head of Finance (Varadi Vijay)</option>
+                  <option value="CISO & Sole Director">CISO &amp; Information Security Lead</option>
+                  <option value="Head of Procurement & Accounts Payable">Head of Procurement &amp; Accounts Payable</option>
+                  <option value="Head of PMO & Project Delivery (Arjun Sharma)">Head of PMO &amp; Project Delivery (Arjun Sharma)</option>
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Alert Title & Incident Subject</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Alert Title &amp; Incident Subject</label>
                 <input
                   type="text"
                   required
-                  defaultValue="Statutory Compliance / Critical Escalation Notice"
+                  value={alertForm.title}
+                  onChange={(e) => setAlertForm({ ...alertForm, title: e.target.value })}
                   className="w-full text-xs border border-slate-300 rounded-lg p-2.5"
                 />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Severity Classification</label>
-                <select className="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-slate-50 font-semibold text-rose-700">
+                <select
+                  value={alertForm.severity}
+                  onChange={(e) => setAlertForm({ ...alertForm, severity: e.target.value })}
+                  className="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-slate-50 font-semibold text-rose-700"
+                >
                   <option value="CRITICAL">CRITICAL (Immediate 15-Minute SLA)</option>
                   <option value="WARNING">WARNING (High Priority)</option>
                   <option value="INFO">INFORMATIONAL (Advisory)</option>
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Detailed Operational Message</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Detailed Operational Message / Trigger Evidence</label>
                 <textarea
                   rows={3}
                   required
-                  defaultValue="Immediate intervention required: Verified statutory invariant trigger flagged. Please review in executive cockpit."
+                  value={alertForm.message}
+                  onChange={(e) => setAlertForm({ ...alertForm, message: e.target.value })}
                   className="w-full text-xs border border-slate-300 rounded-lg p-2.5"
                 />
+              </div>
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-[11px] text-slate-600 space-y-1">
+                <div className="font-bold text-slate-800 flex items-center gap-1.5">
+                  <i className="fa-solid fa-tower-broadcast text-teal-600" /> Dispatched Channels:
+                </div>
+                <div>&bull; Meta WhatsApp Cloud API (+919886012345 verified webhook)</div>
+                <div>&bull; AWS Simple Email Service (SES) Encrypted Dispatch</div>
+                <div>&bull; Real-Time In-App Header Alert Tray with Priority Audio Ping</div>
               </div>
               <div className="flex justify-end gap-2 pt-2 border-t">
                 <button
@@ -588,7 +685,8 @@ export const AICloudView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-lg transition shadow"
+                  disabled={busy}
+                  className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-lg transition shadow disabled:opacity-50"
                 >
                   <i className="fa-solid fa-paper-plane mr-1"></i> Transmit Urgent Alert
                 </button>

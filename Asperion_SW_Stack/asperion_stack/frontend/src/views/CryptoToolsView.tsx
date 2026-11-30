@@ -1,48 +1,245 @@
-// @ts-ignore
-import { loadCryptoTools, switchCryptoTab } from '../utils/dataLoaders.js';
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import axios from 'axios';
+
+type CryptoTab = 'hashing' | 'aes-gcm' | 'signatures' | 'merkle';
 
 export const CryptoToolsView: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<string>('hashing');
+  const [activeTab, setActiveTab] = useState<CryptoTab>('hashing');
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  useEffect(() => {
-    try {
-      loadCryptoTools();
-    } catch (e) {
-      console.error('Error in loadCryptoTools:', e);
-    }
-  }, []);
+  // Hashing & HMAC
+  const [hashAlgo, setHashAlgo] = useState('SHA-256');
+  const [hashInput, setHashInput] = useState('ASPERION DIGITAL TECHNOLOGIES (OPC) PRIVATE LIMITED');
+  const [hashOutput, setHashOutput] = useState<{ digest: string; algorithm: string; length_bits: number } | null>(null);
 
-  const handleTabSwitch = (tab: string) => {
-    setActiveTab(tab);
+  const [hmacKey, setHmacKey] = useState('asperion-secret-hmac-key-2026');
+  const [hmacInput, setHmacInput] = useState('INVOICE-2026-001|INR-150000');
+  const [hmacOutput, setHmacOutput] = useState('');
+
+  // AES-256-GCM
+  const [aesPassphrase, setAesPassphrase] = useState('Asperion-Vault-2026-Key!');
+  const [aesPlaintext, setAesPlaintext] = useState('Confidential Board Resolution Payload');
+  const [aesAad, setAesAad] = useState('CIN:U85500KA2026OPC222069');
+  const [aesNonceB64, setAesNonceB64] = useState('');
+  const [aesCiphertextB64, setAesCiphertextB64] = useState('');
+  const [aesDecryptPassphrase, setAesDecryptPassphrase] = useState('Asperion-Vault-2026-Key!');
+  const [aesDecrypted, setAesDecrypted] = useState('');
+
+  // Digital Signatures
+  const [sigAlgo, setSigAlgo] = useState<'Ed25519' | 'RSA-PSS'>('Ed25519');
+  const [privateKeyPem, setPrivateKeyPem] = useState('');
+  const [publicKeyPem, setPublicKeyPem] = useState('');
+  const [keyFingerprint, setKeyFingerprint] = useState('');
+  const [signMessage, setSignMessage] = useState('Asperion Board Resolution ADT/RES/2026/001 approved');
+  const [signatureB64, setSignatureB64] = useState('');
+  const [verifyResult, setVerifyResult] = useState<{ is_valid: boolean; status: string } | null>(null);
+
+  // Merkle Tree & CSPRNG
+  const [merkleLeaves, setMerkleLeaves] = useState('INVOICE-001\nBOARD-RES-001\nPAYROLL-MAY-2026\nSRE-BACKUP-SNAP-01');
+  const [merkleResult, setMerkleResult] = useState<{ merkle_root: string; audit_cert: string; leaf_count: number } | null>(null);
+  const [csprngToken, setCsprngToken] = useState<{ token: string; entropy_bits: number } | null>(null);
+
+  const showFeedback = (type: 'success' | 'error', message: string) => {
+    setFeedback({ type, message });
+    setTimeout(() => setFeedback(null), 5000);
+  };
+
+  const handleHash = async () => {
+    setBusy(true);
     try {
-      switchCryptoTab(tab);
-    } catch (e) {
-      console.error('Error in switchCryptoTab:', e);
+      const res = await axios.post('/api/v1/crypto/hash', { algorithm: hashAlgo, data: hashInput });
+      setHashOutput({
+        digest: res.data?.digest || '',
+        algorithm: res.data?.algorithm || hashAlgo,
+        length_bits: res.data?.length_bits || (hashAlgo === 'SHA-512' ? 512 : 256),
+      });
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'Hash computation failed.');
+    } finally {
+      setBusy(false);
     }
   };
 
-  const callGlobal = (fnName: string, ...args: any[]) => {
-    const fn = (window as any)[fnName];
-    if (typeof fn === 'function') {
-      fn(...args);
-    } else {
-      console.warn(`Function ${fnName} not found on window`);
+  const handleHmac = async () => {
+    setBusy(true);
+    try {
+      const res = await axios.post('/api/v1/crypto/hmac', { key: hmacKey, message: hmacInput });
+      setHmacOutput(res.data?.hmac_digest || '');
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'HMAC computation failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAesEncrypt = async () => {
+    if (!aesPassphrase.trim()) {
+      showFeedback('error', 'Encryption passphrase is required.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await axios.post('/api/v1/crypto/encrypt/aes-gcm', {
+        plaintext: aesPlaintext,
+        passphrase: aesPassphrase,
+        associated_data: aesAad || undefined,
+      });
+      setAesNonceB64(res.data?.nonce_b64 || '');
+      setAesCiphertextB64(res.data?.ciphertext_b64 || '');
+      setAesDecryptPassphrase(aesPassphrase);
+      setAesDecrypted('');
+      showFeedback('success', 'Payload encrypted with AES-256-GCM AEAD.');
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'Encryption failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAesDecrypt = async () => {
+    if (!aesCiphertextB64.trim() || !aesNonceB64.trim() || !aesDecryptPassphrase.trim()) {
+      showFeedback('error', 'Passphrase, Nonce, and Ciphertext are required.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await axios.post('/api/v1/crypto/decrypt/aes-gcm', {
+        ciphertext_b64: aesCiphertextB64.trim(),
+        nonce_b64: aesNonceB64.trim(),
+        passphrase: aesDecryptPassphrase,
+        associated_data: aesAad || undefined,
+      });
+      setAesDecrypted(res.data?.plaintext || '');
+      showFeedback('success', 'AEAD Tag Verified & Payload Decrypted.');
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'Decryption or AEAD tag verification failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleGenerateKeypair = async (algo: 'Ed25519' | 'RSA-PSS') => {
+    setBusy(true);
+    setSigAlgo(algo);
+    try {
+      const url = algo === 'Ed25519' ? '/api/v1/crypto/keys/generate/ed25519' : '/api/v1/crypto/keys/generate/rsa?key_size=2048';
+      const res = await axios.post(url);
+      setPrivateKeyPem(res.data?.private_key_pem || '');
+      setPublicKeyPem(res.data?.public_key_pem || '');
+      setKeyFingerprint(res.data?.fingerprint_sha256 || '');
+      setSignatureB64('');
+      setVerifyResult(null);
+      setActiveTab('signatures');
+      showFeedback('success', `${algo} Keypair generated!`);
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'Keypair generation failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSign = async () => {
+    setBusy(true);
+    try {
+      const res = await axios.post('/api/v1/crypto/sign', {
+        algorithm: sigAlgo,
+        private_key_pem: privateKeyPem,
+        message: signMessage,
+      });
+      setSignatureB64(res.data?.signature_b64 || '');
+      setVerifyResult(null);
+      showFeedback('success', 'Digital signature generated.');
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'Signing failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleVerify = async () => {
+    setBusy(true);
+    try {
+      const res = await axios.post('/api/v1/crypto/verify', {
+        algorithm: sigAlgo,
+        public_key_pem: publicKeyPem,
+        message: signMessage,
+        signature_b64: signatureB64,
+      });
+      setVerifyResult({
+        is_valid: Boolean(res.data?.is_valid),
+        status: res.data?.status || (res.data?.is_valid ? 'SIGNATURE_GENUINE' : 'SIGNATURE_FORGERY_OR_INVALID'),
+      });
+    } catch (err: any) {
+      setVerifyResult({ is_valid: false, status: 'VERIFICATION_ERROR' });
+      showFeedback('error', err?.response?.data?.detail || 'Verification failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleMerkle = async () => {
+    const leaf_values = merkleLeaves.split('\n').map((s) => s.trim()).filter(Boolean);
+    if (leaf_values.length === 0) {
+      showFeedback('error', 'Enter at least one leaf item.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await axios.post('/api/v1/crypto/merkle-tree', { leaf_values });
+      setMerkleResult({
+        merkle_root: res.data?.merkle_root || '',
+        audit_cert: res.data?.audit_cert || '',
+        leaf_count: res.data?.leaf_count ?? leaf_values.length,
+      });
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'Merkle root computation failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCsprng = async () => {
+    setBusy(true);
+    try {
+      const res = await axios.post('/api/v1/crypto/token/generate', { nbytes: 32 });
+      const tok = res.data?.token || '';
+      setCsprngToken({ token: tok, entropy_bits: res.data?.entropy_bits || 256 });
+      showFeedback('success', `CSPRNG 256-bit Token Generated: ${tok.substring(0, 24)}...`);
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'Token generation failed.');
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
     <div className="w-full">
       <section id="view-crypto-tools" className="module-view space-y-6">
+        {feedback && (
+          <div
+            className={`px-4 py-3 rounded-xl border text-xs font-semibold flex items-center justify-between shadow-sm ${
+              feedback.type === 'success'
+                ? 'bg-emerald-950/90 text-emerald-300 border-emerald-700'
+                : 'bg-rose-950/90 text-rose-300 border-rose-700'
+            }`}
+          >
+            <span>{feedback.message}</span>
+            <button onClick={() => setFeedback(null)} className="text-slate-400 hover:text-white">
+              <i className="fa-solid fa-xmark" />
+            </button>
+          </div>
+        )}
+
         {/* Header Banner */}
         <div className="bg-gradient-to-r from-slate-900 via-emerald-950 to-slate-900 p-6 rounded-2xl border border-emerald-800/60 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 text-emerald-400 font-mono text-xs uppercase tracking-wider mb-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               FIPS 140-3 &bull; ISO/IEC 27001 A.10 &bull; SOC 2 CC6.1 &bull; Module 23
             </div>
             <h2 className="text-2xl font-black text-white tracking-tight flex items-center gap-3">
-              <i className="fa-solid fa-key text-emerald-400"></i> Cryptography, PKI &amp; Digital Attestation Tools
+              <i className="fa-solid fa-key text-emerald-400" /> Cryptography, PKI &amp; Digital Attestation Tools
             </h2>
             <p className="text-sm text-slate-300 mt-1 max-w-3xl">
               Enterprise-grade cryptographic engine supporting AES-256-GCM authenticated encryption, Ed25519 &amp; RSA-PSS digital signatures, SHA-256/512 digests, HMAC authentication, and Merkle tree audit roots.
@@ -50,463 +247,406 @@ export const CryptoToolsView: React.FC = () => {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
-              onClick={() => callGlobal('generateNewKeyPair', 'Ed25519')}
+              onClick={() => handleGenerateKeypair('Ed25519')}
+              disabled={busy}
               className="px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs font-bold transition shadow-lg flex items-center gap-2"
             >
-              <i className="fa-solid fa-plus"></i> Generate Ed25519 Keypair
+              <i className="fa-solid fa-plus" /> Generate Ed25519 Keypair
             </button>
             <button
-              onClick={() => callGlobal('generateRandomCSPRNGToken')}
+              onClick={handleCsprng}
+              disabled={busy}
               className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 rounded-xl text-xs font-semibold transition flex items-center gap-1.5"
             >
-              <i className="fa-solid fa-dice"></i> CSPRNG Token
+              <i className="fa-solid fa-dice" /> CSPRNG Token
             </button>
           </div>
         </div>
 
-        {/* Crypto Navigation Tabs */}
-        <div className="border-b border-slate-800 flex items-center justify-between">
-          <div className="flex gap-2">
-            <button
-              onClick={() => handleTabSwitch('hashing')}
-              id="btn-crypto-tab-hashing"
-              className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-2 transition ${
-                activeTab === 'hashing'
-                  ? 'border-emerald-500 text-emerald-400'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <i className="fa-solid fa-hashtag"></i> Hashing &amp; HMAC
-            </button>
-            <button
-              onClick={() => handleTabSwitch('aes-gcm')}
-              id="btn-crypto-tab-aes-gcm"
-              className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-2 transition ${
-                activeTab === 'aes-gcm'
-                  ? 'border-emerald-500 text-emerald-400'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <i className="fa-solid fa-lock"></i> AES-256-GCM AEAD
-            </button>
-            <button
-              onClick={() => handleTabSwitch('signatures')}
-              id="btn-crypto-tab-signatures"
-              className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-2 transition ${
-                activeTab === 'signatures'
-                  ? 'border-emerald-500 text-emerald-400'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <i className="fa-solid fa-signature"></i> Digital Signatures (Ed25519/RSA)
-            </button>
-            <button
-              onClick={() => handleTabSwitch('merkle')}
-              id="btn-crypto-tab-merkle"
-              className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-2 transition ${
-                activeTab === 'merkle'
-                  ? 'border-emerald-500 text-emerald-400'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <i className="fa-solid fa-network-wired"></i> Merkle Tree Audit Root
-            </button>
-          </div>
-          <div className="flex items-center gap-2 py-1">
-            <span className="text-[11px] font-mono text-emerald-400 bg-emerald-950/60 px-2.5 py-1 rounded border border-emerald-800/80">
-              Zero-Knowledge Compliant
+        {csprngToken && (
+          <div className="bg-slate-900 border border-cyan-500/40 text-cyan-300 px-4 py-2.5 rounded-xl font-mono text-xs break-all flex items-center justify-between gap-2">
+            <span>
+              CSPRNG ({csprngToken.entropy_bits}-bit): <strong className="text-white select-all">{csprngToken.token}</strong>
             </span>
+            <button onClick={() => setCsprngToken(null)} className="text-slate-400 hover:text-white shrink-0">
+              <i className="fa-solid fa-xmark" />
+            </button>
           </div>
+        )}
+
+        {/* Tabs */}
+        <div className="border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex gap-2 overflow-x-auto">
+            {[
+              { id: 'hashing' as CryptoTab, label: 'Hashing & HMAC', icon: 'fa-hashtag' },
+              { id: 'aes-gcm' as CryptoTab, label: 'AES-256-GCM AEAD', icon: 'fa-lock' },
+              { id: 'signatures' as CryptoTab, label: 'Digital Signatures (Ed25519 / RSA)', icon: 'fa-signature' },
+              { id: 'merkle' as CryptoTab, label: 'Merkle Audit Root', icon: 'fa-diagram-project' },
+            ].map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setActiveTab(t.id)}
+                className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-2 whitespace-nowrap transition ${
+                  activeTab === t.id ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <i className={`fa-solid ${t.icon}`} /> {t.label}
+              </button>
+            ))}
+          </div>
+          <span className="text-[11px] font-mono text-emerald-400 bg-slate-900 px-2.5 py-1 rounded border border-slate-800 self-start sm:self-auto">
+            FIPS 140-3 Compliant
+          </span>
         </div>
 
-        {/* TAB 1: Hashing & HMAC (Side-by-side 2-column Grid) */}
-        <div
-          id="crypto-tab-hashing"
-          className={`grid grid-cols-1 md:grid-cols-2 gap-6 ${activeTab === 'hashing' ? '' : 'hidden'}`}
-        >
-          {/* SHA Hasher */}
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="font-bold text-white text-sm flex items-center gap-2">
-                <i className="fa-solid fa-fingerprint text-emerald-400"></i> Cryptographic Hash Generator
-              </h3>
-              <span className="text-[10px] font-mono text-slate-400">FIPS 180-4</span>
-            </div>
-            <div className="space-y-3 text-xs">
+        {/* Tab 1: Hashing & HMAC (Dark Cards) */}
+        {activeTab === 'hashing' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="bg-slate-900 p-5 rounded-2xl border border-slate-800 shadow-lg space-y-3 text-xs">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                  <i className="fa-solid fa-fingerprint text-emerald-400" /> Cryptographic Digest Generator
+                </h3>
+                <span className="text-[10px] font-mono text-emerald-400">FIPS 180-4</span>
+              </div>
               <div>
                 <label className="block font-medium text-slate-300 mb-1">Algorithm</label>
-                <select id="crypto-hash-algo" className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-200">
-                  <option value="SHA-256">SHA-256 (256-bit / 64 hex chars)</option>
-                  <option value="SHA-512">SHA-512 (512-bit / 128 hex chars)</option>
+                <select
+                  value={hashAlgo}
+                  onChange={(e) => setHashAlgo(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 text-slate-200 rounded-lg"
+                >
+                  <option value="SHA-256">SHA-256 (FIPS 180-4)</option>
+                  <option value="SHA-512">SHA-512 (FIPS 180-4)</option>
                 </select>
               </div>
               <div>
                 <label className="block font-medium text-slate-300 mb-1">Input Data / Payload</label>
                 <textarea
-                  id="crypto-hash-input"
                   rows={3}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2.5 text-slate-200 font-mono text-xs"
-                  placeholder="Type or paste payload string..."
-                ></textarea>
+                  value={hashInput}
+                  onChange={(e) => setHashInput(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 text-slate-200 rounded-lg font-mono"
+                />
               </div>
               <button
-                onClick={() => callGlobal('executeCryptoHash')}
-                className="w-full py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg transition flex items-center justify-center gap-2"
+                onClick={handleHash}
+                disabled={busy}
+                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold transition"
               >
-                <i className="fa-solid fa-play"></i> Compute Digest
+                <i className="fa-solid fa-hashtag mr-1.5" /> Generate Digest
               </button>
-              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-1">
-                <span className="text-[10px] uppercase font-bold text-slate-500">Hexadecimal Digest:</span>
-                <div id="crypto-hash-output" className="text-emerald-300 font-mono text-xs break-all select-all">
-                  --
+              <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-1">
+                <div className="flex justify-between text-[10px] font-bold text-slate-500 uppercase">
+                  <span>{hashOutput?.algorithm || hashAlgo} Digest</span>
+                  <span>{hashOutput ? `${hashOutput.length_bits}-bit` : '--'}</span>
+                </div>
+                <div className="font-mono text-emerald-400 break-all select-all">
+                  {hashOutput?.digest || 'Click Generate Digest to compute cryptographic hash...'}
                 </div>
               </div>
             </div>
-          </div>
 
-          {/* HMAC Authenticator */}
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="font-bold text-white text-sm flex items-center gap-2">
-                <i className="fa-solid fa-shield-halved text-cyan-400"></i> HMAC-SHA256 Authenticator
-              </h3>
-              <span className="text-[10px] font-mono text-slate-400">RFC 2104</span>
-            </div>
-            <div className="space-y-3 text-xs">
+            <div className="bg-slate-900 p-5 rounded-2xl border border-slate-800 shadow-lg space-y-3 text-xs">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                  <i className="fa-solid fa-shield-halved text-cyan-400" /> HMAC-SHA256 Authenticator
+                </h3>
+                <span className="text-[10px] font-mono text-cyan-400">RFC 2104</span>
+              </div>
               <div>
                 <label className="block font-medium text-slate-300 mb-1">Secret Key</label>
                 <input
-                  type="password"
-                  id="crypto-hmac-key"
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-200 font-mono"
-                  placeholder="Enter shared secret key..."
+                  value={hmacKey}
+                  onChange={(e) => setHmacKey(e.target.value)}
+                  placeholder="Secret Key"
+                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 text-slate-200 rounded-lg font-mono"
                 />
               </div>
               <div>
                 <label className="block font-medium text-slate-300 mb-1">Message String</label>
                 <textarea
-                  id="crypto-hmac-msg"
                   rows={3}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2.5 text-slate-200 font-mono text-xs"
-                  placeholder="Message to authenticate..."
-                ></textarea>
+                  value={hmacInput}
+                  onChange={(e) => setHmacInput(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 text-slate-200 rounded-lg font-mono"
+                />
               </div>
               <button
-                onClick={() => callGlobal('executeCryptoHMAC')}
-                className="w-full py-2 bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded-lg transition flex items-center justify-center gap-2"
+                onClick={handleHmac}
+                disabled={busy}
+                className="w-full py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg font-bold transition"
               >
-                <i className="fa-solid fa-play"></i> Compute HMAC
+                <i className="fa-solid fa-key mr-1.5" /> Compute HMAC
               </button>
-              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-1">
-                <span className="text-[10px] uppercase font-bold text-slate-500">HMAC-SHA256 Signature:</span>
-                <div id="crypto-hmac-output" className="text-cyan-300 font-mono text-xs break-all select-all">
-                  --
+              <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-1">
+                <div className="text-[10px] font-bold text-slate-500 uppercase">HMAC-SHA256 Digest</div>
+                <div className="font-mono text-cyan-400 break-all select-all">
+                  {hmacOutput || 'Click Compute HMAC to generate keyed message authentication code...'}
                 </div>
               </div>
             </div>
           </div>
-        </div>
+        )}
 
-        {/* TAB 2: AES-256-GCM AEAD (Side-by-side 2-column Grid) */}
-        <div
-          id="crypto-tab-aes-gcm"
-          className={`grid grid-cols-1 md:grid-cols-2 gap-6 ${activeTab === 'aes-gcm' ? '' : 'hidden'}`}
-        >
-          {/* Encryption Box */}
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="font-bold text-white text-sm flex items-center gap-2">
-                <i className="fa-solid fa-lock text-indigo-400"></i> Authenticated AES-256-GCM Encryption
-              </h3>
-              <span className="text-[10px] font-mono text-slate-400">NIST SP 800-38D</span>
-            </div>
-            <div className="space-y-3 text-xs">
+        {/* Tab 2: AES-256-GCM (Dark Cards with Passphrase + Auto-Populated Nonce/Ciphertext) */}
+        {activeTab === 'aes-gcm' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="bg-slate-900 p-5 rounded-2xl border border-slate-800 shadow-lg space-y-3 text-xs">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                  <i className="fa-solid fa-lock text-indigo-400" /> Authenticated AES-256-GCM Encryption
+                </h3>
+                <span className="text-[10px] font-mono text-indigo-400">PBKDF2 + AEAD</span>
+              </div>
               <div>
-                <label className="block font-medium text-slate-300 mb-1">Passphrase / Master Secret</label>
+                <label className="block font-medium text-slate-300 mb-1">Encryption Passphrase / Key</label>
                 <input
-                  type="password"
-                  id="crypto-aes-enc-pass"
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-200 font-mono"
-                  placeholder="Enter encryption passphrase..."
+                  type="text"
+                  value={aesPassphrase}
+                  onChange={(e) => setAesPassphrase(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 text-slate-200 rounded-lg font-mono"
                 />
               </div>
               <div>
                 <label className="block font-medium text-slate-300 mb-1">Plaintext Payload</label>
                 <textarea
-                  id="crypto-aes-enc-plaintext"
                   rows={3}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2.5 text-slate-200 font-mono text-xs"
-                  placeholder="Confidential payload to encrypt..."
-                ></textarea>
-              </div>
-              <button
-                onClick={() => callGlobal('executeAESEncrypt')}
-                className="w-full py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-lg transition flex items-center justify-center gap-2"
-              >
-                <i className="fa-solid fa-shield-virus"></i> Encrypt with AES-GCM
-              </button>
-              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-2 text-[11px]">
-                <div>
-                  <span className="text-slate-500 uppercase font-bold">Ciphertext (Base64):</span>
-                  <div id="crypto-aes-enc-ct" className="text-indigo-300 font-mono break-all select-all">
-                    --
-                  </div>
-                </div>
-                <div>
-                  <span className="text-slate-500 uppercase font-bold">96-bit Nonce (Base64):</span>
-                  <div id="crypto-aes-enc-nonce" className="text-cyan-400 font-mono break-all select-all">
-                    --
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Decryption Box */}
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="font-bold text-white text-sm flex items-center gap-2">
-                <i className="fa-solid fa-lock-open text-amber-400"></i> Authenticated AES-256-GCM Decryption
-              </h3>
-              <span className="text-[10px] font-mono text-emerald-400">Integrity Verified</span>
-            </div>
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="block font-medium text-slate-300 mb-1">Passphrase</label>
-                <input
-                  type="password"
-                  id="crypto-aes-dec-pass"
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-200 font-mono"
-                  placeholder="Matching passphrase..."
+                  value={aesPlaintext}
+                  onChange={(e) => setAesPlaintext(e.target.value)}
+                  placeholder="Plaintext"
+                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 text-slate-200 rounded-lg"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-medium text-slate-300 mb-1">Associated Authenticated Data (AAD)</label>
+                <input
+                  value={aesAad}
+                  onChange={(e) => setAesAad(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 text-slate-200 rounded-lg font-mono"
+                />
+              </div>
+              <button
+                onClick={handleAesEncrypt}
+                disabled={busy}
+                className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-bold transition"
+              >
+                <i className="fa-solid fa-shield mr-1.5" /> Encrypt with AES-GCM
+              </button>
+              <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
+                <div>
+                  <span className="text-[10px] font-bold text-slate-500 uppercase">Nonce (Base64): </span>
+                  <span className="font-mono text-amber-300 break-all select-all">{aesNonceB64 || '--'}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold text-slate-500 uppercase">Ciphertext (Base64): </span>
+                  <span className="font-mono text-indigo-300 break-all select-all">{aesCiphertextB64 || '--'}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-slate-900 p-5 rounded-2xl border border-slate-800 shadow-lg space-y-3 text-xs">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                  <i className="fa-solid fa-unlock-keyhole text-amber-400" /> Authenticated AES-256-GCM Decryption
+                </h3>
+                <span className="text-[10px] font-mono text-amber-400">Integrity Verified</span>
+              </div>
+              <div>
+                <label className="block font-medium text-slate-300 mb-1">Decryption Passphrase</label>
+                <input
+                  type="text"
+                  value={aesDecryptPassphrase}
+                  onChange={(e) => setAesDecryptPassphrase(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 text-slate-200 rounded-lg font-mono"
+                />
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-medium text-slate-300 mb-1">Nonce (Base64)</label>
                   <input
-                    type="text"
-                    id="crypto-aes-dec-nonce"
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-200 font-mono text-xs"
-                    placeholder="Paste 96-bit nonce..."
+                    value={aesNonceB64}
+                    onChange={(e) => setAesNonceB64(e.target.value)}
+                    placeholder="Auto-filled on encrypt"
+                    className="w-full px-3 py-2 bg-slate-800 border border-slate-700 text-slate-200 rounded-lg font-mono"
                   />
                 </div>
                 <div>
                   <label className="block font-medium text-slate-300 mb-1">Ciphertext (Base64)</label>
                   <input
-                    type="text"
-                    id="crypto-aes-dec-ct"
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-200 font-mono text-xs"
-                    placeholder="Paste ciphertext..."
+                    value={aesCiphertextB64}
+                    onChange={(e) => setAesCiphertextB64(e.target.value)}
+                    placeholder="Auto-filled on encrypt"
+                    className="w-full px-3 py-2 bg-slate-800 border border-slate-700 text-slate-200 rounded-lg font-mono"
                   />
                 </div>
               </div>
               <button
-                onClick={() => callGlobal('executeAESDecrypt')}
-                className="w-full py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-lg transition flex items-center justify-center gap-2"
+                onClick={handleAesDecrypt}
+                disabled={busy}
+                className="w-full py-2.5 bg-amber-600 hover:bg-amber-500 text-white rounded-lg font-bold transition"
               >
-                <i className="fa-solid fa-unlock"></i> Decrypt &amp; Verify Integrity
+                <i className="fa-solid fa-unlock mr-1.5" /> Decrypt &amp; Verify Integrity
               </button>
-              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-1">
-                <span className="text-[10px] uppercase font-bold text-slate-500">Decrypted Plaintext:</span>
-                <div id="crypto-aes-dec-output" className="text-emerald-300 font-mono text-xs break-all select-all">
-                  --
+              <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-1">
+                <div className="text-[10px] font-bold text-slate-500 uppercase">Decrypted Plaintext</div>
+                <div className="font-mono text-emerald-400 break-all">
+                  {aesDecrypted || 'Awaiting ciphertext decryption...'}
                 </div>
               </div>
             </div>
           </div>
-        </div>
+        )}
 
-        {/* TAB 3: Digital Signatures (Ed25519 & RSA-PSS) */}
-        <div
-          id="crypto-tab-signatures"
-          className={`space-y-6 ${activeTab === 'signatures' ? '' : 'hidden'}`}
-        >
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Keypair Display & Generation */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow space-y-4">
+        {/* Tab 3: Digital Signatures (2-Column Dark Cards) */}
+        {activeTab === 'signatures' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="bg-slate-900 p-5 rounded-2xl border border-slate-800 shadow-lg space-y-3 text-xs">
               <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                 <h3 className="font-bold text-white text-sm flex items-center gap-2">
-                  <i className="fa-solid fa-id-card-clip text-emerald-400"></i> Asymmetric Keypair Generator
+                  <i className="fa-solid fa-key text-emerald-400" /> Asymmetric Keypair Generator ({sigAlgo})
                 </h3>
-                <div className="flex items-center gap-2">
+                <div className="flex gap-2">
                   <button
-                    onClick={() => callGlobal('generateNewKeyPair', 'Ed25519')}
-                    className="px-2.5 py-1 bg-emerald-600/30 text-emerald-300 hover:bg-emerald-600/50 rounded text-xs font-semibold"
+                    onClick={() => handleGenerateKeypair('Ed25519')}
+                    disabled={busy}
+                    className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-[11px] font-bold"
                   >
                     Ed25519
                   </button>
                   <button
-                    onClick={() => callGlobal('generateNewKeyPair', 'RSA-2048')}
-                    className="px-2.5 py-1 bg-indigo-600/30 text-indigo-300 hover:bg-indigo-600/50 rounded text-xs font-semibold"
+                    onClick={() => handleGenerateKeypair('RSA-PSS')}
+                    disabled={busy}
+                    className="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded text-[11px] font-bold"
                   >
                     RSA-2048
                   </button>
                 </div>
               </div>
-              <div className="space-y-3 text-xs">
-                <div>
-                  <span className="text-slate-400 uppercase text-[10px] font-bold">Public Key (PEM):</span>
-                  <textarea
-                    id="crypto-pubkey-display"
-                    rows={4}
-                    readOnly
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 font-mono text-[11px] text-emerald-400 select-all"
-                    placeholder="Generate keypair to view public key..."
-                  ></textarea>
-                </div>
-                <div>
-                  <span className="text-slate-400 uppercase text-[10px] font-bold">Private Key (PKCS#8 PEM):</span>
-                  <textarea
-                    id="crypto-privkey-display"
-                    rows={4}
-                    readOnly
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 font-mono text-[11px] text-rose-400 select-all"
-                    placeholder="Generate keypair to view private key..."
-                  ></textarea>
-                </div>
+              <div>
+                <label className="block font-bold text-slate-400 uppercase text-[10px] mb-1">Public Key (PEM)</label>
+                <textarea
+                  rows={4}
+                  value={publicKeyPem}
+                  onChange={(e) => setPublicKeyPem(e.target.value)}
+                  placeholder="Generate keypair to view public key..."
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 text-emerald-400 rounded-lg font-mono text-[11px] select-all"
+                />
               </div>
+              <div>
+                <label className="block font-bold text-slate-400 uppercase text-[10px] mb-1">Private Key (PKCS#8 PEM)</label>
+                <textarea
+                  rows={4}
+                  value={privateKeyPem}
+                  onChange={(e) => setPrivateKeyPem(e.target.value)}
+                  placeholder="Generate keypair to view private key..."
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 text-rose-400 rounded-lg font-mono text-[11px] select-all"
+                />
+              </div>
+              {keyFingerprint && (
+                <div className="text-[10px] font-mono text-slate-400 break-all">
+                  SHA-256 Fingerprint: <span className="text-cyan-400">{keyFingerprint}</span>
+                </div>
+              )}
             </div>
 
-            {/* Sign & Verify Box */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow space-y-4">
+            <div className="bg-slate-900 p-5 rounded-2xl border border-slate-800 shadow-lg space-y-3 text-xs">
               <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                 <h3 className="font-bold text-white text-sm flex items-center gap-2">
-                  <i className="fa-solid fa-signature text-purple-400"></i> Sign Document &amp; Verify Attestation
+                  <i className="fa-solid fa-signature text-purple-400" /> Sign Document &amp; Verify Attestation
                 </h3>
                 <span className="text-[10px] font-mono text-purple-400">RFC 8032</span>
               </div>
-              <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-medium text-slate-300 mb-1">Message / Document to Sign</label>
+                <input
+                  value={signMessage}
+                  onChange={(e) => setSignMessage(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 text-slate-200 rounded-lg"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  onClick={handleSign}
+                  disabled={busy || !privateKeyPem}
+                  className="py-2 bg-purple-600 hover:bg-purple-500 text-white font-bold rounded-lg transition disabled:opacity-50"
+                >
+                  <i className="fa-solid fa-pen-nib mr-1.5" /> Sign Message
+                </button>
+                <button
+                  onClick={handleVerify}
+                  disabled={busy || !publicKeyPem || !signatureB64}
+                  className="py-2 bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-emerald-500/30 font-bold rounded-lg transition disabled:opacity-50"
+                >
+                  <i className="fa-solid fa-check-double mr-1.5" /> Verify Signature
+                </button>
+              </div>
+              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-2 text-[11px]">
                 <div>
-                  <label className="block font-medium text-slate-300 mb-1">Message / Document to Sign</label>
-                  <input
-                    type="text"
-                    id="crypto-sign-msg"
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-200"
-                    placeholder="e.g. Asperion Board Resolution ADT/RES/2026/001 approved"
-                  />
+                  <span className="text-slate-500 uppercase font-bold block">Base64 Signature:</span>
+                  <div className="text-purple-300 font-mono break-all select-all">{signatureB64 || '--'}</div>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    onClick={() => callGlobal('executeSignMessage')}
-                    className="py-2 bg-purple-600 hover:bg-purple-500 text-white font-bold rounded-lg transition flex items-center justify-center gap-1.5"
+                <div className="pt-1 border-t border-slate-800">
+                  <span className="text-slate-500 uppercase font-bold block">Verification Verdict:</span>
+                  <div
+                    className={`font-mono font-bold ${
+                      verifyResult
+                        ? verifyResult.is_valid
+                          ? 'text-emerald-400'
+                          : 'text-rose-400'
+                        : 'text-slate-400'
+                    }`}
                   >
-                    <i className="fa-solid fa-pen-nib"></i> Sign Message
-                  </button>
-                  <button
-                    onClick={() => callGlobal('executeVerifySignature')}
-                    className="py-2 bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-emerald-500/30 font-bold rounded-lg transition flex items-center justify-center gap-1.5"
-                  >
-                    <i className="fa-solid fa-check-double"></i> Verify Signature
-                  </button>
-                </div>
-                <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-2 text-[11px]">
-                  <div>
-                    <span className="text-slate-500 uppercase font-bold">Base64 Signature:</span>
-                    <div id="crypto-sig-output" className="text-purple-300 font-mono break-all select-all">
-                      --
-                    </div>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 uppercase font-bold">Verification Verdict:</span>
-                    <div id="crypto-verify-verdict" className="font-mono font-bold text-slate-400">
-                      Awaiting signature input
-                    </div>
+                    {verifyResult ? verifyResult.status : 'Awaiting signature input'}
                   </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
+        )}
 
-        {/* TAB 4: Merkle Tree Root */}
-        <div
-          id="crypto-tab-merkle"
-          className={`space-y-6 ${activeTab === 'merkle' ? '' : 'hidden'}`}
-        >
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow space-y-4">
+        {/* Tab 4: Merkle Tree (Dark Card) */}
+        {activeTab === 'merkle' && (
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-4 text-xs">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <h3 className="font-bold text-white text-sm flex items-center gap-2">
-                <i className="fa-solid fa-network-wired text-cyan-400"></i> Merkle Tree Audit Root Calculator
+                <i className="fa-solid fa-diagram-project text-cyan-400" /> Merkle Tree Audit Root Generator
               </h3>
-              <span className="text-[10px] font-mono text-cyan-400">SOC 2 Type II Non-Repudiation</span>
+              <span className="text-[10px] font-mono text-cyan-400">Tamper-Evident Proof</span>
             </div>
-            <p className="text-xs text-slate-300">
-              Enter comma or newline-separated audit strings, transactions, or leaf records. The cryptographic engine iteratively combines pairs with SHA-256 to calculate an immutable Merkle Root.
-            </p>
-            <div className="space-y-3 text-xs">
+            <div>
+              <label className="block font-medium text-slate-300 mb-1">Ledger Leaf Items (One per line)</label>
               <textarea
-                id="crypto-merkle-input"
-                rows={4}
-                className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2.5 text-slate-200 font-mono text-xs"
-                placeholder="INVOICE-001&#10;BOARD-RES-001&#10;PAYROLL-MAY-2026&#10;SRE-BACKUP-SNAP-01"
-              ></textarea>
-              <button
-                onClick={() => callGlobal('executeMerkleTree')}
-                className="w-full py-2 bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 text-white font-bold rounded-lg transition flex items-center justify-center gap-2"
-              >
-                <i className="fa-solid fa-tree"></i> Generate Cryptographic Merkle Root
-              </button>
-              <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 space-y-2 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500 uppercase font-bold text-[10px]">Merkle Root Hash:</span>
-                  <span id="crypto-merkle-cert" className="text-cyan-400 font-mono text-[11px]">
-                    --
-                  </span>
-                </div>
-                <div id="crypto-merkle-root" className="text-cyan-300 font-mono text-xs break-all select-all font-bold">
-                  --
-                </div>
-                <div id="crypto-merkle-leaves" className="text-slate-400 font-mono text-[11px] pt-1 border-t border-slate-800/80"></div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* OPERATIONS MODAL 3: Event Payload Viewer */}
-      <div id="modal-ops-payload-viewer" className="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
-        <div className="bg-slate-900 rounded-2xl shadow-2xl border border-slate-700 max-w-xl w-full overflow-hidden">
-          <div className="p-4 bg-gradient-to-r from-slate-950 via-slate-900 to-cyan-950 text-white flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <i className="fa-solid fa-code text-cyan-400"></i>
-              <h3 id="ops-payload-modal-title" className="font-bold text-sm">
-                Cryptographic Event Payload
-              </h3>
+                rows={5}
+                value={merkleLeaves}
+                onChange={(e) => setMerkleLeaves(e.target.value)}
+                className="w-full px-3 py-2.5 bg-slate-800 border border-slate-700 text-slate-200 rounded-lg font-mono"
+              />
             </div>
             <button
-              onClick={() => {
-                const el = document.getElementById('modal-ops-payload-viewer');
-                if (el) el.classList.add('hidden');
-              }}
-              className="text-slate-400 hover:text-white p-1"
+              onClick={handleMerkle}
+              disabled={busy}
+              className="w-full py-2.5 bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 text-white font-bold rounded-lg transition"
             >
-              <i className="fa-solid fa-xmark text-sm"></i>
+              <i className="fa-solid fa-tree mr-1.5" /> Generate Cryptographic Merkle Root
             </button>
-          </div>
-          <div className="p-5 space-y-3">
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>
-                Event Code: <strong id="ops-payload-event-code" className="text-cyan-300 font-mono">--</strong>
-              </span>
-              <span>
-                Actor: <strong id="ops-payload-actor" className="text-slate-200">--</strong>
-              </span>
-            </div>
-            <pre id="ops-payload-json-content" className="p-4 bg-slate-950 rounded-xl border border-slate-800 text-cyan-300 font-mono text-xs overflow-x-auto max-h-96"></pre>
-            <div className="flex justify-end pt-2">
-              <button
-                onClick={() => {
-                  const el = document.getElementById('modal-ops-payload-viewer');
-                  if (el) el.classList.add('hidden');
-                }}
-                className="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold"
-              >
-                Close
-              </button>
+            <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500 uppercase font-bold text-[10px]">Merkle Root Hash:</span>
+                <span className="text-cyan-400 font-mono text-[11px]">{merkleResult?.audit_cert || '--'}</span>
+              </div>
+              <div className="text-cyan-300 font-mono text-xs break-all select-all font-bold">
+                {merkleResult?.merkle_root || '--'}
+              </div>
+              {merkleResult && (
+                <div className="text-slate-400 font-mono text-[11px] pt-1 border-t border-slate-800/80">
+                  Verified Leaves: {merkleResult.leaf_count}
+                </div>
+              )}
             </div>
           </div>
-        </div>
-      </div>
+        )}
+      </section>
     </div>
   );
 };
