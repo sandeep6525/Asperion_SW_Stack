@@ -242,11 +242,11 @@ export const TeamsView: React.FC<TeamsViewProps> = ({ persona = 'director@asperi
     } else if (embedType === 'PURCHASE_ORDER') {
       embedId = 1;
       embedTitle = 'PO-2026-001: AWS Cloud Reserved Infrastructure';
-      embedUrl = '/api/v1/procurement/orders/1/html';
+      embedUrl = '/api/v1/portals/vendor/po/document?po_number=PO-2026-001';
     } else if (embedType === 'INCIDENT_WAR_ROOM') {
       embedId = 1;
-      embedTitle = 'INC-2026-0881 CERT-In Incident Triage Report';
-      embedUrl = '/api/v1/cybersecurity/incidents/1/filing-report';
+      embedTitle = 'ADT-SEC-2026-127 CERT-In Incident Triage Report';
+      embedUrl = '/api/v1/cybersecurity/cert-in-report/ADT-SEC-2026-127';
     } else if (embedType === 'BOARD_RESOLUTION') {
       embedId = 1;
       embedTitle = 'ADT/RES/2026/001: Opening of Current Account with ICICI Bank';
