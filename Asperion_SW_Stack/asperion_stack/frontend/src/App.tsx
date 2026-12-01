@@ -9,6 +9,7 @@ import DashboardView from './views/DashboardView.tsx';
 import GovernanceView from './views/GovernanceView.tsx';
 import CRMView from './views/CRMView.tsx';
 import FinanceView from './views/FinanceView.tsx';
+import FinanceWorkbenchView from './views/FinanceWorkbenchView.tsx';
 import HRMSView from './views/HRMSView.tsx';
 import PMOView from './views/PMOView.tsx';
 import SDLCView from './views/SDLCView.tsx';
@@ -86,10 +87,36 @@ export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const pathModule = location.pathname.replace(/^\//, '');
+  const pathModule = location.pathname.replace(/^\//, '').split('/')[0];
   const [activeModule, setActiveModule] = useState(pathModule || 'dashboard');
   const [isOpenMobile, setIsOpenMobile] = useState(false);
-  const [persona, setPersona] = useState('director@asperion.in');
+  const [persona, setPersona] = useState<string>(() => {
+    try {
+      return localStorage.getItem('asperion_active_persona') || 'director@asperion.in';
+    } catch {
+      return 'director@asperion.in';
+    }
+  });
+
+  const handleSwitchPersona = (nextPersona: string) => {
+    setPersona(nextPersona);
+    try {
+      localStorage.setItem('asperion_active_persona', nextPersona);
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const PERSONA_META: Record<string, { name: string; role: string }> = {
+    'director@asperion.in': { name: 'Director Varadi Vijay', role: 'Sole Member • OPC' },
+    'finance@asperion.in': { name: 'Finance Head', role: 'Treasury & Approver' },
+    'hr@asperion.in': { name: 'People Operations Lead', role: 'HR & CTC Admin' },
+    'delivery@asperion.in': { name: 'PMO Delivery Lead', role: 'Delivery & Analyst' },
+    'soc@asperion.in': { name: 'CISO / SOC Lead', role: 'Security & CERT-In' },
+    'employee@asperion.in': { name: 'Arjun Sharma', role: 'Employee (ESS)' },
+    'client@zenith.com': { name: 'Vikram Seth (Zenith)', role: 'Client SLA Portal' },
+    'vendor@nexuscables.in': { name: 'Nexus Cables', role: 'Vendor Portal' },
+  };
   const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
   const [shellToast, setShellToast] = useState<string | null>(null);
@@ -130,6 +157,8 @@ export default function App() {
         return <CRMView />;
       case 'finance':
         return <FinanceView />;
+      case 'finance-workbench':
+        return <FinanceWorkbenchView persona={persona} />;
       case 'hrms':
         return <HRMSView />;
       case 'pmo':
@@ -189,7 +218,7 @@ export default function App() {
       <Header
         onToggleMobileSidebar={() => setIsOpenMobile(!isOpenMobile)}
         persona={persona}
-        onSwitchPersona={setPersona}
+        onSwitchPersona={handleSwitchPersona}
         onNavigate={handleSelectModule}
       />
       <div className="flex flex-1 overflow-hidden relative">
@@ -199,6 +228,7 @@ export default function App() {
           onSelectModule={handleSelectModule}
           isOpenMobile={isOpenMobile}
           onCloseMobile={() => setIsOpenMobile(false)}
+          user={PERSONA_META[persona] || { name: persona, role: 'Enterprise User' }}
         />
         <MainContentShell
           category={currentMeta.category}

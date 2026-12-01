@@ -1,111 +1,156 @@
+@import "./finance_workbench/styles/theme.css";
+
+/* Unified Asperion Enterprise OS Theme Tokens (Slate-900 / Blue-800 / Slate-50) */
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
-
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
-
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
+  --primary: #1E40AF;
+  --primary-hover: #1D4ED8;
+  --primary-light: #DBEAFE;
+  --dark: #0F172A;
+  --text: #0F172A;
+  --text-secondary: #334155;
+  --text-muted: #475569;
+  --bg: #F8FAFC;
+  --card-bg: #FFFFFF;
+  --border: #E2E8F0;
+  --border-light: #F1F5F9;
+  --sidebar-bg: #0F172A;
+  --sidebar-border: #1E293B;
+  --table-header: #334155;
+  --table-row-hover: #F1F5F9;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
+.asperion-finance-surface {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  color: #0F172A;
+  font-size: 0.875rem;
+  line-height: 1.45;
 }
 
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
+/* High-contrast black/slate text & Asperion Blue accents on light Finance cards */
+.asperion-finance-surface .bg-white .text-slate-300,
+.asperion-finance-surface .bg-white .text-slate-200,
+.asperion-finance-surface .bg-white .text-slate-100,
+.asperion-finance-surface .bg-white .text-slate-400,
+.asperion-finance-surface table .text-slate-300,
+.asperion-finance-surface table .text-slate-400 {
+  color: #0F172A !important;
 }
 
-body {
-  margin: 0;
+.asperion-finance-surface .bg-white .text-cyan-300,
+.asperion-finance-surface .bg-white .text-cyan-400,
+.asperion-finance-surface .bg-white .text-blue-300,
+.asperion-finance-surface .bg-white .text-blue-400,
+.asperion-finance-surface table .text-blue-400,
+.asperion-finance-surface table .text-cyan-400 {
+  color: #1E40AF !important;
 }
 
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
+.asperion-finance-surface .bg-white .text-emerald-300,
+.asperion-finance-surface .bg-white .text-emerald-400 {
+  color: #15803D !important;
 }
 
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
-p {
-  margin: 0;
+.asperion-finance-surface .bg-white .text-amber-300,
+.asperion-finance-surface .bg-white .text-amber-400 {
+  color: #B45309 !important;
 }
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
+.asperion-finance-surface .bg-white .text-purple-300,
+.asperion-finance-surface .bg-white .text-purple-400 {
+  color: #7E22CE !important;
 }
 
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+.asperion-finance-surface .bg-white .text-rose-300,
+.asperion-finance-surface .bg-white .text-rose-400 {
+  color: #BE123C !important;
+}
+
+/* Preserve white/light text inside dark hero banners & dark buttons */
+.asperion-finance-surface .bg-gradient-to-r.text-white,
+.asperion-finance-surface .bg-gradient-to-r .text-white,
+.asperion-finance-surface button.text-white {
+  color: #FFFFFF !important;
+}
+
+.asperion-finance-surface .bg-gradient-to-r .text-slate-300,
+.asperion-finance-surface .bg-gradient-to-r .text-slate-400 {
+  color: #CBD5E1 !important;
+}
+
+/* Institutional Table Headers (light slate background + crisp dark slate text) */
+.asperion-finance-surface table thead,
+.asperion-finance-surface table thead tr,
+.asperion-finance-surface table thead th {
+  background-color: #F1F5F9 !important;
+  color: #334155 !important;
+  border-color: #CBD5E1 !important;
+}
+
+/* Clean Light Form Inputs & Search Boxes */
+.asperion-finance-surface input:not([type="checkbox"]):not([type="radio"]),
+.asperion-finance-surface select,
+.asperion-finance-surface textarea {
+  background-color: #FFFFFF !important;
+  color: #0F172A !important;
+  border-color: #CBD5E1 !important;
+}
+
+.asperion-finance-surface input::placeholder,
+.asperion-finance-surface textarea::placeholder {
+  color: #64748B !important;
+}
+
+/* Secondary & Action Icon Buttons (Edit / Archive / Filter / Export) */
+.asperion-finance-surface button.bg-slate-800,
+.asperion-finance-surface button.bg-slate-900,
+.asperion-finance-surface button.bg-slate-700 {
+  background-color: #F1F5F9 !important;
+  color: #0F172A !important;
+  border: 1px solid #CBD5E1 !important;
+}
+
+.asperion-finance-surface button.bg-slate-800:hover,
+.asperion-finance-surface button.bg-slate-900:hover,
+.asperion-finance-surface button.bg-slate-700:hover {
+  background-color: #E2E8F0 !important;
+  color: #0F172A !important;
+}
+
+/* Keep hero banner secondary buttons dark with white text */
+.asperion-finance-surface .bg-gradient-to-r button.bg-slate-800,
+.asperion-finance-surface .bg-gradient-to-r button.bg-slate-900 {
+  background-color: #1E293B !important;
+  color: #FFFFFF !important;
+  border-color: #334155 !important;
+}
+
+.asperion-finance-surface .bg-gradient-to-r button.bg-slate-800:hover,
+.asperion-finance-surface .bg-gradient-to-r button.bg-slate-900:hover {
+  background-color: #334155 !important;
+}
+
+/* Modals & JSON/Code Payload Boxes inside Finance Workbench */
+.asperion-finance-surface .fixed.inset-0 h3,
+.asperion-finance-surface .fixed.inset-0 .bg-white {
+  color: #0F172A !important;
+}
+
+.asperion-finance-surface .bg-white .bg-slate-900,
+.asperion-finance-surface .bg-white .bg-slate-950,
+.asperion-finance-surface .fixed.inset-0 pre {
+  background-color: #F8FAFC !important;
+  color: #0F172A !important;
+  border-color: #CBD5E1 !important;
+}
+
+/* Recharts Grid & Tooltip */
+.asperion-finance-surface .recharts-cartesian-grid line {
+  stroke: #E2E8F0 !important;
+}
+
+.asperion-finance-surface .recharts-default-tooltip {
+  background-color: #0F172A !important;
+  border: 1px solid #1E293B !important;
+  border-radius: 8px !important;
+  color: #FFFFFF !important;
 }

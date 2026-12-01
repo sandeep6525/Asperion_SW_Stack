@@ -18,6 +18,7 @@ from app.api.dashboard import router as dashboard_router
 from app.api.governance import router as governance_router
 from app.api.crm_legal import router as crm_legal_router
 from app.api.finance import router as finance_router
+from app.api.finance_workbench import router as finance_workbench_router
 from app.api.hrms import router as hrms_router
 from app.api.pmo import router as pmo_router
 from app.api.procurement import router as procurement_router
@@ -44,6 +45,7 @@ from app.api.agentic_ai import router as agentic_ai_router
 from app.api.enterprise_operations import router as enterprise_operations_router
 from app.api.crypto import router as crypto_router
 from app.engines.autoupdate_manager import auto_update_manager
+from app.engines.finance_sidecar import finance_sidecar_manager
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -69,6 +71,7 @@ app.include_router(dashboard_router, prefix=v1_prefix)
 app.include_router(governance_router, prefix=v1_prefix)
 app.include_router(crm_legal_router, prefix=v1_prefix)
 app.include_router(finance_router, prefix=v1_prefix)
+app.include_router(finance_workbench_router, prefix=v1_prefix)
 app.include_router(hrms_router, prefix=v1_prefix)
 app.include_router(pmo_router, prefix=v1_prefix)
 app.include_router(procurement_router, prefix=v1_prefix)
@@ -104,10 +107,12 @@ def on_startup():
     Base.metadata.create_all(bind=engine)
     seed_database()
     auto_update_manager.start(interval_seconds=30)
+    finance_sidecar_manager.start()
 
 @app.on_event("shutdown")
 def on_shutdown():
     auto_update_manager.stop()
+    finance_sidecar_manager.stop()
 
 @app.get("/", include_in_schema=False)
 def serve_index():

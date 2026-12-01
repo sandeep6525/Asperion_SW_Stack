@@ -1,0 +1,26 @@
+# Databases & Backups
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.bak
+backups/
+
+# Environment & Secrets
+.env
+.env.*
+
+# Virtual Environments & Dependencies
+venv/
+.venv/
+node_modules/
+
+# Python & Test Caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Frontend Build & TypeScript Incremental Artifacts
+dist/
+tsconfig.tsbuildinfo

@@ -1,0 +1,511 @@
+{
+  "cfo-treasury": {
+    "opening_cash": 500000,
+    "minimum_cash": 200000,
+    "weeks": [
+      {
+        "collections": 50000,
+        "committed_funding": 0,
+        "payroll": 50000,
+        "vendors": 20000,
+        "tax": 0,
+        "debt_service": 0,
+        "capex": 0,
+        "other_outflows": 0
+      },
+      {
+        "collections": 50000,
+        "committed_funding": 0,
+        "payroll": 50000,
+        "vendors": 20000,
+        "tax": 0,
+        "debt_service": 0,
+        "capex": 0,
+        "other_outflows": 0
+      },
+      {
+        "collections": 50000,
+        "committed_funding": 0,
+        "payroll": 50000,
+        "vendors": 20000,
+        "tax": 0,
+        "debt_service": 0,
+        "capex": 0,
+        "other_outflows": 0
+      },
+      {
+        "collections": 50000,
+        "committed_funding": 0,
+        "payroll": 50000,
+        "vendors": 20000,
+        "tax": 0,
+        "debt_service": 0,
+        "capex": 0,
+        "other_outflows": 0
+      },
+      {
+        "collections": 50000,
+        "committed_funding": 0,
+        "payroll": 50000,
+        "vendors": 20000,
+        "tax": 0,
+        "debt_service": 0,
+        "capex": 0,
+        "other_outflows": 0
+      },
+      {
+        "collections": 50000,
+        "committed_funding": 0,
+        "payroll": 50000,
+        "vendors": 20000,
+        "tax": 0,
+        "debt_service": 0,
+        "capex": 0,
+        "other_outflows": 0
+      },
+      {
+        "collections": 50000,
+        "committed_funding": 0,
+        "payroll": 50000,
+        "vendors": 20000,
+        "tax": 0,
+        "debt_service": 0,
+        "capex": 0,
+        "other_outflows": 0
+      },
+      {
+        "collections": 50000,
+        "committed_funding": 0,
+        "payroll": 50000,
+        "vendors": 20000,
+        "tax": 0,
+        "debt_service": 0,
+        "capex": 0,
+        "other_outflows": 0
+      },
+      {
+        "collections": 50000,
+        "committed_funding": 0,
+        "payroll": 50000,
+        "vendors": 20000,
+        "tax": 0,
+        "debt_service": 0,
+        "capex": 0,
+        "other_outflows": 0
+      },
+      {
+        "collections": 50000,
+        "committed_funding": 0,
+        "payroll": 50000,
+        "vendors": 20000,
+        "tax": 0,
+        "debt_service": 0,
+        "capex": 0,
+        "other_outflows": 0
+      },
+      {
+        "collections": 50000,
+        "committed_funding": 0,
+        "payroll": 50000,
+        "vendors": 20000,
+        "tax": 0,
+        "debt_service": 0,
+        "capex": 0,
+        "other_outflows": 0
+      },
+      {
+        "collections": 50000,
+        "committed_funding": 0,
+        "payroll": 50000,
+        "vendors": 20000,
+        "tax": 0,
+        "debt_service": 0,
+        "capex": 0,
+        "other_outflows": 0
+      },
+      {
+        "collections": 50000,
+        "committed_funding": 0,
+        "payroll": 50000,
+        "vendors": 20000,
+        "tax": 0,
+        "debt_service": 0,
+        "capex": 0,
+        "other_outflows": 0
+      }
+    ]
+  },
+  "cfo-three-statement": {
+    "opening": {
+      "cash": 1000000,
+      "receivables": 0,
+      "net_ppe": 0,
+      "payables": 0,
+      "deferred_revenue": 0,
+      "tax_payable": 0,
+      "debt": 0,
+      "equity": 1000000,
+      "retained_earnings": 0
+    },
+    "periods": [
+      {
+        "billings": 120000,
+        "recognized_revenue": 100000,
+        "collections": 120000,
+        "cogs": 20000,
+        "opex": 50000,
+        "supplier_payments": 70000,
+        "depreciation": 5000,
+        "interest_paid": 0,
+        "tax_expense": 5000,
+        "tax_paid": 5000,
+        "capex": 10000,
+        "equity_raised": 0,
+        "debt_draw": 0,
+        "debt_repayment": 0
+      },
+      {
+        "billings": 120000,
+        "recognized_revenue": 100000,
+        "collections": 120000,
+        "cogs": 20000,
+        "opex": 50000,
+        "supplier_payments": 70000,
+        "depreciation": 5000,
+        "interest_paid": 0,
+        "tax_expense": 5000,
+        "tax_paid": 5000,
+        "capex": 10000,
+        "equity_raised": 0,
+        "debt_draw": 0,
+        "debt_repayment": 0
+      },
+      {
+        "billings": 120000,
+        "recognized_revenue": 100000,
+        "collections": 120000,
+        "cogs": 20000,
+        "opex": 50000,
+        "supplier_payments": 70000,
+        "depreciation": 5000,
+        "interest_paid": 0,
+        "tax_expense": 5000,
+        "tax_paid": 5000,
+        "capex": 10000,
+        "equity_raised": 0,
+        "debt_draw": 0,
+        "debt_repayment": 0
+      },
+      {
+        "billings": 120000,
+        "recognized_revenue": 100000,
+        "collections": 120000,
+        "cogs": 20000,
+        "opex": 50000,
+        "supplier_payments": 70000,
+        "depreciation": 5000,
+        "interest_paid": 0,
+        "tax_expense": 5000,
+        "tax_paid": 5000,
+        "capex": 10000,
+        "equity_raised": 0,
+        "debt_draw": 0,
+        "debt_repayment": 0
+      },
+      {
+        "billings": 120000,
+        "recognized_revenue": 100000,
+        "collections": 120000,
+        "cogs": 20000,
+        "opex": 50000,
+        "supplier_payments": 70000,
+        "depreciation": 5000,
+        "interest_paid": 0,
+        "tax_expense": 5000,
+        "tax_paid": 5000,
+        "capex": 10000,
+        "equity_raised": 0,
+        "debt_draw": 0,
+        "debt_repayment": 0
+      },
+      {
+        "billings": 120000,
+        "recognized_revenue": 100000,
+        "collections": 120000,
+        "cogs": 20000,
+        "opex": 50000,
+        "supplier_payments": 70000,
+        "depreciation": 5000,
+        "interest_paid": 0,
+        "tax_expense": 5000,
+        "tax_paid": 5000,
+        "capex": 10000,
+        "equity_raised": 0,
+        "debt_draw": 0,
+        "debt_repayment": 0
+      },
+      {
+        "billings": 120000,
+        "recognized_revenue": 100000,
+        "collections": 120000,
+        "cogs": 20000,
+        "opex": 50000,
+        "supplier_payments": 70000,
+        "depreciation": 5000,
+        "interest_paid": 0,
+        "tax_expense": 5000,
+        "tax_paid": 5000,
+        "capex": 10000,
+        "equity_raised": 0,
+        "debt_draw": 0,
+        "debt_repayment": 0
+      },
+      {
+        "billings": 120000,
+        "recognized_revenue": 100000,
+        "collections": 120000,
+        "cogs": 20000,
+        "opex": 50000,
+        "supplier_payments": 70000,
+        "depreciation": 5000,
+        "interest_paid": 0,
+        "tax_expense": 5000,
+        "tax_paid": 5000,
+        "capex": 10000,
+        "equity_raised": 0,
+        "debt_draw": 0,
+        "debt_repayment": 0
+      },
+      {
+        "billings": 120000,
+        "recognized_revenue": 100000,
+        "collections": 120000,
+        "cogs": 20000,
+        "opex": 50000,
+        "supplier_payments": 70000,
+        "depreciation": 5000,
+        "interest_paid": 0,
+        "tax_expense": 5000,
+        "tax_paid": 5000,
+        "capex": 10000,
+        "equity_raised": 0,
+        "debt_draw": 0,
+        "debt_repayment": 0
+      },
+      {
+        "billings": 120000,
+        "recognized_revenue": 100000,
+        "collections": 120000,
+        "cogs": 20000,
+        "opex": 50000,
+        "supplier_payments": 70000,
+        "depreciation": 5000,
+        "interest_paid": 0,
+        "tax_expense": 5000,
+        "tax_paid": 5000,
+        "capex": 10000,
+        "equity_raised": 0,
+        "debt_draw": 0,
+        "debt_repayment": 0
+      },
+      {
+        "billings": 120000,
+        "recognized_revenue": 100000,
+        "collections": 120000,
+        "cogs": 20000,
+        "opex": 50000,
+        "supplier_payments": 70000,
+        "depreciation": 5000,
+        "interest_paid": 0,
+        "tax_expense": 5000,
+        "tax_paid": 5000,
+        "capex": 10000,
+        "equity_raised": 0,
+        "debt_draw": 0,
+        "debt_repayment": 0
+      },
+      {
+        "billings": 120000,
+        "recognized_revenue": 100000,
+        "collections": 120000,
+        "cogs": 20000,
+        "opex": 50000,
+        "supplier_payments": 70000,
+        "depreciation": 5000,
+        "interest_paid": 0,
+        "tax_expense": 5000,
+        "tax_paid": 5000,
+        "capex": 10000,
+        "equity_raised": 0,
+        "debt_draw": 0,
+        "debt_repayment": 0
+      }
+    ]
+  },
+  "cfo-workforce": {
+    "months": 12,
+    "roles": [
+      {
+        "name": "Founder",
+        "headcount": 1,
+        "monthly_salary": 50000,
+        "employer_rate": 0,
+        "start_month": 1,
+        "end_month": 12,
+        "recruitment_cost": 0,
+        "equipment_cost": 0
+      },
+      {
+        "name": "Content specialist",
+        "headcount": 1,
+        "monthly_salary": 30000,
+        "employer_rate": 0.1,
+        "start_month": 3,
+        "end_month": 12,
+        "recruitment_cost": 10000,
+        "equipment_cost": 40000
+      }
+    ]
+  },
+  "cfo-cohorts": {
+    "months": 12,
+    "cohorts": [
+      {
+        "name": "Illustrative cohort",
+        "start_month": 1,
+        "users": 100,
+        "monthly_arpu": 500,
+        "monthly_variable_cost": 100,
+        "monthly_churn": 0.05,
+        "acquisition_spend": 80000
+      }
+    ]
+  },
+  "cfo-fundraise": {
+    "opening_cash": 1000000,
+    "minimum_cash": 500000,
+    "raise_cost_rate": 0.03,
+    "lead_time_months": 4,
+    "periods": [
+      {
+        "cash_inflows": 100000,
+        "cash_outflows": 350000
+      },
+      {
+        "cash_inflows": 100000,
+        "cash_outflows": 350000
+      },
+      {
+        "cash_inflows": 100000,
+        "cash_outflows": 350000
+      },
+      {
+        "cash_inflows": 100000,
+        "cash_outflows": 350000
+      },
+      {
+        "cash_inflows": 100000,
+        "cash_outflows": 350000
+      },
+      {
+        "cash_inflows": 100000,
+        "cash_outflows": 350000
+      },
+      {
+        "cash_inflows": 100000,
+        "cash_outflows": 350000
+      },
+      {
+        "cash_inflows": 100000,
+        "cash_outflows": 350000
+      },
+      {
+        "cash_inflows": 100000,
+        "cash_outflows": 350000
+      },
+      {
+        "cash_inflows": 100000,
+        "cash_outflows": 350000
+      },
+      {
+        "cash_inflows": 100000,
+        "cash_outflows": 350000
+      },
+      {
+        "cash_inflows": 100000,
+        "cash_outflows": 350000
+      }
+    ]
+  },
+  "cfo-covenants": {
+    "cash": 1000000,
+    "debt": 2000000,
+    "annual_ebitda": 1000000,
+    "annual_cash_available": 800000,
+    "annual_debt_service": 600000,
+    "thresholds": {
+      "minimum_cash": 500000,
+      "minimum_dscr": 1.25,
+      "maximum_net_leverage": 2
+    }
+  },
+  "cfo-allocation": {
+    "budget": 1200000,
+    "discount_rate": 0.2,
+    "projects": [
+      {
+        "name": "Learning engine",
+        "initial_cost": 600000,
+        "future_cashflows": [
+          300000,
+          400000,
+          500000
+        ]
+      },
+      {
+        "name": "Growth campaign",
+        "initial_cost": 500000,
+        "future_cashflows": [
+          350000,
+          350000,
+          300000
+        ]
+      },
+      {
+        "name": "Services pilot",
+        "initial_cost": 700000,
+        "future_cashflows": [
+          500000,
+          500000,
+          500000
+        ]
+      }
+    ]
+  },
+  "cfo-board": {
+    "as_of": "2026-11-10",
+    "cash": null,
+    "minimum_cash": 500000,
+    "metrics": [
+      {
+        "name": "Monthly operating spend",
+        "actual": 350000,
+        "target": null,
+        "direction": "lower",
+        "owner": "Founder"
+      },
+      {
+        "name": "Paid subscribers",
+        "actual": null,
+        "target": null,
+        "direction": "higher",
+        "owner": "Growth"
+      }
+    ],
+    "decisions": [
+      "Confirm reconciled cash",
+      "Approve hiring envelope",
+      "Review funding plan"
+    ]
+  }
+}

@@ -17,6 +17,7 @@ export const ALL_NAV_ITEMS: NavItem[] = [
   { target: 'governance', label: 'Governance & OPC', icon: 'fa-solid fa-scale-balanced', category: 'Operating Modules', endpoint: '/api/v1/governance/entities' },
   { target: 'crm', label: 'CRM & Contracting', icon: 'fa-solid fa-handshake', category: 'Operating Modules', endpoint: '/api/v1/crm-enterprise/pipeline-summary' },
   { target: 'finance', label: 'Finance, Tax & AP/AR', icon: 'fa-solid fa-file-invoice-dollar', category: 'Operating Modules', endpoint: '/api/v1/finance/invoices' },
+  { target: 'finance-workbench', label: 'Finance Workbench (CFO)', icon: 'fa-solid fa-landmark text-emerald-400', category: 'Operating Modules', badge: { id: 'finance-workbench-badge', text: 'CFO v1.1', className: 'bg-emerald-500/30 text-emerald-300 border-emerald-500/40' }, endpoint: '/api/v1/finance-workbench/state' },
   { target: 'hrms', label: 'HRMS & CTC Engine', icon: 'fa-solid fa-users-gear', category: 'Operating Modules', endpoint: '/api/v1/hrms/employees' },
   { target: 'pmo', label: 'PMO & Delivery', icon: 'fa-solid fa-diagram-project', category: 'Operating Modules', endpoint: '/api/v1/pmo/projects' },
   { target: 'sdlc', label: 'SDLC & DevSecOps', icon: 'fa-solid fa-code-branch text-cyan-400', category: 'Operating Modules', endpoint: '/api/v1/sdlc/repositories' },

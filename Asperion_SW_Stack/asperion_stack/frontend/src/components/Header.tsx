@@ -22,6 +22,7 @@ const COMMAND_LIST: CommandItem[] = [
   { category: 'Operating Modules', title: 'Corporate Governance & Statutory OPC', target: 'governance', icon: 'fa-scale-balanced', badge: 'MCA21' },
   { category: 'Operating Modules', title: 'Enterprise CRM, Pipeline & Contracting', target: 'crm', icon: 'fa-handshake', badge: 'Revenue' },
   { category: 'Operating Modules', title: 'Finance, AP/AR & Statutory Compliance', target: 'finance', icon: 'fa-file-invoice-dollar', badge: 'GST/TDS' },
+  { category: 'Operating Modules', title: 'Finance Workbench (CFO Edition)', target: 'finance-workbench', icon: 'fa-landmark', badge: 'CFO v1.1' },
   { category: 'Operating Modules', title: 'HRMS, Wage Code & CTC Engine', target: 'hrms', icon: 'fa-users-gear', badge: 'People' },
   { category: 'Operating Modules', title: 'PMO, Project Delivery & EVM', target: 'pmo', icon: 'fa-diagram-project', badge: 'Agile' },
   { category: 'Operating Modules', title: 'SDLC, DevSecOps & CI/CD Pipelines', target: 'sdlc', icon: 'fa-code-branch', badge: 'DevSecOps' },

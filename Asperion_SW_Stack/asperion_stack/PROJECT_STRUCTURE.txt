@@ -1,0 +1,978 @@
+asperion_stack/
+├── app/
+│   ├── api/
+│   │   ├── agentic_ai.py
+│   │   ├── ai_cloud.py
+│   │   ├── analytics.py
+│   │   ├── attendance.py
+│   │   ├── auth.py
+│   │   ├── communications.py
+│   │   ├── crm_enterprise.py
+│   │   ├── crm_legal.py
+│   │   ├── crypto.py
+│   │   ├── cybersecurity.py
+│   │   ├── dashboard.py
+│   │   ├── developer_platform.py
+│   │   ├── enterprise_operations.py
+│   │   ├── finance.py
+│   │   ├── finance_workbench.py
+│   │   ├── governance.py
+│   │   ├── guardrails.py
+│   │   ├── hrms.py
+│   │   ├── infrastructure.py
+│   │   ├── iso_standards.py
+│   │   ├── itsm.py
+│   │   ├── pmo.py
+│   │   ├── portals.py
+│   │   ├── procurement.py
+│   │   ├── sdlc.py
+│   │   ├── sharepoint.py
+│   │   ├── strategy.py
+│   │   ├── system_health.py
+│   │   ├── ticketing_notifications.py
+│   │   ├── training.py
+│   │   └── vault.py
+│   ├── engines/
+│   │   ├── agentic_ai_engine.py
+│   │   ├── ai_cloud_engine.py
+│   │   ├── attendance_engine.py
+│   │   ├── autofix_engine.py
+│   │   ├── autoupdate_manager.py
+│   │   ├── cashflow_engine.py
+│   │   ├── crypto_engine.py
+│   │   ├── ctc_calculator.py
+│   │   ├── docx_exporter.py
+│   │   ├── finance_sidecar.py
+│   │   ├── guardrails_engine.py
+│   │   ├── iso_engine.py
+│   │   ├── letter_generator.py
+│   │   ├── notification_engine.py
+│   │   ├── operations_engine.py
+│   │   ├── payroll_engine.py
+│   │   ├── salary_statement_engine.py
+│   │   ├── secops_triage.py
+│   │   └── tax_engine.py
+│   ├── finance_data/
+│   │   └── data/
+│   │       ├── assumptions.json
+│   │       └── cfo_examples.json
+│   ├── finance_engine/
+│   │   ├── __init__.py
+│   │   ├── cfo.py
+│   │   ├── connectors.py
+│   │   ├── guardrails.py
+│   │   ├── mcp_server.py
+│   │   ├── models.py
+│   │   ├── server.py
+│   │   └── store.py
+│   ├── models/
+│   │   ├── __init__.py
+│   │   ├── agentic_ai.py
+│   │   ├── ai_infrastructure.py
+│   │   ├── attendance.py
+│   │   ├── communications.py
+│   │   ├── crm_enterprise.py
+│   │   ├── crm_legal.py
+│   │   ├── cybersecurity.py
+│   │   ├── developer_platform.py
+│   │   ├── enterprise_operations.py
+│   │   ├── finance.py
+│   │   ├── governance.py
+│   │   ├── guardrails.py
+│   │   ├── hrms.py
+│   │   ├── infrastructure.py
+│   │   ├── iso_standards.py
+│   │   ├── itsm.py
+│   │   ├── passkey_infrastructure.py
+│   │   ├── pmo.py
+│   │   ├── procurement.py
+│   │   ├── sdlc.py
+│   │   ├── sharepoint.py
+│   │   ├── strategy_kpi.py
+│   │   ├── ticketing_notifications.py
+│   │   └── training.py
+│   ├── schemas/
+│   │   ├── agentic_ai.py
+│   │   ├── ai_infrastructure.py
+│   │   ├── attendance.py
+│   │   ├── communications.py
+│   │   ├── crm_enterprise.py
+│   │   ├── crm_legal.py
+│   │   ├── crypto.py
+│   │   ├── cybersecurity.py
+│   │   ├── developer_platform.py
+│   │   ├── enterprise_operations.py
+│   │   ├── finance.py
+│   │   ├── governance.py
+│   │   ├── guardrails.py
+│   │   ├── hrms.py
+│   │   ├── infrastructure.py
+│   │   ├── iso_standards.py
+│   │   ├── itsm.py
+│   │   ├── passkey_infrastructure.py
+│   │   ├── pmo.py
+│   │   ├── procurement.py
+│   │   ├── sdlc.py
+│   │   ├── sharepoint.py
+│   │   ├── strategy_kpi.py
+│   │   ├── ticketing_notifications.py
+│   │   └── training.py
+│   ├── static/
+│   │   ├── css/
+│   │   │   └── style.css
+│   │   ├── img/
+│   │   │   ├── avatars/
+│   │   │   │   └── default.png
+│   │   │   ├── asperion_logo.png
+│   │   │   └── logo.png
+│   │   ├── js/
+│   │   │   └── app.js
+│   │   ├── templates_vault/
+│   │   │   ├── company_os/
+│   │   │   │   ├── Asperion_Digital_Admin_Asset_Access_Facilities_and_Subscription_Management_SOP.docx
+│   │   │   │   ├── Asperion_Digital_Admin_Asset_Access_Facilities_and_Subscription_Management_SOP.pdf
+│   │   │   │   ├── Asperion_Digital_Brand_Communications_PR_and_Social_Media_Policy.docx
+│   │   │   │   ├── Asperion_Digital_Brand_Communications_PR_and_Social_Media_Policy.pdf
+│   │   │   │   ├── Asperion_Digital_Code_of_Conduct_Ethics_POSH_and_Anti_Bribery_Policy.docx
+│   │   │   │   ├── Asperion_Digital_Code_of_Conduct_Ethics_POSH_and_Anti_Bribery_Policy.pdf
+│   │   │   │   ├── Asperion_Digital_Company_Documentation_Readme.txt
+│   │   │   │   ├── Asperion_Digital_Company_Forms_Registers_and_Templates_Catalogue.docx
+│   │   │   │   ├── Asperion_Digital_Company_Forms_Registers_and_Templates_Catalogue.pdf
+│   │   │   │   ├── Asperion_Digital_Company_Operating_Model_Functions_and_Capability_Blueprint.docx
+│   │   │   │   ├── Asperion_Digital_Company_Operating_Model_Functions_and_Capability_Blueprint.pdf
+│   │   │   │   ├── Asperion_Digital_Company_Operating_System_and_Registers_Workbook.xlsx
+│   │   │   │   ├── Asperion_Digital_Corporate_Governance_and_OPC_Records_Manual.docx
+│   │   │   │   ├── Asperion_Digital_Corporate_Governance_and_OPC_Records_Manual.pdf
+│   │   │   │   ├── Asperion_Digital_Customer_Support_SLA_and_Service_Delivery_Operations_SOP.docx
+│   │   │   │   ├── Asperion_Digital_Customer_Support_SLA_and_Service_Delivery_Operations_SOP.pdf
+│   │   │   │   ├── Asperion_Digital_DPDP_and_Privacy_Operations_Policy.docx
+│   │   │   │   ├── Asperion_Digital_DPDP_and_Privacy_Operations_Policy.pdf
+│   │   │   │   ├── Asperion_Digital_HR_and_People_Operations_Handbook.docx
+│   │   │   │   ├── Asperion_Digital_HR_and_People_Operations_Handbook.pdf
+│   │   │   │   ├── Asperion_Digital_IT_AI_Cybersecurity_and_Data_Governance_Policy.docx
+│   │   │   │   ├── Asperion_Digital_IT_AI_Cybersecurity_and_Data_Governance_Policy.pdf
+│   │   │   │   ├── Asperion_Digital_Legal_Contracts_IP_and_Document_Control_Manual.docx
+│   │   │   │   ├── Asperion_Digital_Legal_Contracts_IP_and_Document_Control_Manual.pdf
+│   │   │   │   ├── Asperion_Digital_Logo.png
+│   │   │   │   ├── Asperion_Digital_Master_Company_Documentation_Index_and_Roadmap.docx
+│   │   │   │   ├── Asperion_Digital_Master_Company_Documentation_Index_and_Roadmap.pdf
+│   │   │   │   ├── Asperion_Digital_Procurement_Vendor_Partner_and_Outsourcing_Management_SOP.docx
+│   │   │   │   ├── Asperion_Digital_Procurement_Vendor_Partner_and_Outsourcing_Management_SOP.pdf
+│   │   │   │   ├── Asperion_Digital_Product_Project_Delivery_and_Quality_Management_SOP.docx
+│   │   │   │   ├── Asperion_Digital_Product_Project_Delivery_and_Quality_Management_SOP.pdf
+│   │   │   │   ├── Asperion_Digital_Risk_Internal_Controls_Audit_Readiness_and_BCP_Manual.docx
+│   │   │   │   ├── Asperion_Digital_Risk_Internal_Controls_Audit_Readiness_and_BCP_Manual.pdf
+│   │   │   │   ├── Asperion_Digital_Sales_Marketing_Proposal_and_Client_Engagement_SOP.docx
+│   │   │   │   ├── Asperion_Digital_Sales_Marketing_Proposal_and_Client_Engagement_SOP.pdf
+│   │   │   │   ├── Asperion_Digital_Startup_Growth_Capacity_Planning_and_KPI_Governance_Framework.docx
+│   │   │   │   └── Asperion_Digital_Startup_Growth_Capacity_Planning_and_KPI_Governance_Framework.pdf
+│   │   │   ├── finance_templates/
+│   │   │   │   ├── Asperion_Digital_Accounting_Voucher_Journal_Ledger_and_Month_End_Close_Template_Pack.docx
+│   │   │   │   ├── Asperion_Digital_Accounting_Voucher_Journal_Ledger_and_Month_End_Close_Template_Pack.pdf
+│   │   │   │   ├── Asperion_Digital_Accounts_Finance_Complete_Registers_and_Dashboard_Workbook.xlsx
+│   │   │   │   ├── Asperion_Digital_Accounts_Finance_Complete_Template_Pack_Readme.txt
+│   │   │   │   ├── Asperion_Digital_Accounts_Finance_Master_Template_Catalogue_and_Control_Index.docx
+│   │   │   │   ├── Asperion_Digital_Accounts_Finance_Master_Template_Catalogue_and_Control_Index.pdf
+│   │   │   │   ├── Asperion_Digital_AP_Procurement_Expense_Reimbursement_Payroll_and_Payment_Control_Template_Pack.docx
+│   │   │   │   ├── Asperion_Digital_AP_Procurement_Expense_Reimbursement_Payroll_and_Payment_Control_Template_Pack.pdf
+│   │   │   │   ├── Asperion_Digital_Billing_AR_Revenue_Collections_and_Credit_Control_Template_Pack.docx
+│   │   │   │   ├── Asperion_Digital_Billing_AR_Revenue_Collections_and_Credit_Control_Template_Pack.pdf
+│   │   │   │   ├── Asperion_Digital_Finance_Operating_Model_RACI_Approval_Matrix_and_Control_Framework.docx
+│   │   │   │   ├── Asperion_Digital_Finance_Operating_Model_RACI_Approval_Matrix_and_Control_Framework.pdf
+│   │   │   │   ├── Asperion_Digital_Fixed_Assets_Startup_Finance_Unit_Economics_Pricing_Investor_and_Board_Reporting_Template_Pack.docx
+│   │   │   │   ├── Asperion_Digital_Fixed_Assets_Startup_Finance_Unit_Economics_Pricing_Investor_and_Board_Reporting_Template_Pack.pdf
+│   │   │   │   ├── Asperion_Digital_Logo.png
+│   │   │   │   ├── Asperion_Digital_Statutory_Tax_GST_TDS_Payroll_ROC_Audit_and_Compliance_Template_Pack.docx
+│   │   │   │   ├── Asperion_Digital_Statutory_Tax_GST_TDS_Payroll_ROC_Audit_and_Compliance_Template_Pack.pdf
+│   │   │   │   ├── Asperion_Digital_Treasury_Bank_Reconciliation_Cash_Flow_Budget_MIS_and_Reporting_Template_Pack.docx
+│   │   │   │   ├── Asperion_Digital_Treasury_Bank_Reconciliation_Cash_Flow_Budget_MIS_and_Reporting_Template_Pack.pdf
+│   │   │   │   ├── qa_accounts_finance_docx_contact_sheet.jpg
+│   │   │   │   └── qa_accounts_finance_workbook_dashboard.png
+│   │   │   ├── founder_strategy/
+│   │   │   │   ├── 00_Complete_Strategic_Founder_Pack_Master.docx
+│   │   │   │   ├── 01_Founder_Notes_and_Strategic_Positioning.docx
+│   │   │   │   ├── 02_Brand_Narrative_and_Messaging.docx
+│   │   │   │   ├── 03_Business_Strategy_and_Operating_Model.docx
+│   │   │   │   ├── 04_Go_To_Market_and_Revenue_Strategy.docx
+│   │   │   │   ├── 05_Product_Platform_and_Solution_Roadmap.docx
+│   │   │   │   ├── 06_Partnership_Investor_and_Stakeholder_Notes.docx
+│   │   │   │   └── README_Strategy_Pack.txt
+│   │   │   ├── hr_letters/
+│   │   │   │   ├── 01_Recruitment/
+│   │   │   │   │   ├── HR-REC-01_Interview_Invitation.docx
+│   │   │   │   │   ├── HR-REC-02_Interview_Reschedule.docx
+│   │   │   │   │   ├── HR-REC-03_Interview_Cancellation.docx
+│   │   │   │   │   ├── HR-REC-04_Application_Acknowledgement.docx
+│   │   │   │   │   ├── HR-REC-05_Selection_Intent_to_Offer.docx
+│   │   │   │   │   ├── HR-REC-06_Candidate_Rejection.docx
+│   │   │   │   │   ├── HR-REC-07_Reference_Check_Consent.docx
+│   │   │   │   │   ├── HR-REC-08_Background_Verification_Authorization.docx
+│   │   │   │   │   ├── HR-REC-09_Conditional_Offer.docx
+│   │   │   │   │   └── HR-REC-10_Offer_Withdrawal.docx
+│   │   │   │   ├── 02_Onboarding/
+│   │   │   │   │   ├── HR-ONB-01_Offer_Letter.docx
+│   │   │   │   │   ├── HR-ONB-02_Appointment_Letter.docx
+│   │   │   │   │   ├── HR-ONB-03_Internship_Offer.docx
+│   │   │   │   │   ├── HR-ONB-04_Consultant_Engagement_Confirmation.docx
+│   │   │   │   │   ├── HR-ONB-05_Joining_Date_Extension.docx
+│   │   │   │   │   ├── HR-ONB-06_Document_Deficiency_Notice.docx
+│   │   │   │   │   ├── HR-ONB-07_Joining_Confirmation.docx
+│   │   │   │   │   ├── HR-ONB-08_Probation_Confirmation.docx
+│   │   │   │   │   ├── HR-ONB-09_Probation_Extension.docx
+│   │   │   │   │   └── HR-ONB-10_Non_Joining_Offer_Lapse.docx
+│   │   │   │   ├── 03_Employment/
+│   │   │   │   │   ├── HR-ADM-01_Salary_Revision.docx
+│   │   │   │   │   ├── HR-ADM-02_Promotion_Letter.docx
+│   │   │   │   │   ├── HR-ADM-03_Role_Designation_Change.docx
+│   │   │   │   │   ├── HR-ADM-04_Transfer_Location_Change.docx
+│   │   │   │   │   ├── HR-ADM-05_Reporting_Manager_Change.docx
+│   │   │   │   │   ├── HR-ADM-06_Remote_Hybrid_Work_Approval.docx
+│   │   │   │   │   ├── HR-ADM-07_Deputation_Client_Assignment.docx
+│   │   │   │   │   ├── HR-ADM-08_Employment_Verification.docx
+│   │   │   │   │   ├── HR-ADM-09_Leave_Approval.docx
+│   │   │   │   │   ├── HR-ADM-10_Leave_Rejection_Deferral.docx
+│   │   │   │   │   ├── HR-ADM-11_Return_to_Work_Confirmation.docx
+│   │   │   │   │   └── HR-ADM-12_Recognition_Appreciation.docx
+│   │   │   │   ├── 04_Employee_Relations/
+│   │   │   │   │   ├── HR-ER-01_Performance_Feedback_Memo.docx
+│   │   │   │   │   ├── HR-ER-02_Performance_Improvement_Plan.docx
+│   │   │   │   │   ├── HR-ER-03_PIP_Review_Closure.docx
+│   │   │   │   │   ├── HR-ER-04_Counselling_Memo.docx
+│   │   │   │   │   ├── HR-ER-05_Show_Cause_Notice.docx
+│   │   │   │   │   ├── HR-ER-06_Suspension_Pending_Inquiry.docx
+│   │   │   │   │   ├── HR-ER-07_Domestic_Inquiry_Notice.docx
+│   │   │   │   │   ├── HR-ER-08_Warning_Letter.docx
+│   │   │   │   │   ├── HR-ER-09_Final_Warning_Letter.docx
+│   │   │   │   │   ├── HR-ER-10_Grievance_Acknowledgement.docx
+│   │   │   │   │   ├── HR-ER-11_Grievance_Outcome.docx
+│   │   │   │   │   └── HR-ER-12_Workplace_Harassment_Complaint_Acknowledgement_Interim_Measures.docx
+│   │   │   │   ├── 05_Separation/
+│   │   │   │   │   ├── HR-SEP-01_Resignation_Acknowledgement.docx
+│   │   │   │   │   ├── HR-SEP-02_Resignation_Acceptance.docx
+│   │   │   │   │   ├── HR-SEP-03_Notice_Waiver_Buyout_Confirmation.docx
+│   │   │   │   │   ├── HR-SEP-04_Garden_Leave_Notice.docx
+│   │   │   │   │   ├── HR-SEP-05_Unauthorized_Absence_Abandonment_Process_Notice.docx
+│   │   │   │   │   ├── HR-SEP-06_Termination_for_Sustained_Performance_Shortfall.docx
+│   │   │   │   │   ├── HR-SEP-07_Termination_for_Proven_Misconduct.docx
+│   │   │   │   │   ├── HR-SEP-08_Termination_Due_to_Position_Redundancy.docx
+│   │   │   │   │   ├── HR-SEP-09_Probation_Discontinuation.docx
+│   │   │   │   │   ├── HR-SEP-10_Retirement_Intimation.docx
+│   │   │   │   │   ├── HR-SEP-11_Fixed_Term_Contract_Expiry.docx
+│   │   │   │   │   ├── HR-SEP-12_Internship_Completion_Discontinuation.docx
+│   │   │   │   │   ├── HR-SEP-13_No_Dues_and_Clearance_Form.docx
+│   │   │   │   │   ├── HR-SEP-14_Full_and_Final_Settlement_Statement.docx
+│   │   │   │   │   ├── HR-SEP-15_Relieving_Letter.docx
+│   │   │   │   │   ├── HR-SEP-16_Experience_Certificate.docx
+│   │   │   │   │   ├── HR-SEP-17_Service_Certificate.docx
+│   │   │   │   │   ├── HR-SEP-18_Asset_and_Data_Return_Demand.docx
+│   │   │   │   │   ├── HR-SEP-19_Confidentiality_IP_and_Restriction_Reminder.docx
+│   │   │   │   │   └── HR-SEP-20_Rehire_Eligibility_Reference_Response.docx
+│   │   │   │   └── 00_HR_Letter_Index.docx
+│   │   │   ├── incorporation/
+│   │   │   │   ├── 01_Draft_MOA_Asperion_Global_Technology_Solutions_Private_Limited.docx
+│   │   │   │   ├── 02_Draft_AOA_Asperion_Global_Technology_Solutions_Private_Limited.docx
+│   │   │   │   ├── 03_Incorporation_Checklist_and_Next_Steps.docx
+│   │   │   │   ├── 04_Board_Resolutions_and_Statutory_Templates.docx
+│   │   │   │   ├── 05_Operational_Legal_Documents_Roadmap.docx
+│   │   │   │   └── README_Asperion_Incorporation_Pack.txt
+│   │   │   ├── it_cloud_templates/
+│   │   │   │   ├── Asperion_Digital_Backup_Disaster_Recovery_Incident_Response_and_BCP_Runbook.docx
+│   │   │   │   ├── Asperion_Digital_Backup_Disaster_Recovery_Incident_Response_and_BCP_Runbook.pdf
+│   │   │   │   ├── Asperion_Digital_Cloud_Architecture_Capacity_Cost_and_Environment_Management_Framework.docx
+│   │   │   │   ├── Asperion_Digital_Cloud_Architecture_Capacity_Cost_and_Environment_Management_Framework.pdf
+│   │   │   │   ├── Asperion_Digital_DevSecOps_CICD_Environment_Secrets_and_Release_Controls_SOP.docx
+│   │   │   │   ├── Asperion_Digital_DevSecOps_CICD_Environment_Secrets_and_Release_Controls_SOP.pdf
+│   │   │   │   ├── Asperion_Digital_Endpoint_Device_Network_Domain_and_Infrastructure_Security_SOP.docx
+│   │   │   │   ├── Asperion_Digital_Endpoint_Device_Network_Domain_and_Infrastructure_Security_SOP.pdf
+│   │   │   │   ├── Asperion_Digital_Identity_Access_Passkeys_MFA_and_Passwordless_Authentication_SOP.docx
+│   │   │   │   ├── Asperion_Digital_Identity_Access_Passkeys_MFA_and_Passwordless_Authentication_SOP.pdf
+│   │   │   │   ├── Asperion_Digital_IT_Cloud_Infrastructure_Access_and_Acceptable_Use_Policy.docx
+│   │   │   │   ├── Asperion_Digital_IT_Cloud_Infrastructure_Access_and_Acceptable_Use_Policy.pdf
+│   │   │   │   ├── Asperion_Digital_IT_Cloud_Infrastructure_Forms_Registers_and_Template_Catalogue.docx
+│   │   │   │   ├── Asperion_Digital_IT_Cloud_Infrastructure_Forms_Registers_and_Template_Catalogue.pdf
+│   │   │   │   ├── Asperion_Digital_IT_Cloud_Infrastructure_Operating_Model_and_Capability_Blueprint.docx
+│   │   │   │   ├── Asperion_Digital_IT_Cloud_Infrastructure_Operating_Model_and_Capability_Blueprint.pdf
+│   │   │   │   ├── Asperion_Digital_IT_Cloud_Infrastructure_Pack_Readme.txt
+│   │   │   │   ├── Asperion_Digital_IT_Cloud_Infrastructure_Registers_and_Dashboard_Workbook.xlsx
+│   │   │   │   ├── Asperion_Digital_IT_Service_Desk_Change_Management_Monitoring_and_Alert_Mechanism_SOP.docx
+│   │   │   │   ├── Asperion_Digital_IT_Service_Desk_Change_Management_Monitoring_and_Alert_Mechanism_SOP.pdf
+│   │   │   │   ├── Asperion_Digital_Logo.png
+│   │   │   │   ├── Asperion_Digital_SaaS_Tools_Assets_Subscriptions_Vendor_and_License_Management_SOP.docx
+│   │   │   │   └── Asperion_Digital_SaaS_Tools_Assets_Subscriptions_Vendor_and_License_Management_SOP.pdf
+│   │   │   ├── legal_crm_templates/
+│   │   │   │   ├── Asperion_Digital_Business_Capacity_Operating_KPIs_Growth_Governance_and_Management_Review_Framework.docx
+│   │   │   │   ├── Asperion_Digital_Business_Capacity_Operating_KPIs_Growth_Governance_and_Management_Review_Framework.pdf
+│   │   │   │   ├── Asperion_Digital_Business_Legal_Compliance_Obligations_Risk_and_Evidence_Register_Template_Pack.docx
+│   │   │   │   ├── Asperion_Digital_Business_Legal_Compliance_Obligations_Risk_and_Evidence_Register_Template_Pack.pdf
+│   │   │   │   ├── Asperion_Digital_Business_Legal_Operations_Pack_Readme.txt
+│   │   │   │   ├── Asperion_Digital_Business_Legal_Operations_Registers_and_Dashboard_Workbook.xlsx
+│   │   │   │   ├── Asperion_Digital_Business_Operations_Legal_Entity_and_Prospect_Forms_Register_and_Template_Catalogue.docx
+│   │   │   │   ├── Asperion_Digital_Business_Operations_Legal_Entity_and_Prospect_Forms_Register_and_Template_Catalogue.pdf
+│   │   │   │   ├── Asperion_Digital_Business_Operations_Operating_Model_and_Capability_Blueprint.docx
+│   │   │   │   ├── Asperion_Digital_Business_Operations_Operating_Model_and_Capability_Blueprint.pdf
+│   │   │   │   ├── Asperion_Digital_Business_Planning_Market_Research_GTM_and_Strategic_Opportunity_Template_Pack.docx
+│   │   │   │   ├── Asperion_Digital_Business_Planning_Market_Research_GTM_and_Strategic_Opportunity_Template_Pack.pdf
+│   │   │   │   ├── Asperion_Digital_Client_Onboarding_KYC_Commercial_Setup_Delivery_Handover_and_Relationship_Governance_Templates.docx
+│   │   │   │   ├── Asperion_Digital_Client_Onboarding_KYC_Commercial_Setup_Delivery_Handover_and_Relationship_Governance_Templates.pdf
+│   │   │   │   ├── Asperion_Digital_Contracting_Legal_Review_NDA_MOU_LOI_MSA_SOW_and_Approval_Matrix.docx
+│   │   │   │   ├── Asperion_Digital_Contracting_Legal_Review_NDA_MOU_LOI_MSA_SOW_and_Approval_Matrix.pdf
+│   │   │   │   ├── Asperion_Digital_Due_Diligence_Investor_Partner_Client_and_Data_Room_Readiness_Template_Pack.docx
+│   │   │   │   ├── Asperion_Digital_Due_Diligence_Investor_Partner_Client_and_Data_Room_Readiness_Template_Pack.pdf
+│   │   │   │   ├── Asperion_Digital_Entity_Expansion_Subsidiary_JV_Branch_and_Partnership_Evaluation_Template_Pack.docx
+│   │   │   │   ├── Asperion_Digital_Entity_Expansion_Subsidiary_JV_Branch_and_Partnership_Evaluation_Template_Pack.pdf
+│   │   │   │   ├── Asperion_Digital_Founder_Decision_Notes_OPC_Resolutions_Authorisations_and_Approval_Templates.docx
+│   │   │   │   ├── Asperion_Digital_Founder_Decision_Notes_OPC_Resolutions_Authorisations_and_Approval_Templates.pdf
+│   │   │   │   ├── Asperion_Digital_Legal_Entity_Governance_OPC_Records_and_Statutory_Compliance_Manual.docx
+│   │   │   │   ├── Asperion_Digital_Legal_Entity_Governance_OPC_Records_and_Statutory_Compliance_Manual.pdf
+│   │   │   │   ├── Asperion_Digital_Logo.png
+│   │   │   │   ├── Asperion_Digital_Prospect_Client_Pipeline_Deal_Desk_and_Proposal_Management_SOP.docx
+│   │   │   │   └── Asperion_Digital_Prospect_Client_Pipeline_Deal_Desk_and_Proposal_Management_SOP.pdf
+│   │   │   ├── pmo_templates/
+│   │   │   │   ├── Asperion_Digital_Client_Kickoff_Handover_Acceptance_and_Project_Closure_Template.docx
+│   │   │   │   ├── Asperion_Digital_Client_Kickoff_Handover_Acceptance_and_Project_Closure_Template.pdf
+│   │   │   │   ├── Asperion_Digital_Logo.png
+│   │   │   │   ├── Asperion_Digital_Project_Alerts_RAID_Change_Control_and_Escalation_SOP.docx
+│   │   │   │   ├── Asperion_Digital_Project_Alerts_RAID_Change_Control_and_Escalation_SOP.pdf
+│   │   │   │   ├── Asperion_Digital_Project_Charter_Business_Case_and_Approval_Template.docx
+│   │   │   │   ├── Asperion_Digital_Project_Charter_Business_Case_and_Approval_Template.pdf
+│   │   │   │   ├── Asperion_Digital_Project_Delivery_Agile_Sprint_Quality_and_Acceptance_SOP.docx
+│   │   │   │   ├── Asperion_Digital_Project_Delivery_Agile_Sprint_Quality_and_Acceptance_SOP.pdf
+│   │   │   │   ├── Asperion_Digital_Project_Governance_Meeting_Cadence_and_Reporting_SOP.docx
+│   │   │   │   ├── Asperion_Digital_Project_Governance_Meeting_Cadence_and_Reporting_SOP.pdf
+│   │   │   │   ├── Asperion_Digital_Project_Management_Forms_Registers_and_Template_Catalogue.docx
+│   │   │   │   ├── Asperion_Digital_Project_Management_Forms_Registers_and_Template_Catalogue.pdf
+│   │   │   │   ├── Asperion_Digital_Project_Management_Office_Operating_Model_and_Capability_Blueprint.docx
+│   │   │   │   ├── Asperion_Digital_Project_Management_Office_Operating_Model_and_Capability_Blueprint.pdf
+│   │   │   │   ├── Asperion_Digital_Project_Management_Pack_Readme.txt
+│   │   │   │   ├── Asperion_Digital_Project_Management_Registers_and_Dashboard_Workbook.xlsx
+│   │   │   │   ├── Asperion_Digital_Project_Plan_WBS_Milestone_and_Deliverable_Template.docx
+│   │   │   │   ├── Asperion_Digital_Project_Plan_WBS_Milestone_and_Deliverable_Template.pdf
+│   │   │   │   ├── Asperion_Digital_Project_Resource_Capacity_Skills_and_Capability_Planning_Framework.docx
+│   │   │   │   ├── Asperion_Digital_Project_Resource_Capacity_Skills_and_Capability_Planning_Framework.pdf
+│   │   │   │   ├── Asperion_Digital_Project_Roles_RACI_and_Cross_Functional_Team_Structure.docx
+│   │   │   │   ├── Asperion_Digital_Project_Roles_RACI_and_Cross_Functional_Team_Structure.pdf
+│   │   │   │   ├── Asperion_Digital_Project_Status_Report_Dashboard_and_Steering_Committee_Template.docx
+│   │   │   │   └── Asperion_Digital_Project_Status_Report_Dashboard_and_Steering_Committee_Template.pdf
+│   │   │   ├── secops_templates/
+│   │   │   │   ├── Asperion_Digital_Access_Identity_Passkeys_Privileged_Access_and_Offboarding_Security_Control_Register.docx
+│   │   │   │   ├── Asperion_Digital_Access_Identity_Passkeys_Privileged_Access_and_Offboarding_Security_Control_Register.pdf
+│   │   │   │   ├── Asperion_Digital_CERT_In_Privacy_Client_and_Stakeholder_Notification_Template_Pack.docx
+│   │   │   │   ├── Asperion_Digital_CERT_In_Privacy_Client_and_Stakeholder_Notification_Template_Pack.pdf
+│   │   │   │   ├── Asperion_Digital_Cybersecurity_Incident_Playbook_Library.docx
+│   │   │   │   ├── Asperion_Digital_Cybersecurity_Incident_Playbook_Library.pdf
+│   │   │   │   ├── Asperion_Digital_Cybersecurity_Incident_Response_Policy_and_SOP.docx
+│   │   │   │   ├── Asperion_Digital_Cybersecurity_Incident_Response_Policy_and_SOP.pdf
+│   │   │   │   ├── Asperion_Digital_Incident_Severity_Classification_Alert_and_Escalation_Matrix.docx
+│   │   │   │   ├── Asperion_Digital_Incident_Severity_Classification_Alert_and_Escalation_Matrix.pdf
+│   │   │   │   ├── Asperion_Digital_Logo.png
+│   │   │   │   ├── Asperion_Digital_Security_Audit_Compliance_Control_Testing_and_Management_Review_Pack.docx
+│   │   │   │   ├── Asperion_Digital_Security_Audit_Compliance_Control_Testing_and_Management_Review_Pack.pdf
+│   │   │   │   ├── Asperion_Digital_Security_Awareness_Phishing_Simulation_Tabletop_Exercise_and_Drill_Framework.docx
+│   │   │   │   ├── Asperion_Digital_Security_Awareness_Phishing_Simulation_Tabletop_Exercise_and_Drill_Framework.pdf
+│   │   │   │   ├── Asperion_Digital_Security_Incident_Forms_Evidence_Forensics_and_Chain_of_Custody_Templates.docx
+│   │   │   │   ├── Asperion_Digital_Security_Incident_Forms_Evidence_Forensics_and_Chain_of_Custody_Templates.pdf
+│   │   │   │   ├── Asperion_Digital_Security_IT_Cybersecurity_Incident_Management_Readme.txt
+│   │   │   │   ├── Asperion_Digital_Security_IT_Cybersecurity_Incident_Operating_Model_and_Capability_Blueprint.docx
+│   │   │   │   ├── Asperion_Digital_Security_IT_Cybersecurity_Incident_Operating_Model_and_Capability_Blueprint.pdf
+│   │   │   │   ├── Asperion_Digital_Security_IT_Cybersecurity_Incident_Registers_and_Dashboard_Workbook.xlsx
+│   │   │   │   ├── Asperion_Digital_Security_IT_Cybersecurity_Incident_Registers_Forms_and_Template_Catalogue.docx
+│   │   │   │   ├── Asperion_Digital_Security_IT_Cybersecurity_Incident_Registers_Forms_and_Template_Catalogue.pdf
+│   │   │   │   ├── Asperion_Digital_Security_Monitoring_SIEM_Logging_and_Detection_Rules_SOP.docx
+│   │   │   │   ├── Asperion_Digital_Security_Monitoring_SIEM_Logging_and_Detection_Rules_SOP.pdf
+│   │   │   │   ├── Asperion_Digital_Security_Roles_RACI_Cross_Functional_Response_Team_and_War_Room_Structure.docx
+│   │   │   │   ├── Asperion_Digital_Security_Roles_RACI_Cross_Functional_Response_Team_and_War_Room_Structure.pdf
+│   │   │   │   ├── Asperion_Digital_Vulnerability_Patch_Hardening_and_Remediation_Management_SOP.docx
+│   │   │   │   └── Asperion_Digital_Vulnerability_Patch_Hardening_and_Remediation_Management_SOP.pdf
+│   │   │   └── vendor_templates/
+│   │   │       ├── Asperion_Digital_Logo.png
+│   │   │       ├── Asperion_Digital_Vendor_Contract_SOW_SLA_PO_and_Service_Order_Template.docx
+│   │   │       ├── Asperion_Digital_Vendor_Contract_SOW_SLA_PO_and_Service_Order_Template.pdf
+│   │   │       ├── Asperion_Digital_Vendor_Invoice_Payment_GST_TDS_PO_GRN_and_Finance_Control_SOP.docx
+│   │   │       ├── Asperion_Digital_Vendor_Invoice_Payment_GST_TDS_PO_GRN_and_Finance_Control_SOP.pdf
+│   │   │       ├── Asperion_Digital_Vendor_Issue_Escalation_Breach_Change_Renewal_Exit_and_Transition_SOP.docx
+│   │   │       ├── Asperion_Digital_Vendor_Issue_Escalation_Breach_Change_Renewal_Exit_and_Transition_SOP.pdf
+│   │   │       ├── Asperion_Digital_Vendor_Management_Forms_Registers_and_Template_Catalogue.docx
+│   │   │       ├── Asperion_Digital_Vendor_Management_Forms_Registers_and_Template_Catalogue.pdf
+│   │   │       ├── Asperion_Digital_Vendor_Management_Operating_Model_and_Capability_Blueprint.docx
+│   │   │       ├── Asperion_Digital_Vendor_Management_Operating_Model_and_Capability_Blueprint.pdf
+│   │   │       ├── Asperion_Digital_Vendor_Management_Pack_Readme.txt
+│   │   │       ├── Asperion_Digital_Vendor_Management_Registers_and_Dashboard_Workbook.xlsx
+│   │   │       ├── Asperion_Digital_Vendor_Master_Agreement_and_Outsourcing_Terms_Template.docx
+│   │   │       ├── Asperion_Digital_Vendor_Master_Agreement_and_Outsourcing_Terms_Template.pdf
+│   │   │       ├── Asperion_Digital_Vendor_Onboarding_Due_Diligence_KYC_and_Risk_Assessment_Template.docx
+│   │   │       ├── Asperion_Digital_Vendor_Onboarding_Due_Diligence_KYC_and_Risk_Assessment_Template.pdf
+│   │   │       ├── Asperion_Digital_Vendor_Performance_Scorecard_QBR_and_Relationship_Governance_SOP.docx
+│   │   │       ├── Asperion_Digital_Vendor_Performance_Scorecard_QBR_and_Relationship_Governance_SOP.pdf
+│   │   │       ├── Asperion_Digital_Vendor_Roles_RACI_and_Cross_Functional_Team_Structure.docx
+│   │   │       ├── Asperion_Digital_Vendor_Roles_RACI_and_Cross_Functional_Team_Structure.pdf
+│   │   │       ├── Asperion_Digital_Vendor_Security_Privacy_DPDP_and_Compliance_Assessment_Template.docx
+│   │   │       ├── Asperion_Digital_Vendor_Security_Privacy_DPDP_and_Compliance_Assessment_Template.pdf
+│   │   │       ├── Asperion_Digital_Vendor_Sourcing_Evaluation_Comparative_Statement_and_Selection_Template.docx
+│   │   │       └── Asperion_Digital_Vendor_Sourcing_Evaluation_Comparative_Statement_and_Selection_Template.pdf
+│   │   ├── favicon.png
+│   │   └── index.html
+│   ├── config.py
+│   ├── database.py
+│   ├── main.py
+│   └── seed_data.py
+├── docs/
+│   ├── AGENTIC_AI_ARCHITECTURE.md
+│   ├── CRYPTOGRAPHY_PKI_ARCHITECTURE.md
+│   └── OPERATIONS_BCP_DR_ARCHITECTURE.md
+├── frontend/
+│   ├── public/
+│   │   ├── static/
+│   │   │   ├── css/
+│   │   │   │   └── style.css
+│   │   │   ├── img/
+│   │   │   │   ├── avatars/
+│   │   │   │   │   └── default.png
+│   │   │   │   ├── asperion_logo.png
+│   │   │   │   └── logo.png
+│   │   │   ├── js/
+│   │   │   │   └── app.js
+│   │   │   └── favicon.png
+│   │   ├── favicon.png
+│   │   ├── favicon.svg
+│   │   └── icons.svg
+│   ├── src/
+│   │   ├── assets/
+│   │   │   ├── asperion_logo.png
+│   │   │   └── logo.png
+│   │   ├── components/
+│   │   │   ├── Header.tsx
+│   │   │   ├── MainContentShell.tsx
+│   │   │   └── Sidebar.tsx
+│   │   ├── finance_workbench/
+│   │   │   ├── components/
+│   │   │   │   ├── auth/
+│   │   │   │   │   └── PermissionGuard.tsx
+│   │   │   │   ├── charts/
+│   │   │   │   ├── common/
+│   │   │   │   │   ├── GenericFinancePage.tsx
+│   │   │   │   │   └── SearchCommand.tsx
+│   │   │   │   ├── data-display/
+│   │   │   │   │   └── DataTable.tsx
+│   │   │   │   ├── financial/
+│   │   │   │   │   └── KPICard.tsx
+│   │   │   │   ├── layout/
+│   │   │   │   │   ├── AppLayout.tsx
+│   │   │   │   │   ├── Sidebar.tsx
+│   │   │   │   │   └── Topbar.tsx
+│   │   │   │   └── ui/
+│   │   │   │       ├── Badge/
+│   │   │   │       │   └── Badge.tsx
+│   │   │   │       ├── Button/
+│   │   │   │       │   └── Button.tsx
+│   │   │   │       ├── DataTable/
+│   │   │   │       ├── Input/
+│   │   │   │       ├── Modal/
+│   │   │   │       │   └── Modal.tsx
+│   │   │   │       ├── Select/
+│   │   │   │       ├── Tooltip/
+│   │   │   │       ├── Badge.tsx
+│   │   │   │       ├── Button.tsx
+│   │   │   │       ├── index.ts
+│   │   │   │       ├── KPICard.tsx
+│   │   │   │       └── Modal.tsx
+│   │   │   ├── config/
+│   │   │   │   ├── navigation.ts
+│   │   │   │   ├── permissions.ts
+│   │   │   │   └── rolePermissions.ts
+│   │   │   ├── features/
+│   │   │   │   ├── administration/
+│   │   │   │   │   ├── components/
+│   │   │   │   │   ├── hooks/
+│   │   │   │   │   ├── pages/
+│   │   │   │   │   │   └── ConnectorsPage.tsx
+│   │   │   │   │   ├── services/
+│   │   │   │   │   ├── types/
+│   │   │   │   │   └── index.ts
+│   │   │   │   ├── ai-economics/
+│   │   │   │   │   ├── components/
+│   │   │   │   │   ├── hooks/
+│   │   │   │   │   ├── pages/
+│   │   │   │   │   │   └── AiEconomicsPage.tsx
+│   │   │   │   │   ├── services/
+│   │   │   │   │   ├── types/
+│   │   │   │   │   └── index.ts
+│   │   │   │   ├── architectures/
+│   │   │   │   │   ├── pages/
+│   │   │   │   │   │   └── ArchitecturesStrategiesPage.tsx
+│   │   │   │   │   └── index.ts
+│   │   │   │   ├── audit/
+│   │   │   │   │   ├── components/
+│   │   │   │   │   ├── hooks/
+│   │   │   │   │   ├── pages/
+│   │   │   │   │   │   └── SecurityGuardrailsPage.tsx
+│   │   │   │   │   ├── services/
+│   │   │   │   │   ├── types/
+│   │   │   │   │   └── index.ts
+│   │   │   │   ├── auth/
+│   │   │   │   │   ├── components/
+│   │   │   │   │   │   ├── CredentialInput.tsx
+│   │   │   │   │   │   ├── DemoLoginButton.tsx
+│   │   │   │   │   │   ├── LoginBranding.tsx
+│   │   │   │   │   │   ├── LoginCard.tsx
+│   │   │   │   │   │   ├── LoginFooter.tsx
+│   │   │   │   │   │   ├── PasswordInput.tsx
+│   │   │   │   │   │   └── PersonaSelector.tsx
+│   │   │   │   │   ├── context/
+│   │   │   │   │   │   └── AuthContext.tsx
+│   │   │   │   │   ├── hooks/
+│   │   │   │   │   │   ├── useLogin.ts
+│   │   │   │   │   │   └── useSession.ts
+│   │   │   │   │   ├── pages/
+│   │   │   │   │   │   ├── LoginPage.tsx
+│   │   │   │   │   │   ├── SessionExpiredPage.tsx
+│   │   │   │   │   │   └── UnauthorizedPage.tsx
+│   │   │   │   │   ├── schemas/
+│   │   │   │   │   │   └── loginSchema.ts
+│   │   │   │   │   ├── services/
+│   │   │   │   │   │   └── authService.ts
+│   │   │   │   │   ├── types/
+│   │   │   │   │   │   └── auth.types.ts
+│   │   │   │   │   └── index.ts
+│   │   │   │   ├── banking/
+│   │   │   │   │   ├── components/
+│   │   │   │   │   ├── hooks/
+│   │   │   │   │   ├── pages/
+│   │   │   │   │   │   └── BankingDashboardPage.tsx
+│   │   │   │   │   ├── services/
+│   │   │   │   │   ├── types/
+│   │   │   │   │   └── index.ts
+│   │   │   │   ├── batch-operations/
+│   │   │   │   │   ├── components/
+│   │   │   │   │   ├── hooks/
+│   │   │   │   │   ├── pages/
+│   │   │   │   │   │   └── BatchOperationsPage.tsx
+│   │   │   │   │   ├── services/
+│   │   │   │   │   ├── types/
+│   │   │   │   │   └── index.ts
+│   │   │   │   ├── board-reports/
+│   │   │   │   │   ├── components/
+│   │   │   │   │   ├── hooks/
+│   │   │   │   │   ├── pages/
+│   │   │   │   │   │   ├── BoardReportPage.tsx
+│   │   │   │   │   │   └── FinancialReportsPdfPage.tsx
+│   │   │   │   │   ├── services/
+│   │   │   │   │   ├── types/
+│   │   │   │   │   └── index.ts
+│   │   │   │   ├── business-tech/
+│   │   │   │   │   ├── pages/
+│   │   │   │   │   │   └── BusinessTechIntegrationPage.tsx
+│   │   │   │   │   └── index.ts
+│   │   │   │   ├── cap-table/
+│   │   │   │   │   ├── components/
+│   │   │   │   │   ├── hooks/
+│   │   │   │   │   ├── pages/
+│   │   │   │   │   │   └── CapTablePage.tsx
+│   │   │   │   │   ├── services/
+│   │   │   │   │   ├── types/
+│   │   │   │   │   └── index.ts
+│   │   │   │   ├── cfo-workspace/
+│   │   │   │   │   ├── components/
+│   │   │   │   │   │   ├── ModelComparison.tsx
+│   │   │   │   │   │   ├── ModelHeader.tsx
+│   │   │   │   │   │   └── ModelSidebar.tsx
+│   │   │   │   │   ├── hooks/
+│   │   │   │   │   ├── models/
+│   │   │   │   │   │   ├── AllocationModel.tsx
+│   │   │   │   │   │   ├── BoardScorecardModel.tsx
+│   │   │   │   │   │   ├── CohortsModel.tsx
+│   │   │   │   │   │   ├── CovenantsModel.tsx
+│   │   │   │   │   │   ├── FundraiseModel.tsx
+│   │   │   │   │   │   ├── ThreeStatementModel.tsx
+│   │   │   │   │   │   ├── TreasuryModel.tsx
+│   │   │   │   │   │   └── WorkforceModel.tsx
+│   │   │   │   │   ├── pages/
+│   │   │   │   │   │   └── CFOWorkspacePage.tsx
+│   │   │   │   │   ├── services/
+│   │   │   │   │   ├── types/
+│   │   │   │   │   │   └── cfo.types.ts
+│   │   │   │   │   └── index.ts
+│   │   │   │   ├── controls-close/
+│   │   │   │   │   ├── components/
+│   │   │   │   │   ├── hooks/
+│   │   │   │   │   ├── pages/
+│   │   │   │   │   │   └── ControlsClosePage.tsx
+│   │   │   │   │   ├── services/
+│   │   │   │   │   ├── types/
+│   │   │   │   │   └── index.ts
+│   │   │   │   ├── dashboard/
+│   │   │   │   │   ├── components/
+│   │   │   │   │   │   ├── CapitalStructureChart.tsx
+│   │   │   │   │   │   ├── CashFlowChart.tsx
+│   │   │   │   │   │   ├── DashboardFilters.tsx
+│   │   │   │   │   │   ├── DashboardHeader.tsx
+│   │   │   │   │   │   ├── ExpenseAllocationChart.tsx
+│   │   │   │   │   │   ├── FinancialHealthChart.tsx
+│   │   │   │   │   │   ├── FinancialInsights.tsx
+│   │   │   │   │   │   ├── FinancialKPIs.tsx
+│   │   │   │   │   │   ├── MetricDetailModal.tsx
+│   │   │   │   │   │   ├── RecentActivity.tsx
+│   │   │   │   │   │   ├── RevenueExpenseChart.tsx
+│   │   │   │   │   │   └── SegmentPerformance.tsx
+│   │   │   │   │   ├── hooks/
+│   │   │   │   │   ├── pages/
+│   │   │   │   │   │   └── DashboardPage.tsx
+│   │   │   │   │   ├── services/
+│   │   │   │   │   ├── types/
+│   │   │   │   │   │   └── dashboard.types.ts
+│   │   │   │   │   └── index.ts
+│   │   │   │   ├── dashboards/
+│   │   │   │   │   ├── components/
+│   │   │   │   │   │   ├── SharedDashboardHeader.tsx
+│   │   │   │   │   │   └── SharedMetricCard.tsx
+│   │   │   │   │   ├── pages/
+│   │   │   │   │   │   ├── AdminDashboard.tsx
+│   │   │   │   │   │   ├── AnalystDashboard.tsx
+│   │   │   │   │   │   ├── AuditorDashboard.tsx
+│   │   │   │   │   │   ├── CFODashboard.tsx
+│   │   │   │   │   │   ├── FounderDashboard.tsx
+│   │   │   │   │   │   └── StakeholderDashboard.tsx
+│   │   │   │   │   ├── services/
+│   │   │   │   │   │   └── dashboardService.ts
+│   │   │   │   │   └── index.ts
+│   │   │   │   ├── finance-registers/
+│   │   │   │   │   ├── components/
+│   │   │   │   │   ├── hooks/
+│   │   │   │   │   ├── pages/
+│   │   │   │   │   ├── services/
+│   │   │   │   │   └── types/
+│   │   │   │   ├── financial-health/
+│   │   │   │   │   ├── components/
+│   │   │   │   │   ├── hooks/
+│   │   │   │   │   ├── pages/
+│   │   │   │   │   │   ├── CfaMetricsPage.tsx
+│   │   │   │   │   │   └── FinancialHealthRatiosPage.tsx
+│   │   │   │   │   ├── services/
+│   │   │   │   │   ├── types/
+│   │   │   │   │   └── index.ts
+│   │   │   │   ├── gateway-settlement/
+│   │   │   │   │   ├── components/
+│   │   │   │   │   ├── hooks/
+│   │   │   │   │   ├── pages/
+│   │   │   │   │   │   └── GatewaySettlementPage.tsx
+│   │   │   │   │   ├── services/
+│   │   │   │   │   ├── types/
+│   │   │   │   │   └── index.ts
+│   │   │   │   ├── investors/
+│   │   │   │   │   ├── components/
+│   │   │   │   │   ├── hooks/
+│   │   │   │   │   ├── pages/
+│   │   │   │   │   │   └── InvestorsPage.tsx
+│   │   │   │   │   ├── services/
+│   │   │   │   │   ├── types/
+│   │   │   │   │   └── index.ts
+│   │   │   │   ├── ledger/
+│   │   │   │   │   ├── components/
+│   │   │   │   │   ├── hooks/
+│   │   │   │   │   ├── pages/
+│   │   │   │   │   ├── services/
+│   │   │   │   │   └── types/
+│   │   │   │   ├── planning/
+│   │   │   │   │   ├── components/
+│   │   │   │   │   ├── hooks/
+│   │   │   │   │   ├── pages/
+│   │   │   │   │   │   └── PlanningPage.tsx
+│   │   │   │   │   ├── services/
+│   │   │   │   │   ├── types/
+│   │   │   │   │   └── index.ts
+│   │   │   │   ├── receivables-payables/
+│   │   │   │   │   ├── components/
+│   │   │   │   │   ├── hooks/
+│   │   │   │   │   ├── pages/
+│   │   │   │   │   │   └── ArApAgingPage.tsx
+│   │   │   │   │   ├── services/
+│   │   │   │   │   ├── types/
+│   │   │   │   │   └── index.ts
+│   │   │   │   ├── scenario-testing/
+│   │   │   │   │   ├── components/
+│   │   │   │   │   ├── hooks/
+│   │   │   │   │   ├── pages/
+│   │   │   │   │   │   └── ScenarioTestingPage.tsx
+│   │   │   │   │   ├── services/
+│   │   │   │   │   └── types/
+│   │   │   │   └── tax-compliance/
+│   │   │   │       ├── components/
+│   │   │   │       ├── hooks/
+│   │   │   │       ├── pages/
+│   │   │   │       │   └── TaxCompliancePage.tsx
+│   │   │   │       ├── services/
+│   │   │   │       ├── types/
+│   │   │   │       └── index.ts
+│   │   │   ├── hooks/
+│   │   │   │   └── usePermissions.ts
+│   │   │   ├── pages/
+│   │   │   │   ├── cfo/
+│   │   │   │   │   └── CfoWorkspacePage.tsx
+│   │   │   │   ├── dashboard/
+│   │   │   │   │   └── DashboardPage.tsx
+│   │   │   │   ├── ledger/
+│   │   │   │   │   └── LedgerJournalsPage.tsx
+│   │   │   │   ├── modules/
+│   │   │   │   │   └── AllModulePages.tsx
+│   │   │   │   ├── registers/
+│   │   │   │   │   └── FinanceRegistersPage.tsx
+│   │   │   │   └── statements/
+│   │   │   │       └── ThreeStatementFinancialsPage.tsx
+│   │   │   ├── services/
+│   │   │   │   ├── api/
+│   │   │   │   │   ├── apiClient.ts
+│   │   │   │   │   └── apiEndpoints.ts
+│   │   │   │   ├── auth/
+│   │   │   │   ├── export/
+│   │   │   │   ├── apiClient.ts
+│   │   │   │   └── financeService.ts
+│   │   │   ├── store/
+│   │   │   │   ├── AuthContext.tsx
+│   │   │   │   └── UIContext.tsx
+│   │   │   ├── styles/
+│   │   │   │   ├── global.css
+│   │   │   │   ├── theme.css
+│   │   │   │   └── tokens.css
+│   │   │   ├── types/
+│   │   │   │   └── finance.ts
+│   │   │   └── utils/
+│   │   │       └── formatters.ts
+│   │   ├── services/
+│   │   │   └── trainingApi.ts
+│   │   ├── types/
+│   │   │   └── modules.ts
+│   │   ├── utils/
+│   │   │   ├── dataLoaders.js
+│   │   │   ├── dataLoadersHeader.js
+│   │   │   └── formatters.ts
+│   │   ├── views/
+│   │   │   ├── AgenticAIView.tsx
+│   │   │   ├── AICloudView.tsx
+│   │   │   ├── AnalyticsView.tsx
+│   │   │   ├── ClientPortalView.tsx
+│   │   │   ├── CRMView.tsx
+│   │   │   ├── CryptoToolsView.tsx
+│   │   │   ├── DashboardView.tsx
+│   │   │   ├── EmployeePortalView.tsx
+│   │   │   ├── FinanceView.tsx
+│   │   │   ├── FinanceWorkbenchView.tsx
+│   │   │   ├── GenericModuleView.tsx
+│   │   │   ├── GovernanceView.tsx
+│   │   │   ├── GuardrailsView.tsx
+│   │   │   ├── HRMSView.tsx
+│   │   │   ├── InfrastructureView.tsx
+│   │   │   ├── InternalSupportView.tsx
+│   │   │   ├── ISOStandardsView.tsx
+│   │   │   ├── ITSMView.tsx
+│   │   │   ├── OperationsView.tsx
+│   │   │   ├── PMOView.tsx
+│   │   │   ├── ProcurementView.tsx
+│   │   │   ├── SDLCView.tsx
+│   │   │   ├── SecOpsView.tsx
+│   │   │   ├── SharePointView.tsx
+│   │   │   ├── StrategyView.tsx
+│   │   │   ├── TeamsView.tsx
+│   │   │   ├── TrainingView.tsx
+│   │   │   ├── VaultView.tsx
+│   │   │   └── VendorPortalView.tsx
+│   │   ├── App.css
+│   │   ├── App.tsx
+│   │   ├── index.css
+│   │   └── main.tsx
+│   ├── .gitignore
+│   ├── .oxlintrc.json
+│   ├── index.html
+│   ├── package-lock.json
+│   ├── package.json
+│   ├── README.md
+│   ├── tsconfig.app.json
+│   ├── tsconfig.json
+│   ├── tsconfig.node.json
+│   ├── tsconfig.tsbuildinfo
+│   └── vite.config.ts
+├── scripts/
+│   ├── archive/
+│   │   ├── extracted_views/
+│   │   │   ├── all_modals.html
+│   │   │   ├── view-agentic-ai.html
+│   │   │   ├── view-ai-cloud.html
+│   │   │   ├── view-analytics.html
+│   │   │   ├── view-crm.html
+│   │   │   ├── view-crypto-tools.html
+│   │   │   ├── view-dashboard.html
+│   │   │   ├── view-finance.html
+│   │   │   ├── view-governance.html
+│   │   │   ├── view-guardrails.html
+│   │   │   ├── view-hrms.html
+│   │   │   ├── view-infrastructure.html
+│   │   │   ├── view-internal-support.html
+│   │   │   ├── view-iso-standards.html
+│   │   │   ├── view-itsm.html
+│   │   │   ├── view-operations.html
+│   │   │   ├── view-pmo.html
+│   │   │   ├── view-portal-client.html
+│   │   │   ├── view-portal-employee.html
+│   │   │   ├── view-portal-vendor.html
+│   │   │   ├── view-procurement.html
+│   │   │   ├── view-sdlc.html
+│   │   │   ├── view-secops.html
+│   │   │   ├── view-sharepoint.html
+│   │   │   ├── view-strategy.html
+│   │   │   ├── view-teams.html
+│   │   │   ├── view-training.html
+│   │   │   └── view-vault.html
+│   │   ├── audit_views.py
+│   │   ├── extract_ai_cloud.py
+│   │   ├── extract_all_views_html.py
+│   │   ├── extract_dashboard_js.py
+│   │   ├── extract_each_loader.py
+│   │   ├── extract_loaders.py
+│   │   ├── extract_modals.py
+│   │   ├── extract_section_html.py
+│   │   ├── extract_sidebar.py
+│   │   ├── extracted_ai_cloud.html
+│   │   ├── extracted_dashboard.html
+│   │   ├── extracted_sidebar.html
+│   │   ├── find_all_module_views.py
+│   │   ├── find_all_views.py
+│   │   ├── find_analytics_tabs.py
+│   │   ├── find_ess_tabs.py
+│   │   ├── find_modals.py
+│   │   ├── find_routers.py
+│   │   ├── find_secops_btns.py
+│   │   ├── find_shell.py
+│   │   ├── find_terms.py
+│   │   ├── get_combined_views.py
+│   │   ├── inspect_app.py
+│   │   ├── inspect_crm.py
+│   │   ├── inspect_dashboard_charts.py
+│   │   ├── inspect_finance.py
+│   │   ├── inspect_hrms_all_subviews.py
+│   │   ├── inspect_hrms_subviews.py
+│   │   ├── inspect_hrms_tabs.py
+│   │   ├── inspect_pmo.py
+│   │   ├── inspect_secops.py
+│   │   ├── inspect_view_features.py
+│   │   ├── loaders_summary.json
+│   │   ├── orig_crypto.html
+│   │   ├── read_head.py
+│   │   └── test_dash_route.py
+│   ├── maintenance/
+│   │   ├── update_app_js_hrms.py
+│   │   └── update_index_hrms.py
+│   ├── audit_all_empty.py
+│   ├── audit_empty_tbodies.py
+│   ├── audit_grid_displays.py
+│   ├── batch_convert_all_views.py
+│   ├── build_all_views_v2.py
+│   ├── build_data_loaders.py
+│   ├── build_full_views.py
+│   ├── check_all_grids.py
+│   ├── check_flex_grids.py
+│   ├── check_loaders_endpoints.py
+│   ├── check_main.py
+│   ├── clean_data_loaders.py
+│   ├── clean_hidden_tabs.py
+│   ├── convert_view_to_react.py
+│   ├── extract_all_loaders_complete.py
+│   ├── find_all_events.py
+│   ├── find_missing_funcs.py
+│   ├── find_modals.py
+│   ├── fix_vendor_div.py
+│   ├── generate_all_complete_views.py
+│   ├── generate_full_dataloaders.py
+│   ├── html_to_jsx_lib.py
+│   ├── html_to_jsx_lib_v2.py
+│   ├── inspect_agentic_head.py
+│   ├── inspect_agentic_js.py
+│   ├── inspect_agentic_render.py
+│   ├── inspect_agentic_tabs_html.py
+│   ├── inspect_all_tbodies.py
+│   ├── inspect_all_views.py
+│   ├── inspect_analytics_end.py
+│   ├── inspect_analytics_head.py
+│   ├── inspect_analytics_tabs.py
+│   ├── inspect_bot.py
+│   ├── inspect_comm_handlers.py
+│   ├── inspect_comm_routes.py
+│   ├── inspect_crm_modals.py
+│   ├── inspect_crypto.py
+│   ├── inspect_crypto_lines.py
+│   ├── inspect_dom_content.py
+│   ├── inspect_finance_full.py
+│   ├── inspect_iso_controls.py
+│   ├── inspect_iso_funcs.py
+│   ├── inspect_iso_html_head.py
+│   ├── inspect_iso_ids.py
+│   ├── inspect_iso_templates.py
+│   ├── inspect_loader_ids.py
+│   ├── inspect_loaders.py
+│   ├── inspect_stakeholder_modal.py
+│   ├── inspect_switch_tabs.py
+│   ├── inspect_tab_bodies.py
+│   ├── inspect_tab_full.py
+│   ├── inspect_tab_funcs.py
+│   ├── inspect_vendor_line.py
+│   ├── inspect_vendor_line58.py
+│   ├── inspect_vendor_pos.py
+│   ├── inspect_vendor_raw.py
+│   ├── inspect_vendor_raw50.py
+│   ├── inspect_view_tabs_detail.py
+│   ├── list_all_js_funcs.py
+│   ├── list_all_routes.py
+│   ├── list_gov_endpoints.py
+│   ├── test_analytics_v2.py
+│   ├── test_crm_v2.py
+│   ├── test_endpoints.py
+│   ├── test_loaders_output.mjs
+│   ├── test_onclick_fix.py
+│   ├── test_verified_endpoints.py
+│   ├── wire_loaders_into_views.py
+│   └── wire_tab_switchers.py
+├── tests/
+│   ├── test_agentic_ai.py
+│   ├── test_ai_cloud_infrastructure.py
+│   ├── test_analytics.py
+│   ├── test_api_endpoints.py
+│   ├── test_attendance.py
+│   ├── test_auth_and_docx.py
+│   ├── test_autofix_engine.py
+│   ├── test_client_portal_comprehensive.py
+│   ├── test_communications_teams.py
+│   ├── test_crm_enterprise.py
+│   ├── test_crypto_tools.py
+│   ├── test_ctc_calculator.py
+│   ├── test_cybersecurity_warroom.py
+│   ├── test_developer_platform.py
+│   ├── test_enterprise_operations.py
+│   ├── test_finance_workbench_integration.py
+│   ├── test_guardrails_and_architecture.py
+│   ├── test_hrms_complete.py
+│   ├── test_iso_standards_qms.py
+│   ├── test_itsm_comprehensive.py
+│   ├── test_letter_generator.py
+│   ├── test_passkey_infrastructure.py
+│   ├── test_pmo_global_processes.py
+│   ├── test_salary_statement_engine.py
+│   ├── test_sdlc_engineering.py
+│   ├── test_secops_workflow.py
+│   ├── test_sharepoint_portal.py
+│   ├── test_stakeholder_portals.py
+│   ├── test_strategic_procurement.py
+│   ├── test_strategy_and_dynamic_kpi.py
+│   ├── test_tax_engine.py
+│   ├── test_ticketing_notifications.py
+│   ├── test_training_academy.py
+│   └── test_vendor_portal_full.py
+├── ARCHITECTURE.md
+├── asperion.db
+├── asperion.db-shm
+├── asperion.db-wal
+├── asperion_cli.py
+├── finance.db
+├── finance.db-shm
+├── finance.db-wal
+├── PROJECT_STRUCTURE.txt
+├── pytest.ini
+├── README.md
+├── requirements.txt
+└── run_server.py

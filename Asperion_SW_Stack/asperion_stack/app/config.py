@@ -46,6 +46,19 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24
 
+    # Integrated Finance Workbench (CFO Edition) Engine & Database
+    FINANCE_EMBEDDED: bool = os.environ.get("FINANCE_EMBEDDED", "1").lower() in {"1", "true", "yes"}
+    FINANCE_SERVICE_URL: str = os.environ.get("FINANCE_SERVICE_URL", "")
+    FINANCE_DB_PATH: str = os.environ.get(
+        "FINANCE_DB",
+        str(BASE_DIR / "asperion.db"),
+    )
+    FINANCE_ADMIN_TOKEN: str = os.environ.get("FINANCE_ADMIN_TOKEN", "dev-finance-admin-token-change-in-prod")
+    FINANCE_APPROVER_TOKEN: str = os.environ.get("FINANCE_APPROVER_TOKEN", "dev-finance-approver-token-change-in-prod")
+    FINANCE_ANALYST_TOKEN: str = os.environ.get("FINANCE_ANALYST_TOKEN", "dev-finance-analyst-token-change-in-prod")
+    FINANCE_FOUNDER_TOKEN: str = os.environ.get("FINANCE_FOUNDER_TOKEN", "dev-finance-founder-token-change-in-prod")
+    FINANCE_VIEWER_TOKEN: str = os.environ.get("FINANCE_VIEWER_TOKEN", "dev-finance-viewer-token-change-in-prod")
+
     class Config:
         env_file = ".env"
 
