@@ -148,10 +148,12 @@ export const HRMSView: React.FC = () => {
     full_name: '',
     email: '',
     phone: '',
-    applied_role: 'Full-Stack Engineer',
+    applied_role: '',
     department: 'Engineering',
-    experience_years: '3',
-    expected_ctc: '1400000',
+    experience_years: '4.0',
+    expected_ctc: '1800000',
+    notice_period_days: '30',
+    current_company: '',
   });
 
   const [leaveForm, setLeaveForm] = useState({
@@ -182,6 +184,19 @@ export const HRMSView: React.FC = () => {
     setFeedback({ type, message });
     setTimeout(() => setFeedback(null), 5000);
   };
+
+  const [modalError, setModalError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setModal(null);
+        setModalError(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const loadHRMSData = useCallback(async () => {
     setLoading(true);
@@ -293,12 +308,20 @@ export const HRMSView: React.FC = () => {
 
   const handleAddEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
+    const code = empForm.emp_code.trim().toUpperCase() || `ADT-EMP-${String(employees.length + 1).padStart(3, '0')}`;
+    if (!empForm.full_name.trim() || !empForm.official_email.trim() || !empForm.designation.trim()) {
+      setModalError('Full Name, Official Email, and Designation are required.');
+      return;
+    }
+    setModalError(null);
     setBusy(true);
     try {
-      const code = empForm.emp_code.trim() || `ADT-EMP-${Math.floor(100 + Math.random() * 899)}`;
       await axios.post('/api/v1/hrms/employees', {
         ...empForm,
         emp_code: code,
+        full_name: empForm.full_name.trim(),
+        official_email: empForm.official_email.trim(),
         annual_ctc: parseFloat(empForm.annual_ctc) || 1200000,
       });
       setModal(null);
@@ -314,11 +337,11 @@ export const HRMSView: React.FC = () => {
         work_location: 'Bangalore',
         annual_ctc: '1200000',
       });
-      showFeedback('success', `Employee ${empForm.full_name} (${code}) onboarded with Wage Code 2019 salary structure!`);
+      showFeedback('success', `Employee ${empForm.full_name.trim()} (${code}) onboarded with Wage Code 2019 salary structure!`);
       setActiveTab('employees');
       await loadHRMSData();
     } catch (err: any) {
-      showFeedback('error', err?.response?.data?.detail || 'Failed to add employee.');
+      setModalError(err?.response?.data?.detail || 'Failed to add employee.');
     } finally {
       setBusy(false);
     }
@@ -326,28 +349,41 @@ export const HRMSView: React.FC = () => {
 
   const handleAddCandidate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
+    if (!candForm.full_name.trim() || !candForm.email.trim() || !candForm.applied_role.trim()) {
+      setModalError('Full Name, Email, and Applied Role are required.');
+      return;
+    }
+    setModalError(null);
     setBusy(true);
     try {
       await axios.post('/api/v1/hrms/candidates', {
-        ...candForm,
+        full_name: candForm.full_name.trim(),
+        email: candForm.email.trim(),
+        phone: candForm.phone.trim() || null,
+        applied_role: candForm.applied_role.trim(),
+        department: candForm.department,
         experience_years: parseFloat(candForm.experience_years) || 0,
         expected_ctc: parseFloat(candForm.expected_ctc) || 0,
+        notice_period_days: parseInt(candForm.notice_period_days, 10) || 30,
       });
       setModal(null);
       setCandForm({
         full_name: '',
         email: '',
         phone: '',
-        applied_role: 'Full-Stack Engineer',
+        applied_role: '',
         department: 'Engineering',
-        experience_years: '3',
-        expected_ctc: '1400000',
+        experience_years: '4.0',
+        expected_ctc: '1800000',
+        notice_period_days: '30',
+        current_company: '',
       });
       showFeedback('success', 'Candidate added to ATS Pipeline!');
       setActiveTab('candidates');
       await loadHRMSData();
     } catch (err: any) {
-      showFeedback('error', err?.response?.data?.detail || 'Failed to add candidate.');
+      setModalError(err?.response?.data?.detail || 'Failed to add candidate.');
     } finally {
       setBusy(false);
     }
@@ -1312,7 +1348,7 @@ export const HRMSView: React.FC = () => {
                             <td className="p-3 font-mono text-slate-600">{c.notice_period_days ?? 30} days</td>
                             <td className="p-3">
                               <span className={`px-2 py-0.5 rounded font-bold text-[10px] ${
-                                c.stage === 'Hired'
+                                c.stage === 'Hired' || c.stage === 'Hired / Onboarded'
                                   ? 'bg-emerald-100 text-emerald-800'
                                   : c.stage === 'Rejected'
                                     ? 'bg-rose-100 text-rose-800'
@@ -1324,17 +1360,17 @@ export const HRMSView: React.FC = () => {
                             <td className="p-3 text-center">
                               <select
                                 value={c.stage}
-                                disabled={busy || c.stage === 'Hired'}
+                                disabled={busy || c.stage === 'Hired' || c.stage === 'Hired / Onboarded'}
                                 onChange={(e) => handleCandidateStageChange(c.id, e.target.value)}
                                 className="px-2 py-1 border border-slate-200 rounded text-[11px] bg-white font-medium"
                               >
-                                {['Applied', 'Screening', 'Interview Scheduled', 'Technical Cleared', 'Intent to Offer', 'Offer Sent', 'Accepted', 'Rejected', 'Hired'].map((st) => (
+                                {['Applied', 'Screening', 'Interview Scheduled', 'Technical Cleared', 'Intent to Offer', 'Offer Sent', 'Accepted', 'Rejected', 'Hired', 'Hired / Onboarded'].map((st) => (
                                   <option key={st} value={st}>{st}</option>
                                 ))}
                               </select>
                             </td>
                             <td className="p-3 text-center">
-                              {c.stage !== 'Hired' ? (
+                              {c.stage !== 'Hired' && c.stage !== 'Hired / Onboarded' ? (
                                 <button
                                   onClick={() => handleHireCandidate(c)}
                                   disabled={busy}
@@ -2401,48 +2437,55 @@ export const HRMSView: React.FC = () => {
 
       {/* Modal: Add Employee */}
       {modal === 'employee' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
-          <form onSubmit={handleAddEmployee} className="bg-white rounded-2xl shadow-2xl border max-w-lg w-full overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4" role="dialog" aria-modal="true">
+          <form noValidate onSubmit={handleAddEmployee} className="bg-white rounded-2xl shadow-2xl border max-w-lg w-full overflow-hidden">
             <div className="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
               <h3 className="font-bold text-sm">Onboard New Employee (Wage Code 2019)</h3>
-              <button type="button" onClick={() => setModal(null)}><i className="fa-solid fa-xmark" /></button>
+              <button type="button" onClick={() => { setModal(null); setModalError(null); }} aria-label="Close employee modal"><i className="fa-solid fa-xmark" /></button>
             </div>
-            <div className="p-6 grid grid-cols-2 gap-3 text-xs">
-              <div>
-                <label className="block font-bold mb-1">Employee Code *</label>
-                <input required value={empForm.emp_code} onChange={(e) => setEmpForm({ ...empForm, emp_code: e.target.value })} className="w-full px-3 py-2 border rounded-lg" placeholder="ADT-EMP-020" />
-              </div>
-              <div>
-                <label className="block font-bold mb-1">Full Name *</label>
-                <input required value={empForm.full_name} onChange={(e) => setEmpForm({ ...empForm, full_name: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
-              </div>
-              <div>
-                <label className="block font-bold mb-1">Official Email *</label>
-                <input required type="email" value={empForm.official_email} onChange={(e) => setEmpForm({ ...empForm, official_email: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
-              </div>
-              <div>
-                <label className="block font-bold mb-1">Designation *</label>
-                <input required value={empForm.designation} onChange={(e) => setEmpForm({ ...empForm, designation: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
-              </div>
-              <div>
-                <label className="block font-bold mb-1">Department</label>
-                <input value={empForm.department} onChange={(e) => setEmpForm({ ...empForm, department: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
-              </div>
-              <div>
-                <label className="block font-bold mb-1">Annual CTC (INR) *</label>
-                <input required type="number" value={empForm.annual_ctc} onChange={(e) => setEmpForm({ ...empForm, annual_ctc: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
-              </div>
-              <div>
-                <label className="block font-bold mb-1">Date of Joining *</label>
-                <input required type="date" value={empForm.date_of_joining} onChange={(e) => setEmpForm({ ...empForm, date_of_joining: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
-              </div>
-              <div>
-                <label className="block font-bold mb-1">Work Location</label>
-                <input value={empForm.work_location} onChange={(e) => setEmpForm({ ...empForm, work_location: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+            <div className="p-6 space-y-3 text-xs">
+              {modalError && (
+                <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 font-semibold">
+                  {modalError}
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Employee Code *</label>
+                  <input required value={empForm.emp_code} onChange={(e) => setEmpForm({ ...empForm, emp_code: e.target.value })} className="w-full px-3 py-2 border rounded-lg" placeholder={`ADT-EMP-${String(employees.length + 1).padStart(3, '0')}`} />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Full Name *</label>
+                  <input required value={empForm.full_name} onChange={(e) => setEmpForm({ ...empForm, full_name: e.target.value })} className="w-full px-3 py-2 border rounded-lg" placeholder="e.g. Aarav Sharma" />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Official Email *</label>
+                  <input required type="email" value={empForm.official_email} onChange={(e) => setEmpForm({ ...empForm, official_email: e.target.value })} className="w-full px-3 py-2 border rounded-lg" placeholder="aarav.sharma@asperion.in" />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Designation *</label>
+                  <input required value={empForm.designation} onChange={(e) => setEmpForm({ ...empForm, designation: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Department</label>
+                  <input value={empForm.department} onChange={(e) => setEmpForm({ ...empForm, department: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Annual CTC (INR) *</label>
+                  <input required type="number" min={0} value={empForm.annual_ctc} onChange={(e) => setEmpForm({ ...empForm, annual_ctc: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Date of Joining *</label>
+                  <input required type="date" value={empForm.date_of_joining} onChange={(e) => setEmpForm({ ...empForm, date_of_joining: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Work Location</label>
+                  <input value={empForm.work_location} onChange={(e) => setEmpForm({ ...empForm, work_location: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+                </div>
               </div>
             </div>
             <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
-              <button type="button" onClick={() => setModal(null)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
+              <button type="button" onClick={() => { setModal(null); setModalError(null); }} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
               <button type="submit" disabled={busy} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold">
                 {busy ? 'Onboarding...' : 'Onboard Employee'}
               </button>
@@ -2453,21 +2496,130 @@ export const HRMSView: React.FC = () => {
 
       {/* Modal: Add Candidate */}
       {modal === 'candidate' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
-          <form onSubmit={handleAddCandidate} className="bg-white rounded-2xl shadow-2xl border max-w-md w-full overflow-hidden">
-            <div className="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
-              <h3 className="font-bold text-sm">Add Candidate to ATS Pipeline</h3>
-              <button type="button" onClick={() => setModal(null)}><i className="fa-solid fa-xmark" /></button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4" role="dialog" aria-modal="true">
+          <form noValidate onSubmit={handleAddCandidate} className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-xl w-full overflow-hidden">
+            <div className="bg-gradient-to-r from-slate-900 to-blue-950 text-white px-6 py-4 flex justify-between items-center">
+              <div className="flex items-center gap-2.5">
+                <i className="fa-solid fa-user-tie text-cyan-400 text-base" />
+                <div>
+                  <h3 className="font-bold text-sm">Add ATS Candidate</h3>
+                  <div className="text-[11px] text-cyan-300/80">Talent Acquisition &amp; Stage Pipeline</div>
+                </div>
+              </div>
+              <button type="button" onClick={() => { setModal(null); setModalError(null); }} aria-label="Close candidate modal" className="text-slate-300 hover:text-white">
+                <i className="fa-solid fa-xmark" />
+              </button>
             </div>
-            <div className="p-6 space-y-3 text-xs">
-              <div><label className="block font-bold mb-1">Full Name *</label><input required value={candForm.full_name} onChange={(e) => setCandForm({ ...candForm, full_name: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
-              <div><label className="block font-bold mb-1">Email *</label><input required type="email" value={candForm.email} onChange={(e) => setCandForm({ ...candForm, email: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
-              <div><label className="block font-bold mb-1">Applied Role *</label><input required value={candForm.applied_role} onChange={(e) => setCandForm({ ...candForm, applied_role: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
-              <div><label className="block font-bold mb-1">Expected CTC (INR)</label><input type="number" value={candForm.expected_ctc} onChange={(e) => setCandForm({ ...candForm, expected_ctc: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+            <div className="p-6 space-y-4 text-xs">
+              {modalError && (
+                <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 font-semibold">
+                  {modalError}
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Full Name *</label>
+                  <input
+                    required
+                    value={candForm.full_name}
+                    onChange={(e) => setCandForm({ ...candForm, full_name: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                    placeholder="Candidate Name"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Email Address *</label>
+                  <input
+                    required
+                    type="email"
+                    value={candForm.email}
+                    onChange={(e) => setCandForm({ ...candForm, email: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                    placeholder="candidate@example.com"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Target Role *</label>
+                  <input
+                    required
+                    value={candForm.applied_role}
+                    onChange={(e) => setCandForm({ ...candForm, applied_role: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                    placeholder="e.g. Lead Architect"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Department</label>
+                  <select
+                    value={candForm.department}
+                    onChange={(e) => setCandForm({ ...candForm, department: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                  >
+                    <option value="Engineering">Engineering</option>
+                    <option value="Product & Design">Product &amp; Design</option>
+                    <option value="Sales & Growth">Sales &amp; Growth</option>
+                    <option value="Finance & Legal">Finance &amp; Legal</option>
+                    <option value="People & HR">People &amp; HR</option>
+                    <option value="Security & SecOps">Security &amp; SecOps</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Total Experience (Years)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    value={candForm.experience_years}
+                    onChange={(e) => setCandForm({ ...candForm, experience_years: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Expected CTC (INR)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={candForm.expected_ctc}
+                    onChange={(e) => setCandForm({ ...candForm, expected_ctc: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Notice Period (Days)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={candForm.notice_period_days}
+                    onChange={(e) => setCandForm({ ...candForm, notice_period_days: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Current Company</label>
+                  <input
+                    value={candForm.current_company}
+                    onChange={(e) => setCandForm({ ...candForm, current_company: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                    placeholder="Current Employer"
+                  />
+                </div>
+              </div>
             </div>
-            <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
-              <button type="button" onClick={() => setModal(null)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
-              <button type="submit" disabled={busy} className="px-4 py-1.5 bg-cyan-600 text-white rounded-lg text-xs font-bold">Add Candidate</button>
+            <div className="px-6 py-4 bg-white border-t border-slate-100 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => { setModal(null); setModalError(null); }}
+                className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg text-xs font-bold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="px-5 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg text-xs font-bold shadow-sm disabled:opacity-60"
+              >
+                {busy ? 'Adding...' : 'Add to Pipeline'}
+              </button>
             </div>
           </form>
         </div>

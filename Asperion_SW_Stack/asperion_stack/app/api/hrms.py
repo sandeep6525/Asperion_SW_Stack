@@ -132,11 +132,20 @@ def hire_candidate(candidate_id: int, req: Optional[CandidateHireRequest] = None
     cand = db.query(Candidate).filter(Candidate.id == candidate_id).first()
     if not cand:
         raise HTTPException(status_code=404, detail="Candidate not found")
-        
+    if cand.stage in ["Hired", "Hired / Onboarded"]:
+        raise HTTPException(status_code=400, detail=f"Candidate '{cand.full_name}' is already hired and onboarded.")
+
     cand.stage = "Hired / Onboarded"
-    
-    existing_count = db.query(Employee).count()
-    emp_code = (req.emp_code if req and req.emp_code else f"ADT-EMP-{(existing_count + 1):03d}")
+
+    idx = db.query(Employee).count() + 1
+    if req and req.emp_code:
+        emp_code = req.emp_code.strip()
+    else:
+        emp_code = f"ADT-EMP-{idx:03d}"
+        while db.query(Employee).filter(Employee.emp_code == emp_code).first() is not None:
+            idx += 1
+            emp_code = f"ADT-EMP-{idx:03d}"
+
     doj = (req.date_of_joining if req and req.date_of_joining else date.today())
     annual_ctc = (req.annual_ctc if req and req.annual_ctc else (cand.expected_ctc or 1200000.0))
     designation = (req.designation if req and req.designation else cand.applied_role)
@@ -144,7 +153,11 @@ def hire_candidate(candidate_id: int, req: Optional[CandidateHireRequest] = None
 
     emp = db.query(Employee).filter(Employee.official_email == cand.email).first()
     if not emp:
-        clean_email = f"{cand.full_name.lower().replace(' ', '.')}@asperion.in"
+        local_part = "".join(ch if ch.isalnum() else "." for ch in cand.full_name.lower()).strip(".")
+        local_part = ".".join(p for p in local_part.split(".") if p) or f"emp{cand.id}"
+        clean_email = f"{local_part}@asperion.in"
+        if db.query(Employee).filter(Employee.official_email == clean_email).first() is not None:
+            clean_email = f"{local_part}.{cand.id}@asperion.in"
         emp = Employee(
             emp_code=emp_code,
             full_name=cand.full_name,

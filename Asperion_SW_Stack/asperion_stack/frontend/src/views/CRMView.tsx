@@ -77,176 +77,54 @@ interface Contract {
 
 export const CRMView: React.FC = () => {
   const [summary, setSummary] = useState({
-    total_pipeline_value_inr: 8150000,
-    weighted_pipeline_value_inr: 3475000,
-    managed_arr_inr: 7950000,
-    win_rate_pct: 100,
-    average_health_score: 96.6,
-    open_tickets: 25,
+    total_pipeline_value_inr: 0,
+    weighted_pipeline_value_inr: 0,
+    managed_arr_inr: 0,
+    win_rate_pct: 0,
+    average_health_score: 0,
+    open_tickets: 0,
   });
 
-  const [opportunities, setOpportunities] = useState<Opportunity[]>([
-    {
-      id: 1,
-      opportunity_code: 'OPP-2026-001',
-      client_name: 'Nexus Fintech Solutions India Pvt Ltd',
-      deal_title: 'Enterprise Multi-Cloud Infrastructure & DevSecOps Migration',
-      deal_value_inr: 2500000,
-      stage: 'Solution Architecture',
-      probability_pct: 50,
-      weighted_value_inr: 1250000,
-      deal_desk_status: 'Approved (Standard MSA)',
-      expected_close_date: '2026-12-15',
-      owner: 'Varadi Vijay (Director)',
-    },
-    {
-      id: 2,
-      opportunity_code: 'OPP-2026-002',
-      client_name: 'Zenith Retail Tech Bangalore',
-      deal_title: 'Omnichannel Supply Chain Analytics Platform',
-      deal_value_inr: 1500000,
-      stage: 'Discovery',
-      probability_pct: 25,
-      weighted_value_inr: 3750000,
-      deal_desk_status: 'Pending Deal Desk Review',
-      expected_close_date: '2027-01-30',
-      owner: 'Varadi Vijay (Director)',
-    },
-  ]);
-
-  const [accounts, setAccounts] = useState<Account[]>([
-    {
-      id: 1,
-      client_name: 'Nexus Fintech Solutions India Pvt Ltd',
-      tier: 'Tier 1 Enterprise',
-      industry: 'Fintech & Digital Banking',
-      annual_recurring_revenue_inr: 3500000,
-      health_score: 98,
-      health_status: 'Healthy',
-      nps_score: 9,
-      primary_csm: 'Customer Success Lead',
-      executive_sponsor: 'Varadi Vijay (Director)',
-      renewal_date: '2027-04-01',
-      churn_risk_level: 'Low',
-    },
-    {
-      id: 2,
-      client_name: 'Zenith Retail Tech Bangalore',
-      tier: 'Tier 2 Growth',
-      industry: 'Retail & E-commerce',
-      annual_recurring_revenue_inr: 2200000,
-      health_score: 92,
-      health_status: 'Healthy',
-      nps_score: 8,
-      primary_csm: 'Customer Success Lead',
-      executive_sponsor: 'Varadi Vijay (Director)',
-      renewal_date: '2027-02-15',
-      churn_risk_level: 'Low',
-    },
-  ]);
-
-  const [tickets, setTickets] = useState<Ticket[]>([
-    {
-      id: 1,
-      ticket_number: 'TKT-2026-001',
-      client_name: 'Nexus Fintech Solutions India Pvt Ltd',
-      subject: 'Kubernetes Pod Autoscaling latency spike under high ingress traffic',
-      severity: 'High',
-      sla_response_hours: 4,
-      status: 'In Progress',
-    },
-    {
-      id: 2,
-      ticket_number: 'TKT-2026-002',
-      client_name: 'Zenith Retail Tech Bangalore',
-      subject: 'TDS Certificate form 16A download verification',
-      severity: 'Low',
-      sla_response_hours: 24,
-      status: 'Open',
-    },
-  ]);
-
-  const [risks, setRisks] = useState<Risk[]>([
-    {
-      id: 1,
-      risk_code: 'ERM-FIN-01',
-      risk_category: 'Financial & Liquidity',
-      risk_title: 'Client Payment Delay exceeding 45 days (DSO expansion)',
-      risk_description: 'Working capital strain if tier-1 client receivables stretch past contracted Net 30 days.',
-      inherent_rpn: 180,
-      existing_controls: 'Automated D+15 invoice reminders, early-payment 2% rebate, Director follow-up',
-      residual_rpn: 45,
-      treatment_strategy: 'Mitigate (Strict Credit Policy)',
-      risk_owner: 'Varadi Vijay (Director)',
-      status: 'Controlled',
-    },
-    {
-      id: 2,
-      risk_code: 'ERM-LEG-02',
-      risk_category: 'Legal & Compliance',
-      risk_title: 'DPDP Act 2023 Non-Compliance Liability',
-      risk_description: 'Regulatory penalties if digital personal data consent records are improperly retained.',
-      inherent_rpn: 240,
-      existing_controls: 'Automated consent logs with SHA-256 hash proofs, ISO 27001 ISMS policies',
-      residual_rpn: 30,
-      treatment_strategy: 'Transfer & Mitigate',
-      risk_owner: 'Compliance Officer',
-      status: 'Compliant',
-    },
-  ]);
-
-  const [prospects, setProspects] = useState<Prospect[]>([
-    {
-      id: 1,
-      company_name: 'Tata Consultancy Services - Cloud Unit',
-      contact_person: 'Rajesh Sharma',
-      contact_email: 'rajesh.sharma@tcs-cloud.in',
-      pipeline_stage: 'Contract Negotiation',
-      deal_value: 4500000,
-      owner: 'Varadi Vijay (Director)',
-    },
-  ]);
-
-  const [contracts, setContracts] = useState<Contract[]>([
-    {
-      id: 1,
-      contract_reference: 'CTR-2026-NEXUS-01',
-      client_name: 'Nexus Fintech Solutions India Pvt Ltd',
-      contract_type: 'Master Services Agreement (MSA) + SLA',
-      value_inr: 3500000,
-      status: 'Active',
-      effective_date: '2026-04-01',
-    },
-    {
-      id: 2,
-      contract_reference: 'CTR-2026-ZENITH-02',
-      client_name: 'Zenith Retail Tech Bangalore',
-      contract_type: 'Annual Maintenance Contract (AMC)',
-      value_inr: 2200000,
-      status: 'Active',
-      effective_date: '2026-02-15',
-    },
-  ]);
+  const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [risks, setRisks] = useState<Risk[]>([]);
+  const [prospects, setProspects] = useState<Prospect[]>([]);
+  const [contracts, setContracts] = useState<Contract[]>([]);
 
   const [isOppModalOpen, setIsOppModalOpen] = useState(false);
   const [isTicketModalOpen, setIsTicketModalOpen] = useState(false);
+  const [savingOpp, setSavingOpp] = useState(false);
+  const [savingTicket, setSavingTicket] = useState(false);
+  const [resolvingTicketId, setResolvingTicketId] = useState<number | null>(null);
+  const [resolveTarget, setResolveTarget] = useState<Ticket | null>(null);
+  const [resolutionSummary, setResolutionSummary] = useState('');
+  const [resolveCsat, setResolveCsat] = useState('5');
+  const [resolveError, setResolveError] = useState<string | null>(null);
+  const [crmFeedback, setCrmFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [oppError, setOppError] = useState<string | null>(null);
+  const [ticketError, setTicketError] = useState<string | null>(null);
 
   // New Opp Form State
   const [newOpp, setNewOpp] = useState({
+    opportunity_code: '',
     client_name: '',
     deal_title: '',
-    deal_value_inr: 1000000,
-    stage: 'Lead Qualified',
-    probability_pct: 20,
+    deal_value_inr: 1500000,
+    stage: 'Solution Architecture',
+    probability_pct: 50,
     expected_close_date: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
-    owner: 'Varadi Vijay (Director)',
+    discount_offered_pct: 0,
+    owner: 'Director / Sales Lead',
   });
 
   // New Ticket Form State
   const [newTicket, setNewTicket] = useState({
-    client_name: 'Nexus Fintech Solutions India Pvt Ltd',
+    ticket_number: '',
+    client_name: '',
+    contact_email: '',
     subject: '',
-    severity: 'Medium',
+    severity: 'P3-Medium',
     description: '',
   });
 
@@ -267,35 +145,38 @@ export const CRMView: React.FC = () => {
         const cs = sumRes.data.customer_success;
         const sd = sumRes.data.service_desk;
         setSummary({
-          total_pipeline_value_inr: p.total_pipeline_value_inr || 8150000,
-          weighted_pipeline_value_inr: p.weighted_pipeline_value_inr || 3475000,
-          managed_arr_inr: cs?.managed_arr_inr || 7950000,
-          win_rate_pct: p.win_rate_pct || 100,
-          average_health_score: cs?.average_health_score || 96.6,
-          open_tickets: sd?.open_tickets || 25,
+          total_pipeline_value_inr: p.total_pipeline_value_inr ?? 0,
+          weighted_pipeline_value_inr: p.weighted_pipeline_value_inr ?? 0,
+          managed_arr_inr: cs?.managed_arr_inr ?? 0,
+          win_rate_pct: p.win_rate_pct ?? 0,
+          average_health_score: cs?.average_health_score ?? 0,
+          open_tickets: sd?.open_tickets ?? 0,
         });
       }
 
-      if (oppRes?.data && Array.isArray(oppRes.data) && oppRes.data.length > 0) {
+      if (oppRes?.data && Array.isArray(oppRes.data)) {
         setOpportunities(oppRes.data);
       }
-      if (accRes?.data && Array.isArray(accRes.data) && accRes.data.length > 0) {
+      if (accRes?.data && Array.isArray(accRes.data)) {
         setAccounts(accRes.data);
       }
-      if (tktRes?.data && Array.isArray(tktRes.data) && tktRes.data.length > 0) {
+      if (tktRes?.data && Array.isArray(tktRes.data)) {
         setTickets(tktRes.data);
       }
-      if (rskRes?.data && Array.isArray(rskRes.data) && rskRes.data.length > 0) {
+      if (rskRes?.data && Array.isArray(rskRes.data)) {
         setRisks(rskRes.data);
       }
-      if (prsRes?.data && Array.isArray(prsRes.data) && prsRes.data.length > 0) {
+      if (prsRes?.data && Array.isArray(prsRes.data)) {
         setProspects(prsRes.data);
       }
-      if (ctrRes?.data && Array.isArray(ctrRes.data) && ctrRes.data.length > 0) {
+      if (ctrRes?.data && Array.isArray(ctrRes.data)) {
         setContracts(ctrRes.data);
       }
-    } catch {
-      // Keep resilient data
+    } catch (err: any) {
+      setCrmFeedback({
+        type: 'error',
+        message: err?.response?.data?.detail || 'Failed to load CRM & Service Desk data.',
+      });
     }
   };
 
@@ -309,61 +190,126 @@ export const CRMView: React.FC = () => {
       setOpportunities((prev) =>
         prev.map((o) => (o.id === id ? { ...o, stage: newStage } : o))
       );
-      fetchCRMData();
-    } catch {
-      setOpportunities((prev) =>
-        prev.map((o) => (o.id === id ? { ...o, stage: newStage } : o))
-      );
+      setCrmFeedback({ type: 'success', message: `Opportunity moved to ${newStage}.` });
+      await fetchCRMData();
+    } catch (err: any) {
+      setCrmFeedback({
+        type: 'error',
+        message: err?.response?.data?.detail || 'Failed to update opportunity stage.',
+      });
     }
   };
 
-  const handleResolveTicket = async (id: number) => {
+  const handleConfirmResolveTicket = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resolveTarget || resolvingTicketId !== null) return;
+    const summaryText = resolutionSummary.trim();
+    if (!summaryText) {
+      setResolveError('Resolution summary is required before closing an SLA ticket.');
+      return;
+    }
+    setResolveError(null);
+    setResolvingTicketId(resolveTarget.id);
     try {
-      await axios.patch(`/api/v1/crm-enterprise/tickets/${id}/status`, { status: 'Resolved' });
-      setTickets((prev) =>
-        prev.map((t) => (t.id === id ? { ...t, status: 'Resolved' } : t))
-      );
-      fetchCRMData();
-    } catch {
-      setTickets((prev) =>
-        prev.map((t) => (t.id === id ? { ...t, status: 'Resolved' } : t))
-      );
+      const res = await axios.patch(`/api/v1/crm-enterprise/tickets/${resolveTarget.id}/status`, {
+        status: 'Resolved',
+        resolution_summary: summaryText,
+        csat_rating: Number(resolveCsat) || 5,
+      });
+      if (res?.data) {
+        setTickets((prev) => prev.map((t) => (t.id === resolveTarget.id ? res.data : t)));
+      }
+      setCrmFeedback({
+        type: 'success',
+        message: `Ticket ${resolveTarget.ticket_number} resolved and synced with Client Portal.`,
+      });
+      setResolveTarget(null);
+      setResolutionSummary('');
+      await fetchCRMData();
+    } catch (err: any) {
+      setResolveError(err?.response?.data?.detail || err?.message || 'Failed to resolve support ticket.');
+    } finally {
+      setResolvingTicketId(null);
     }
   };
 
   const handleCreateOpp = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingOpp) return;
+    const code = newOpp.opportunity_code.trim().toUpperCase();
+    if (!code || !newOpp.client_name.trim() || !newOpp.deal_title.trim() || newOpp.deal_value_inr <= 0) {
+      setOppError('Deal Code, Client Name, Deal Title, and a positive Deal Value are required.');
+      return;
+    }
+    setOppError(null);
+    setSavingOpp(true);
     try {
-      const res = await axios.post('/api/v1/crm-enterprise/opportunities', newOpp);
+      const res = await axios.post('/api/v1/crm-enterprise/opportunities', {
+        ...newOpp,
+        opportunity_code: code,
+        client_name: newOpp.client_name.trim(),
+        deal_title: newOpp.deal_title.trim(),
+      });
       if (res?.data) {
         setOpportunities((prev) => [res.data, ...prev]);
       }
       setIsOppModalOpen(false);
       fetchCRMData();
-    } catch {
-      alert('Created locally.');
-      setIsOppModalOpen(false);
+    } catch (err: any) {
+      setOppError(err?.response?.data?.detail || 'Failed to register opportunity.');
+    } finally {
+      setSavingOpp(false);
     }
   };
 
   const handleCreateTicket = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingTicket) return;
+    const tktNum = newTicket.ticket_number.trim().toUpperCase();
+    if (!tktNum || !newTicket.client_name.trim() || !newTicket.contact_email.trim() || !newTicket.subject.trim() || !newTicket.description.trim()) {
+      setTicketError('Ticket Number, Client Name, Contact Email, Subject, and Detailed Description are required.');
+      return;
+    }
+    setTicketError(null);
+    setSavingTicket(true);
     try {
-      const res = await axios.post('/api/v1/crm-enterprise/tickets', newTicket);
+      const res = await axios.post('/api/v1/crm-enterprise/tickets', {
+        ...newTicket,
+        ticket_number: tktNum,
+        client_name: newTicket.client_name.trim(),
+        contact_email: newTicket.contact_email.trim(),
+        subject: newTicket.subject.trim(),
+        description: newTicket.description.trim(),
+      });
       if (res?.data) {
         setTickets((prev) => [res.data, ...prev]);
       }
       setIsTicketModalOpen(false);
       fetchCRMData();
-    } catch {
-      alert('Created locally.');
-      setIsTicketModalOpen(false);
+    } catch (err: any) {
+      setTicketError(err?.response?.data?.detail || 'Failed to submit support ticket.');
+    } finally {
+      setSavingTicket(false);
     }
   };
 
   return (
     <div className="w-full space-y-6">
       <section id="view-crm" className="module-view space-y-6">
+        {crmFeedback && (
+          <div
+            className={`px-4 py-3 rounded-xl border text-xs font-semibold flex items-center justify-between shadow-sm ${
+              crmFeedback.type === 'success'
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                : 'bg-rose-50 text-rose-800 border-rose-200'
+            }`}
+          >
+            <span>{crmFeedback.message}</span>
+            <button type="button" onClick={() => setCrmFeedback(null)} className="text-slate-400 hover:text-slate-700">
+              <i className="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+        )}
         {/* Balanced Two-Column Enterprise CRM Header */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-800 text-white shadow-md">
           {/* Main Content Area (~67% width on desktop) */}
@@ -641,49 +587,66 @@ export const CRMView: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody id="table-crm-tickets">
-                    {tickets.map((t) => {
-                      let sevBadge = 'bg-slate-100 text-slate-700';
-                      if (t.severity === 'Critical') sevBadge = 'bg-rose-100 text-rose-800 font-bold';
-                      else if (t.severity === 'High') sevBadge = 'bg-amber-100 text-amber-800 font-semibold';
+                    {tickets.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="p-6 text-center text-slate-400">
+                          No SLA support tickets recorded yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      tickets.map((t) => {
+                        let sevBadge = 'bg-slate-100 text-slate-700';
+                        if (t.severity?.includes('Critical')) sevBadge = 'bg-rose-100 text-rose-800 font-bold';
+                        else if (t.severity?.includes('High')) sevBadge = 'bg-amber-100 text-amber-800 font-semibold';
 
-                      let statusBadge = 'bg-amber-50 text-amber-700';
-                      if (t.status === 'Resolved') statusBadge = 'bg-emerald-50 text-emerald-700 font-bold';
-                      else if (t.status === 'In Progress') statusBadge = 'bg-blue-50 text-blue-700 font-medium';
+                        let statusBadge = 'bg-amber-50 text-amber-700';
+                        if (t.status === 'Resolved' || t.status === 'Closed') statusBadge = 'bg-emerald-50 text-emerald-700 font-bold';
+                        else if (t.status === 'In Progress') statusBadge = 'bg-blue-50 text-blue-700 font-medium';
 
-                      return (
-                        <tr key={t.id} className="border-b border-slate-100 hover:bg-slate-50 text-xs">
-                          <td className="p-2.5 font-mono font-bold text-blue-800">{t.ticket_number}</td>
-                          <td className="p-2.5">
-                            <div className="font-bold text-slate-900">{t.client_name}</div>
-                            <div className="text-slate-600 text-[11px]">{t.subject}</div>
-                          </td>
-                          <td className="p-2.5">
-                            <span className={`px-2 py-0.5 rounded text-[10px] ${sevBadge}`}>
-                              {t.severity} ({t.sla_response_hours}h SLA)
-                            </span>
-                          </td>
-                          <td className="p-2.5">
-                            <span className={`px-2 py-0.5 rounded text-[10px] ${statusBadge}`}>
-                              {t.status}
-                            </span>
-                          </td>
-                          <td className="p-2.5 text-right">
-                            {t.status !== 'Resolved' ? (
-                              <button
-                                onClick={() => handleResolveTicket(t.id)}
-                                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] font-semibold transition shadow-sm"
-                              >
-                                <i className="fa-solid fa-check mr-1"></i> Resolve
-                              </button>
-                            ) : (
-                              <span className="text-emerald-700 font-bold text-[11px]">
-                                <i className="fa-solid fa-circle-check mr-1"></i> Closed
+                        const isClosed = t.status === 'Resolved' || t.status === 'Closed';
+                        return (
+                          <tr key={t.id} className="border-b border-slate-100 hover:bg-slate-50 text-xs">
+                            <td className="p-2.5 font-mono font-bold text-blue-800 whitespace-nowrap">{t.ticket_number}</td>
+                            <td className="p-2.5">
+                              <div className="font-bold text-slate-900">{t.client_name}</div>
+                              <div className="text-slate-600 text-[11px]">{t.subject}</div>
+                            </td>
+                            <td className="p-2.5 whitespace-nowrap">
+                              <span className={`px-2 py-0.5 rounded text-[10px] ${sevBadge}`}>
+                                {t.severity} ({t.sla_response_hours}h SLA)
                               </span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
+                            </td>
+                            <td className="p-2.5 whitespace-nowrap">
+                              <span className={`px-2 py-0.5 rounded text-[10px] ${statusBadge}`}>
+                                {t.status}
+                              </span>
+                            </td>
+                            <td className="p-2.5 text-right whitespace-nowrap">
+                              {!isClosed ? (
+                                <button
+                                  type="button"
+                                  disabled={resolvingTicketId === t.id}
+                                  onClick={() => {
+                                    setResolveError(null);
+                                    setResolutionSummary('Root cause mitigated, service telemetry verified normal.');
+                                    setResolveCsat('5');
+                                    setResolveTarget(t);
+                                  }}
+                                  className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded text-[11px] font-semibold transition shadow-sm"
+                                >
+                                  <i className="fa-solid fa-check mr-1"></i>
+                                  {resolvingTicketId === t.id ? 'Resolving...' : 'Resolve'}
+                                </button>
+                              ) : (
+                                <span className="text-emerald-700 font-bold text-[11px]">
+                                  <i className="fa-solid fa-circle-check mr-1"></i> Closed
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -846,52 +809,71 @@ export const CRMView: React.FC = () => {
 
       {/* MODAL: Register Opportunity */}
       {isOppModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4" role="dialog" aria-modal="true">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="font-bold text-base text-slate-900 flex items-center gap-2">
                 <i className="fa-solid fa-briefcase text-purple-600"></i> Register New Enterprise Opportunity
               </h3>
-              <button onClick={() => setIsOppModalOpen(false)} className="text-slate-400 hover:text-slate-600 p-1">
+              <button onClick={() => setIsOppModalOpen(false)} aria-label="Close opportunity modal" className="text-slate-400 hover:text-slate-600 p-1">
                 <i className="fa-solid fa-xmark"></i>
               </button>
             </div>
             <form onSubmit={handleCreateOpp} className="space-y-3 text-xs">
-              <div>
-                <label className="font-semibold text-slate-700 block mb-1">Client Name</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Infosys Digital Solutions"
-                  value={newOpp.client_name}
-                  onChange={(e) => setNewOpp({ ...newOpp, client_name: e.target.value })}
-                  className="w-full border border-slate-200 rounded-lg p-2"
-                />
+              {oppError && (
+                <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 font-semibold">
+                  {oppError}
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Deal Code</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. ADT-OPP-2026-005"
+                    value={newOpp.opportunity_code}
+                    onChange={(e) => setNewOpp({ ...newOpp, opportunity_code: e.target.value })}
+                    className="w-full border border-slate-200 rounded-lg p-2"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Client / Company Name</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Apex Financial Corp"
+                    value={newOpp.client_name}
+                    onChange={(e) => setNewOpp({ ...newOpp, client_name: e.target.value })}
+                    className="w-full border border-slate-200 rounded-lg p-2"
+                  />
+                </div>
               </div>
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Deal Title</label>
+                <label className="font-semibold text-slate-700 block mb-1">Deal Title &amp; Project Scope</label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Multi-Cloud Kubernetes & SRE Engagement"
+                  placeholder="e.g. Cloud Banking Modernization & Migration"
                   value={newOpp.deal_title}
                   onChange={(e) => setNewOpp({ ...newOpp, deal_title: e.target.value })}
                   className="w-full border border-slate-200 rounded-lg p-2"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="font-semibold text-slate-700 block mb-1">Deal Value (INR)</label>
                   <input
                     type="number"
                     required
+                    min={1}
                     value={newOpp.deal_value_inr}
                     onChange={(e) => setNewOpp({ ...newOpp, deal_value_inr: parseFloat(e.target.value) || 0 })}
                     className="w-full border border-slate-200 rounded-lg p-2"
                   />
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Stage</label>
+                  <label className="font-semibold text-slate-700 block mb-1">Initial Stage</label>
                   <select
                     value={newOpp.stage}
                     onChange={(e) => setNewOpp({ ...newOpp, stage: e.target.value })}
@@ -904,20 +886,54 @@ export const CRMView: React.FC = () => {
                     <option value="Closed Won">Closed Won</option>
                   </select>
                 </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Close Target Date</label>
+                  <input
+                    type="date"
+                    required
+                    value={newOpp.expected_close_date}
+                    onChange={(e) => setNewOpp({ ...newOpp, expected_close_date: e.target.value })}
+                    className="w-full border border-slate-200 rounded-lg p-2"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Discount Offered %</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="any"
+                    value={newOpp.discount_offered_pct}
+                    onChange={(e) => setNewOpp({ ...newOpp, discount_offered_pct: parseFloat(e.target.value) || 0 })}
+                    className="w-full border border-slate-200 rounded-lg p-2"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Owner</label>
+                  <input
+                    type="text"
+                    value={newOpp.owner}
+                    onChange={(e) => setNewOpp({ ...newOpp, owner: e.target.value })}
+                    className="w-full border border-slate-200 rounded-lg p-2"
+                  />
+                </div>
               </div>
               <div className="pt-3 border-t flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsOppModalOpen(false)}
-                  className="px-4 py-2 border rounded-lg text-slate-600 hover:bg-slate-50"
+                  className="px-4 py-2 text-slate-600 hover:text-slate-900 rounded-lg font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg font-semibold shadow"
+                  disabled={savingOpp}
+                  className="px-5 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white rounded-lg font-semibold shadow"
                 >
-                  Register Opportunity
+                  {savingOpp ? 'Creating...' : 'Create Opportunity'}
                 </button>
               </div>
             </form>
@@ -927,68 +943,176 @@ export const CRMView: React.FC = () => {
 
       {/* MODAL: Open Ticket */}
       {isTicketModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4" role="dialog" aria-modal="true">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="font-bold text-base text-slate-900 flex items-center gap-2">
                 <i className="fa-solid fa-headset text-blue-600"></i> Open Enterprise Support Ticket
               </h3>
-              <button onClick={() => setIsTicketModalOpen(false)} className="text-slate-400 hover:text-slate-600 p-1">
+              <button onClick={() => setIsTicketModalOpen(false)} aria-label="Close ticket modal" className="text-slate-400 hover:text-slate-600 p-1">
                 <i className="fa-solid fa-xmark"></i>
               </button>
             </div>
             <form onSubmit={handleCreateTicket} className="space-y-3 text-xs">
-              <div>
-                <label className="font-semibold text-slate-700 block mb-1">Client Account</label>
-                <select
-                  value={newTicket.client_name}
-                  onChange={(e) => setNewTicket({ ...newTicket, client_name: e.target.value })}
-                  className="w-full border border-slate-200 rounded-lg p-2"
-                >
-                  {accounts.map((a) => (
-                    <option key={a.id} value={a.client_name}>
-                      {a.client_name}
-                    </option>
-                  ))}
-                </select>
+              {ticketError && (
+                <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 font-semibold">
+                  {ticketError}
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Ticket Number</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. ADT-SRV-2026-003"
+                    value={newTicket.ticket_number}
+                    onChange={(e) => setNewTicket({ ...newTicket, ticket_number: e.target.value })}
+                    className="w-full border border-slate-200 rounded-lg p-2"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Client Name</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Nexus Fintech Solutions"
+                    value={newTicket.client_name}
+                    onChange={(e) => setNewTicket({ ...newTicket, client_name: e.target.value })}
+                    className="w-full border border-slate-200 rounded-lg p-2"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Contact Email</label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="client.contact@nexusfintech.in"
+                    value={newTicket.contact_email}
+                    onChange={(e) => setNewTicket({ ...newTicket, contact_email: e.target.value })}
+                    className="w-full border border-slate-200 rounded-lg p-2"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Severity / SLA</label>
+                  <select
+                    value={newTicket.severity}
+                    onChange={(e) => setNewTicket({ ...newTicket, severity: e.target.value })}
+                    className="w-full border border-slate-200 rounded-lg p-2"
+                  >
+                    <option value="P1-Critical">P1 - Critical (1 Hour SLA)</option>
+                    <option value="P2-High">P2 - High (4 Hours SLA)</option>
+                    <option value="P3-Medium">P3 - Medium (12 Hours SLA)</option>
+                    <option value="P4-Low">P4 - Low (24 Hours SLA)</option>
+                  </select>
+                </div>
               </div>
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Issue Subject</label>
+                <label className="font-semibold text-slate-700 block mb-1">Subject</label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. SSL Certificate renewal required for API gateway"
+                  placeholder="Brief description of the query or incident..."
                   value={newTicket.subject}
                   onChange={(e) => setNewTicket({ ...newTicket, subject: e.target.value })}
                   className="w-full border border-slate-200 rounded-lg p-2"
                 />
               </div>
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Severity / SLA Tier</label>
-                <select
-                  value={newTicket.severity}
-                  onChange={(e) => setNewTicket({ ...newTicket, severity: e.target.value })}
+                <label className="font-semibold text-slate-700 block mb-1">Detailed Description</label>
+                <textarea
+                  required
+                  rows={3}
+                  placeholder="Include error messages, steps to reproduce, or requested changes..."
+                  value={newTicket.description}
+                  onChange={(e) => setNewTicket({ ...newTicket, description: e.target.value })}
                   className="w-full border border-slate-200 rounded-lg p-2"
-                >
-                  <option value="Critical">Critical (1h Response SLA)</option>
-                  <option value="High">High (4h Response SLA)</option>
-                  <option value="Medium">Medium (12h Response SLA)</option>
-                  <option value="Low">Low (24h Response SLA)</option>
-                </select>
+                />
               </div>
               <div className="pt-3 border-t flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsTicketModalOpen(false)}
-                  className="px-4 py-2 border rounded-lg text-slate-600 hover:bg-slate-50"
+                  className="px-4 py-2 text-slate-600 hover:text-slate-900 rounded-lg font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold shadow"
+                  disabled={savingTicket}
+                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg font-semibold shadow"
                 >
-                  Submit Ticket
+                  {savingTicket ? 'Submitting...' : 'Submit Ticket'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Resolve Support Ticket Modal */}
+      {resolveTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full overflow-hidden">
+            <div className="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
+              <h3 className="font-bold text-sm flex items-center gap-2">
+                <i className="fa-solid fa-circle-check text-emerald-400"></i> Resolve SLA Ticket ({resolveTarget.ticket_number})
+              </h3>
+              <button type="button" onClick={() => setResolveTarget(null)} className="text-slate-400 hover:text-white">
+                <i className="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+            <form onSubmit={handleConfirmResolveTicket} className="p-6 space-y-4 text-xs">
+              {resolveError && (
+                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-medium">
+                  {resolveError}
+                </div>
+              )}
+              <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                <div className="font-bold text-slate-900">{resolveTarget.client_name}</div>
+                <div className="text-slate-600 mt-0.5">{resolveTarget.subject}</div>
+              </div>
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Resolution Summary *</label>
+                <textarea
+                  required
+                  rows={3}
+                  placeholder="Describe the root cause fix and verification steps..."
+                  value={resolutionSummary}
+                  onChange={(e) => setResolutionSummary(e.target.value)}
+                  className="w-full border border-slate-200 rounded-lg p-2"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">CSAT Rating (1-5)</label>
+                <select
+                  value={resolveCsat}
+                  onChange={(e) => setResolveCsat(e.target.value)}
+                  className="w-full border border-slate-200 rounded-lg p-2 bg-white"
+                >
+                  <option value="5">5 - Excellent</option>
+                  <option value="4">4 - Good</option>
+                  <option value="3">3 - Satisfactory</option>
+                  <option value="2">2 - Needs Improvement</option>
+                  <option value="1">1 - Poor</option>
+                </select>
+              </div>
+              <div className="pt-3 border-t flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setResolveTarget(null)}
+                  className="px-4 py-2 text-slate-600 hover:text-slate-900 rounded-lg font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={resolvingTicketId === resolveTarget.id}
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-lg font-semibold shadow"
+                >
+                  {resolvingTicketId === resolveTarget.id ? 'Resolving...' : 'Confirm Resolution'}
                 </button>
               </div>
             </form>

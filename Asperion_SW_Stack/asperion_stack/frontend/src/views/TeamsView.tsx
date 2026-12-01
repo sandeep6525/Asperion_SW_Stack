@@ -89,18 +89,28 @@ export const TeamsView: React.FC<TeamsViewProps> = ({ persona = 'director@asperi
   const [activeChannel, setActiveChannel] = useState<any | null>(null);
   const [messages, setMessages] = useState<any[]>([]);
   const [presence, setPresence] = useState<any[]>([]);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [overview, setOverview] = useState({
-    total_channels: 21,
-    online_count: 6,
-    total_messages: 265,
-    active_huddles_count: 1,
+    total_channels: 0,
+    online_count: 0,
+    total_messages: 0,
+    active_huddles_count: 0,
   });
 
   const [messageInput, setMessageInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [embedType, setEmbedType] = useState('');
+  const [systemDocuments, setSystemDocuments] = useState<
+    { embed_type: string; embed_id: number; title: string; url: string }[]
+  >([]);
+  const [selectedAttachment, setSelectedAttachment] = useState<{
+    embed_type: string;
+    embed_id: number;
+    title: string;
+    url: string;
+  } | null>(null);
   const [myPresence, setMyPresence] = useState('ONLINE');
   const [isSending, setIsSending] = useState(false);
+  const [isCreatingChannel, setIsCreatingChannel] = useState(false);
 
   // Modals
   const [isHuddleModalOpen, setIsHuddleModalOpen] = useState(false);
@@ -123,14 +133,16 @@ export const TeamsView: React.FC<TeamsViewProps> = ({ persona = 'director@asperi
   // Fetch initial Channels, Overview & Presence
   const fetchOverviewAndChannels = async () => {
     try {
-      const [ovRes, chRes, prRes] = await Promise.all([
+      const [ovRes, chRes, prRes, docRes] = await Promise.all([
         axios.get('/api/v1/communications/overview').catch(() => null),
         axios.get('/api/v1/communications/channels').catch(() => null),
         axios.get('/api/v1/communications/presence').catch(() => null),
+        axios.get('/api/v1/communications/documents').catch(() => null),
       ]);
 
       if (ovRes?.data) setOverview(ovRes.data);
       if (prRes?.data && Array.isArray(prRes.data)) setPresence(prRes.data);
+      if (docRes?.data && Array.isArray(docRes.data)) setSystemDocuments(docRes.data);
 
       if (chRes?.data && Array.isArray(chRes.data) && chRes.data.length > 0) {
         setChannels(chRes.data);
@@ -217,49 +229,39 @@ export const TeamsView: React.FC<TeamsViewProps> = ({ persona = 'director@asperi
 
   // Helper: Select Embed Document
   const handleSelectEmbed = (val: string) => {
-    setEmbedType(val);
-    if (!val) return;
-    const title = val.replace(/_/g, ' ');
-    setMessageInput((prev) => (prev ? `${prev}\nAttaching official ${title} for review.` : `Attaching official ${title} for team review and sign-off.`));
+    if (!val) {
+      setSelectedAttachment(null);
+      return;
+    }
+    const [etype, idStr] = val.split(':');
+    const eid = Number(idStr);
+    const found = systemDocuments.find((d) => d.embed_type === etype && d.embed_id === eid);
+    if (found) {
+      setSelectedAttachment(found);
+      setErrorBanner(null);
+    }
   };
 
   // Send Message Handler
   const handleSendMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const content = messageInput.trim();
-    if (!content || !activeChannel?.id || isSending) return;
-
-    setIsSending(true);
-
-    let embedId = null;
-    let embedTitle = null;
-    let embedUrl = null;
-
-    if (embedType === 'OFFER_LETTER') {
-      embedId = 1;
-      embedTitle = 'HR-ONB-01 Formal Offer Letter: Siddharth Kulkarni';
-      embedUrl = '/api/v1/hrms/letters/1/html';
-    } else if (embedType === 'PURCHASE_ORDER') {
-      embedId = 1;
-      embedTitle = 'PO-2026-001: AWS Cloud Reserved Infrastructure';
-      embedUrl = '/api/v1/portals/vendor/po/document?po_number=PO-2026-001';
-    } else if (embedType === 'INCIDENT_WAR_ROOM') {
-      embedId = 1;
-      embedTitle = 'ADT-SEC-2026-127 CERT-In Incident Triage Report';
-      embedUrl = '/api/v1/cybersecurity/cert-in-report/ADT-SEC-2026-127';
-    } else if (embedType === 'BOARD_RESOLUTION') {
-      embedId = 1;
-      embedTitle = 'ADT/RES/2026/001: Opening of Current Account with ICICI Bank';
-      embedUrl = '#view-governance';
+    if (!content && !selectedAttachment) {
+      setErrorBanner('Cannot send an empty message without a document attachment.');
+      return;
     }
+    if (!activeChannel?.id || isSending) return;
+
+    setErrorBanner(null);
+    setIsSending(true);
 
     const payload = {
       content: content,
-      message_type: embedType ? 'DOCUMENT_EMBED' : 'TEXT',
-      embed_type: embedType || null,
-      embed_id: embedId,
-      embed_title: embedTitle,
-      embed_url: embedUrl,
+      message_type: selectedAttachment ? 'DOCUMENT_EMBED' : 'TEXT',
+      embed_type: selectedAttachment?.embed_type || null,
+      embed_id: selectedAttachment?.embed_id || null,
+      embed_title: selectedAttachment?.title || null,
+      embed_url: selectedAttachment?.url || null,
       sender_name: currentUser.name,
       sender_email: currentUser.email,
       sender_role: currentUser.role,
@@ -268,22 +270,13 @@ export const TeamsView: React.FC<TeamsViewProps> = ({ persona = 'director@asperi
     try {
       const res = await axios.post(`/api/v1/communications/channels/${activeChannel.id}/messages`, payload);
       if (res?.data) {
-        setMessages((prev) => [...prev, res.data]);
+        setMessages((prev) => (prev.some((m) => m.id === res.data.id) ? prev : [...prev, res.data]));
         setMessageInput('');
-        setEmbedType('');
+        setSelectedAttachment(null);
 
-        // Trigger bot if starting with slash or mentions bot
+        // Backend already creates Sentinel bot reply for '/' or '@sentinel'; refresh messages to display it
         if (content.startsWith('/') || content.toLowerCase().includes('@sentinel')) {
-          axios
-            .post('/api/v1/communications/bot/command', {
-              channel_id: activeChannel.id,
-              command: content,
-              requester_name: currentUser.name,
-            })
-            .then(() => {
-              setTimeout(() => fetchMessages(activeChannel.id, true), 500);
-            })
-            .catch(() => {});
+          await fetchMessages(activeChannel.id, true);
         }
 
         setTimeout(() => {
@@ -294,7 +287,15 @@ export const TeamsView: React.FC<TeamsViewProps> = ({ persona = 'director@asperi
         setOverview((prev) => ({ ...prev, total_messages: prev.total_messages + 1 }));
       }
     } catch (err: any) {
-      alert('Failed to send message: ' + (err.response?.data?.detail || err.message));
+      const detail = err.response?.data?.detail;
+      const status = err.response?.status;
+      setErrorBanner(
+        detail
+          ? `Failed to send message: ${detail}`
+          : status === 500
+          ? 'Failed to send message: Backend server unavailable or internal error (HTTP 500). Please ensure the FastAPI server is running and retry.'
+          : `Failed to send message: ${err.message}`
+      );
     } finally {
       setIsSending(false);
     }
@@ -370,8 +371,9 @@ export const TeamsView: React.FC<TeamsViewProps> = ({ persona = 'director@asperi
   // Create Channel
   const handleCreateChannel = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newChannelForm.name.trim()) return;
+    if (!newChannelForm.name.trim() || isCreatingChannel) return;
 
+    setIsCreatingChannel(true);
     try {
       const res = await axios.post('/api/v1/communications/channels', {
         name: newChannelForm.name,
@@ -388,7 +390,9 @@ export const TeamsView: React.FC<TeamsViewProps> = ({ persona = 'director@asperi
         setNewChannelForm({ name: '', display_name: '', channel_type: 'PUBLIC', description: '', topic: '' });
       }
     } catch (err: any) {
-      alert('Failed to create channel: ' + (err.response?.data?.detail || err.message));
+      setErrorBanner('Failed to create channel: ' + (err.response?.data?.detail || err.message));
+    } finally {
+      setIsCreatingChannel(false);
     }
   };
 
@@ -405,6 +409,14 @@ export const TeamsView: React.FC<TeamsViewProps> = ({ persona = 'director@asperi
   return (
     <div className="w-full">
       <section id="view-teams" className="module-view space-y-5">
+        {errorBanner && (
+          <div className="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center justify-between shadow-sm">
+            <span>{errorBanner}</span>
+            <button onClick={() => setErrorBanner(null)} className="ml-4 font-bold opacity-70 hover:opacity-100">
+              <i className="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+        )}
         {/* Balanced Two-Column Enterprise Communications Header */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-800 text-white shadow-md">
           {/* Main Content Area */}
@@ -939,15 +951,16 @@ export const TeamsView: React.FC<TeamsViewProps> = ({ persona = 'director@asperi
                     {/* Quick Embed Dropdown */}
                     <select
                       id="teams-quick-embed-select"
-                      value={embedType}
+                      value={selectedAttachment ? `${selectedAttachment.embed_type}:${selectedAttachment.embed_id}` : ''}
                       onChange={(e) => handleSelectEmbed(e.target.value)}
-                      className="text-[11px] border border-slate-200 rounded px-2 py-0.5 bg-slate-50 text-slate-700 font-medium"
+                      className="text-[11px] border border-slate-200 rounded px-2 py-0.5 bg-slate-50 text-slate-700 font-medium max-w-[260px]"
                     >
                       <option value="">📎 Attach Official System Document...</option>
-                      <option value="OFFER_LETTER">📄 Offer Letter (HR-ONB-01: Siddharth)</option>
-                      <option value="PURCHASE_ORDER">📦 Purchase Order (PO-2026-001: AWS)</option>
-                      <option value="INCIDENT_WAR_ROOM">🛡️ CERT-In Incident (INC-2026-0881)</option>
-                      <option value="BOARD_RESOLUTION">⚖️ Board Resolution (ADT/RES/2026/001)</option>
+                      {systemDocuments.map((doc) => (
+                        <option key={`${doc.embed_type}:${doc.embed_id}`} value={`${doc.embed_type}:${doc.embed_id}`}>
+                          {doc.embed_type.replace(/_/g, ' ')} — {doc.title}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div className="hidden sm:flex items-center gap-1.5">
@@ -957,23 +970,48 @@ export const TeamsView: React.FC<TeamsViewProps> = ({ persona = 'director@asperi
                   </div>
                 </div>
 
+                {/* Selected Document Attachment Chip */}
+                {selectedAttachment && (
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <i className="fa-solid fa-paperclip text-indigo-600 shrink-0"></i>
+                      <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold uppercase shrink-0">
+                        {selectedAttachment.embed_type.replace(/_/g, ' ')}
+                      </span>
+                      <span className="font-semibold text-slate-800 truncate">{selectedAttachment.title}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedAttachment(null)}
+                      className="text-slate-400 hover:text-rose-600 p-1 shrink-0"
+                      title="Remove attachment"
+                    >
+                      <i className="fa-solid fa-xmark"></i>
+                    </button>
+                  </div>
+                )}
+
                 {/* Text Input & Send Button */}
-                <div className="flex items-center gap-2">
-                  <input
+                <div className="flex items-end gap-2">
+                  <textarea
                     id="teams-message-input"
-                    type="text"
+                    rows={1}
                     value={messageInput}
                     onChange={(e) => setMessageInput(e.target.value)}
-                    autoComplete="off"
-                    required
-                    placeholder={`Message #${activeChannel?.slug || 'general'} as ${currentUser.name}, or type /status, /kpi, /certin...`}
-                    className="flex-1 px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSendMessage();
+                      }
+                    }}
+                    placeholder={`Message #${activeChannel?.slug || 'general'} as ${currentUser.name}, or type /status, /kpi, /certin... (Shift+Enter for newline)`}
+                    className="flex-1 px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white resize-none max-h-32"
                   />
                   <button
                     type="submit"
-                    disabled={isSending || !messageInput.trim()}
+                    disabled={isSending || (!messageInput.trim() && !selectedAttachment)}
                     className={`px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-bold text-xs rounded-xl transition shadow flex items-center gap-1.5 shrink-0 ${
-                      isSending || !messageInput.trim() ? 'opacity-50 cursor-not-allowed' : ''
+                      isSending || (!messageInput.trim() && !selectedAttachment) ? 'opacity-50 cursor-not-allowed' : ''
                     }`}
                   >
                     <i className="fa-solid fa-paper-plane"></i> {isSending ? 'Sending...' : 'Send'}
@@ -1175,9 +1213,10 @@ export const TeamsView: React.FC<TeamsViewProps> = ({ persona = 'director@asperi
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-lg transition"
+                  disabled={isCreatingChannel}
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-lg transition disabled:opacity-60"
                 >
-                  Create Channel
+                  {isCreatingChannel ? 'Creating...' : 'Create Channel'}
                 </button>
               </div>
             </form>

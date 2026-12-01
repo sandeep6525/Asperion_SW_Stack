@@ -1,11 +1,36 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import axios from 'axios';
 import { formatINR, formatDate } from '../utils/formatters';
 
-type PMOTab = 'portfolio' | 'sprint' | 'stage1' | 'stage2' | 'capacity' | 'steerco' | 'uat' | 'raid';
-type PMOModal = 'intake' | 'project' | 'project_detail' | 'task' | 'charter' | 'capacity' | 'steerco' | 'uat' | 'raid' | 'closure' | null;
+interface PMOViewProps {
+  persona?: string;
+}
 
-export const PMOView: React.FC = () => {
+type PMOTab = 'portfolio' | 'sprint' | 'stage1' | 'stage2' | 'capacity' | 'steerco' | 'uat' | 'raid';
+type PMOModal = 'intake' | 'project' | 'project_detail' | 'task' | 'task_detail' | 'charter' | 'capacity' | 'steerco' | 'uat' | 'raid' | 'closure' | null;
+
+function personaToEmail(persona?: string): string {
+  switch ((persona || 'director').toLowerCase()) {
+    case 'pmo':
+      return 'pmo@asperion.in';
+    case 'ciso':
+      return 'ciso@asperion.in';
+    case 'hr':
+      return 'hr@asperion.in';
+    case 'finance':
+      return 'finance@asperion.in';
+    case 'employee':
+      return 'employee@asperion.in';
+    default:
+      return 'varadi.vijay@asperion.in';
+  }
+}
+
+export const PMOView: React.FC<PMOViewProps> = ({ persona = 'director' }) => {
+  const userEmail = personaToEmail(persona);
+  const canManage = persona.toLowerCase() !== 'employee';
+  const authHeaders = useMemo(() => ({ 'X-User-Email': userEmail }), [userEmail]);
+
   const [activeTab, setActiveTab] = useState<PMOTab>('portfolio');
   const [projects, setProjects] = useState<any[]>([]);
   const [tasks, setTasks] = useState<any[]>([]);
@@ -16,6 +41,9 @@ export const PMOView: React.FC = () => {
   const [uatSignoffs, setUatSignoffs] = useState<any[]>([]);
   const [raidLogs, setRaidLogs] = useState<any[]>([]);
   const [closures, setClosures] = useState<any[]>([]);
+  const [govOverview, setGovOverview] = useState<any>(null);
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [selectedTask, setSelectedTask] = useState<any>(null);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [busy, setBusy] = useState<boolean>(false);
@@ -132,16 +160,18 @@ export const PMOView: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const [projRes, taskRes, intRes, charRes, capRes, scRes, uatRes, raidRes, closeRes] = await Promise.all([
-        axios.get('/api/v1/pmo/projects'),
-        axios.get('/api/v1/pmo/tasks').catch(() => ({ data: [] })),
-        axios.get('/api/v1/pmo/intakes').catch(() => ({ data: [] })),
-        axios.get('/api/v1/pmo/charters').catch(() => ({ data: [] })),
-        axios.get('/api/v1/pmo/capacity-plan').catch(() => ({ data: [] })),
-        axios.get('/api/v1/pmo/actions-decisions').catch(() => ({ data: [] })),
-        axios.get('/api/v1/pmo/quality-uat').catch(() => ({ data: [] })),
-        axios.get('/api/v1/pmo/raid-items').catch(() => ({ data: [] })),
-        axios.get('/api/v1/pmo/closures').catch(() => ({ data: [] })),
+      const [projRes, taskRes, intRes, charRes, capRes, scRes, uatRes, raidRes, closeRes, ovRes, audRes] = await Promise.all([
+        axios.get('/api/v1/pmo/projects', { headers: authHeaders }),
+        axios.get('/api/v1/pmo/tasks', { headers: authHeaders }).catch(() => ({ data: [] })),
+        axios.get('/api/v1/pmo/intakes', { headers: authHeaders }).catch(() => ({ data: [] })),
+        axios.get('/api/v1/pmo/charters', { headers: authHeaders }).catch(() => ({ data: [] })),
+        axios.get('/api/v1/pmo/capacity-plan', { headers: authHeaders }).catch(() => ({ data: [] })),
+        axios.get('/api/v1/pmo/actions-decisions', { headers: authHeaders }).catch(() => ({ data: [] })),
+        axios.get('/api/v1/pmo/quality-uat', { headers: authHeaders }).catch(() => ({ data: [] })),
+        axios.get('/api/v1/pmo/raid-items', { headers: authHeaders }).catch(() => ({ data: [] })),
+        axios.get('/api/v1/pmo/closures', { headers: authHeaders }).catch(() => ({ data: [] })),
+        axios.get('/api/v1/pmo/governance-overview', { headers: authHeaders }).catch(() => ({ data: null })),
+        axios.get('/api/v1/pmo/audit-logs?limit=15', { headers: authHeaders }).catch(() => ({ data: [] })),
       ]);
 
       const projs = Array.isArray(projRes.data) ? projRes.data : [];
@@ -164,25 +194,66 @@ export const PMOView: React.FC = () => {
       setUatSignoffs(Array.isArray(uatRes.data) ? uatRes.data : []);
       setRaidLogs(Array.isArray(raidRes.data) ? raidRes.data : []);
       setClosures(Array.isArray(closeRes.data) ? closeRes.data : []);
+      setGovOverview(ovRes.data || null);
+      setAuditLogs(Array.isArray(audRes.data) ? audRes.data : []);
     } catch (err: any) {
       setError(err?.response?.data?.detail || 'Failed to load PMO & Delivery records.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [authHeaders]);
 
   useEffect(() => {
     loadPMOData();
   }, [loadPMOData]);
 
   const handleMoveTask = async (taskId: number, status: 'To Do' | 'In Progress' | 'Done') => {
+    if (!canManage) return;
     setBusy(true);
     try {
-      await axios.patch(`/api/v1/pmo/tasks/${taskId}/status`, { status });
+      await axios.patch(`/api/v1/pmo/tasks/${taskId}/status`, { status }, { headers: authHeaders });
       showFeedback('success', `Task moved to "${status}".`);
       await loadPMOData();
     } catch (err: any) {
       showFeedback('error', err?.response?.data?.detail || 'Failed to update task status.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUpdateTaskDetails = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canManage || !selectedTask) return;
+    setBusy(true);
+    try {
+      await axios.patch(
+        `/api/v1/pmo/tasks/${selectedTask.id}`,
+        {
+          status: selectedTask.status,
+          assigned_to: selectedTask.assigned_to,
+          sprint_phase: selectedTask.sprint_phase,
+        },
+        { headers: authHeaders }
+      );
+      setModal(null);
+      showFeedback('success', `Updated task ${selectedTask.wbs_code}.`);
+      await loadPMOData();
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'Failed to update task.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePatchRowStatus = async (url: string, status: string, label: string) => {
+    if (!canManage) return;
+    setBusy(true);
+    try {
+      await axios.patch(url, { status }, { headers: authHeaders });
+      showFeedback('success', `${label} updated to ${status}.`);
+      await loadPMOData();
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || `Failed to update ${label}.`);
     } finally {
       setBusy(false);
     }
@@ -196,9 +267,10 @@ export const PMOView: React.FC = () => {
     targetTab?: PMOTab
   ) => {
     e.preventDefault();
+    if (!canManage) return;
     setBusy(true);
     try {
-      await axios.post(url, payload);
+      await axios.post(url, payload, { headers: authHeaders });
       setModal(null);
       showFeedback('success', successMsg);
       if (targetTab) setActiveTab(targetTab);
@@ -246,32 +318,41 @@ export const PMOView: React.FC = () => {
         </div>
       )}
 
+      {!canManage && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-2.5 rounded-xl text-xs font-medium flex items-center gap-2">
+          <i className="fa-solid fa-lock" />
+          <span>Read-only PMO view: Project intake, SteerCo actions, task moves, and UAT sign-offs require PMO, Director, or Admin permissions.</span>
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 p-6 rounded-2xl border border-slate-800 text-white shadow-xl">
         <div>
           <div className="flex flex-wrap items-center gap-2 mb-1.5">
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/40">
-              PMBOK 7 &amp; STAGE-GATE GOVERNANCE
+              PMBOK 7 &amp; ISO 21500 ALIGNED
             </span>
-            <span className="text-xs text-slate-400">Fixed-Price &amp; T&amp;M Client Engineering Delivery</span>
+            <span className="text-xs text-slate-400">PMO Operating Model v1.0 &bull; Fixed-Price &amp; T&amp;M Delivery</span>
           </div>
           <h2 className="text-2xl font-black text-white flex items-center gap-2.5">
-            <i className="fa-solid fa-diagram-project text-blue-400" /> PMO &amp; Enterprise Delivery Command
+            <i className="fa-solid fa-diagram-project text-blue-400" /> PMO &amp; Global Delivery Operations Center
           </h2>
           <p className="text-xs text-slate-300 mt-0.5">
-            End-to-end delivery framework: 5 Stage-Gates, sprint velocity, resource utilization, SteerCo governance, and client UAT sign-offs.
+            Comprehensive project lifecycle management: Intake business cases, baselined charters, agile sprints, capacity planning, RAID log, and quality UAT sign-offs.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
             onClick={() => setModal('intake')}
-            className="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-lg transition shadow flex items-center gap-1.5"
+            disabled={!canManage}
+            className="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-xs rounded-lg transition shadow flex items-center gap-1.5"
           >
             <i className="fa-solid fa-plus" /> New Project Intake
           </button>
           <button
             onClick={() => setModal('steerco')}
-            className="px-3.5 py-2 bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs rounded-lg transition shadow flex items-center gap-1.5"
+            disabled={!canManage}
+            className="px-3.5 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-bold text-xs rounded-lg transition shadow flex items-center gap-1.5"
           >
             <i className="fa-solid fa-list-check" /> Log SteerCo Action
           </button>
@@ -287,36 +368,40 @@ export const PMOView: React.FC = () => {
 
       {/* 5 Stage-Gate Governance Pipeline Cards */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-slate-400">
+        <button type="button" onClick={() => setActiveTab('stage1')} className="text-left bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-slate-400 hover:border-blue-300 transition">
           <div className="text-[10px] font-bold uppercase text-slate-400">Stage Gate 1</div>
           <div className="text-sm font-bold text-slate-800 mt-0.5">Project Intake</div>
-          <div className="text-xl font-extrabold text-blue-700 mt-1">{loading ? '...' : intakes.length}</div>
+          <div className="text-xl font-extrabold text-blue-700 mt-1">{loading ? '...' : govOverview?.stage_gates?.gate_1_intakes ?? intakes.length}</div>
           <div className="text-[10px] text-slate-500">Business Case &amp; Strategic Fit</div>
-        </div>
-        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-blue-500">
+        </button>
+        <button type="button" onClick={() => setActiveTab('stage2')} className="text-left bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-blue-500 hover:border-blue-400 transition">
           <div className="text-[10px] font-bold uppercase text-slate-400">Stage Gate 2</div>
           <div className="text-sm font-bold text-slate-800 mt-0.5">Charter Baseline</div>
-          <div className="text-xl font-extrabold text-indigo-700 mt-1">{loading ? '...' : charters.length}</div>
+          <div className="text-xl font-extrabold text-indigo-700 mt-1">{loading ? '...' : govOverview?.stage_gates?.gate_2_charters_baselined ?? charters.length}</div>
           <div className="text-[10px] text-indigo-600">Signed-off Scope Baseline</div>
-        </div>
-        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-indigo-600">
+        </button>
+        <button type="button" onClick={() => setActiveTab('sprint')} className="text-left bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-indigo-600 hover:border-indigo-400 transition">
           <div className="text-[10px] font-bold uppercase text-slate-400">Stage Gate 3</div>
           <div className="text-sm font-bold text-slate-800 mt-0.5">Sprint Execution</div>
-          <div className="text-xl font-extrabold text-purple-700 mt-1">{loading ? '...' : projects.length}</div>
+          <div className="text-xl font-extrabold text-purple-700 mt-1">{loading ? '...' : govOverview?.stage_gates?.gate_3_active_projects ?? projects.length}</div>
           <div className="text-[10px] text-purple-600">{tasks.length} WBS Tasks &amp; Capacity</div>
-        </div>
-        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-amber-500">
+        </button>
+        <button type="button" onClick={() => setActiveTab('uat')} className="text-left bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-amber-500 hover:border-amber-400 transition">
           <div className="text-[10px] font-bold uppercase text-slate-400">Stage Gate 4</div>
           <div className="text-sm font-bold text-slate-800 mt-0.5">Quality &amp; UAT</div>
-          <div className="text-xl font-extrabold text-amber-600 mt-1">{loading ? '...' : uatSignoffs.length}</div>
-          <div className="text-[10px] text-emerald-600">Client UAT Sign-offs</div>
-        </div>
-        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-emerald-600">
+          <div className="text-xl font-extrabold text-amber-600 mt-1">{loading ? '...' : govOverview?.stage_gates?.gate_4_uat_deliverables ?? uatSignoffs.length}</div>
+          <div className="text-[10px] text-emerald-600">
+            {govOverview?.governance_metrics?.uat_pass_rate_pct !== null && govOverview?.governance_metrics?.uat_pass_rate_pct !== undefined
+              ? `${govOverview.governance_metrics.uat_pass_rate_pct}% Passed Sign-Offs`
+              : 'Client UAT Sign-offs'}
+          </div>
+        </button>
+        <button type="button" onClick={() => setActiveTab('uat')} className="text-left bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-emerald-600 hover:border-emerald-400 transition">
           <div className="text-[10px] font-bold uppercase text-slate-400">Stage Gate 5</div>
           <div className="text-sm font-bold text-slate-800 mt-0.5">Closure &amp; Lessons</div>
-          <div className="text-xl font-extrabold text-emerald-700 mt-1">{loading ? '...' : closures.length}</div>
+          <div className="text-xl font-extrabold text-emerald-700 mt-1">{loading ? '...' : govOverview?.stage_gates?.gate_5_closures_completed ?? closures.length}</div>
           <div className="text-[10px] text-emerald-600">Accepted &amp; Handed Over</div>
-        </div>
+        </button>
       </div>
 
       {/* 8 Internal PMO Sub-Tabs */}
@@ -478,6 +563,14 @@ export const PMOView: React.FC = () => {
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {(() => {
+                      const vel = govOverview?.velocity;
+                      if (vel && vel.committed_story_points > 0) {
+                        return (
+                          <span className="px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200 text-[11px] font-bold">
+                            Velocity: {vel.completed_story_points} / {vel.committed_story_points} Story Points ({vel.burn_up_pct}% Burn-up)
+                          </span>
+                        );
+                      }
                       const totalH = filteredTasks.reduce((s, t) => s + Number(t.estimated_hours || 0), 0);
                       const doneH = filteredTasks
                         .filter((t) => t.status === 'Done')
@@ -530,7 +623,18 @@ export const PMOView: React.FC = () => {
                                 <span className="font-mono text-[10px] font-bold text-blue-600">{t.wbs_code}</span>
                                 <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-semibold">{t.estimated_hours}h</span>
                               </div>
-                              <div className="font-bold text-slate-900">{t.task_name}</div>
+                              <div className="font-bold text-slate-900">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedTask({ ...t });
+                                    setModal('task_detail');
+                                  }}
+                                  className="text-left hover:text-blue-700"
+                                >
+                                  {t.task_name}
+                                </button>
+                              </div>
                               <div className="text-[11px] text-slate-500">
                                 {t.assigned_to} &bull; {t.sprint_phase}
                               </div>
@@ -737,7 +841,17 @@ export const PMOView: React.FC = () => {
                                   {s.due_date || '-'}
                                   {overdue && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-bold">OVERDUE</span>}
                                 </td>
-                                <td className="p-3"><span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-[10px]">{s.status}</span></td>
+                                <td className="p-3">
+                                  <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-[10px]">{s.status}</span>
+                                  {s.status !== 'Closed' && canManage && (
+                                    <button
+                                      onClick={() => handlePatchRowStatus(`/api/v1/pmo/actions-decisions/${s.id}`, 'Closed', 'SteerCo action')}
+                                      className="ml-2 px-2 py-0.5 rounded bg-slate-100 hover:bg-emerald-100 text-slate-700 text-[10px] font-bold"
+                                    >
+                                      Close
+                                    </button>
+                                  )}
+                                </td>
                               </tr>
                             );
                           })
@@ -781,7 +895,17 @@ export const PMOView: React.FC = () => {
                               <td className="p-3">{u.test_or_review_type}</td>
                               <td className="p-3">{u.test_lead}</td>
                               <td className="p-3">{u.client_reviewer}</td>
-                              <td className="p-3"><span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">{u.status}</span></td>
+                              <td className="p-3">
+                                <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">{u.status}</span>
+                                {u.status !== 'Passed' && canManage && (
+                                  <button
+                                    onClick={() => handlePatchRowStatus(`/api/v1/pmo/quality-uat/${u.id}`, 'Passed', 'UAT sign-off')}
+                                    className="ml-2 px-2 py-0.5 rounded bg-slate-100 hover:bg-emerald-100 text-slate-700 text-[10px] font-bold"
+                                  >
+                                    Mark Passed
+                                  </button>
+                                )}
+                              </td>
                             </tr>
                           ))
                         )}
@@ -892,7 +1016,17 @@ export const PMOView: React.FC = () => {
                               </td>
                               <td className="p-3 text-slate-600 max-w-xs truncate">{r.mitigation_plan || '-'}</td>
                               <td className="p-3">{r.owner}</td>
-                              <td className="p-3"><span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold text-[10px]">{r.status}</span></td>
+                              <td className="p-3">
+                                <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold text-[10px]">{r.status}</span>
+                                {r.status === 'Open' && canManage && (
+                                  <button
+                                    onClick={() => handlePatchRowStatus(`/api/v1/pmo/raid-items/${r.id}`, 'Mitigated', 'RAID item')}
+                                    className="ml-2 px-2 py-0.5 rounded bg-slate-100 hover:bg-emerald-100 text-slate-700 text-[10px] font-bold"
+                                  >
+                                    Mitigate
+                                  </button>
+                                )}
+                              </td>
                             </tr>
                           ))
                       )}
@@ -907,7 +1041,7 @@ export const PMOView: React.FC = () => {
 
       {/* Modal: New Project Intake */}
       {modal === 'intake' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4" role="dialog" aria-modal="true">
           <form
             onSubmit={(e) =>
               handleSubmit(
@@ -915,28 +1049,62 @@ export const PMOView: React.FC = () => {
                 '/api/v1/pmo/intakes',
                 {
                   ...intakeForm,
-                  intake_code: intakeForm.intake_code.trim() || `INT-${Math.floor(100 + Math.random() * 899)}`,
+                  intake_code: intakeForm.intake_code.trim() || `ADT-INTK-${new Date().getFullYear()}-${String(intakes.length + 1).padStart(3, '0')}`,
                   estimated_budget_inr: parseFloat(intakeForm.estimated_budget_inr) || 0,
                 },
                 'Project Intake submitted!',
                 'stage1'
               )
             }
-            className="bg-white rounded-2xl shadow-2xl border max-w-md w-full overflow-hidden"
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden"
           >
-            <div className="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
-              <h3 className="font-bold text-sm">Stage-Gate 1: New Project Intake</h3>
-              <button type="button" onClick={() => setModal(null)}><i className="fa-solid fa-xmark" /></button>
+            <div className="bg-white border-b border-slate-100 px-6 py-4 flex justify-between items-center">
+              <h3 className="font-bold text-base text-slate-900 flex items-center gap-2">
+                <i className="fa-solid fa-inbox text-blue-600" /> Register Stage-Gate 1 Project Intake
+              </h3>
+              <button type="button" onClick={() => setModal(null)} aria-label="Close intake modal" className="text-slate-400 hover:text-slate-700"><i className="fa-solid fa-xmark" /></button>
             </div>
             <div className="p-6 space-y-3 text-xs">
-              <div><label className="block font-bold mb-1">Intake Code</label><input value={intakeForm.intake_code} onChange={(e) => setIntakeForm({ ...intakeForm, intake_code: e.target.value })} placeholder="INT-2026-01" className="w-full px-3 py-2 border rounded-lg" /></div>
-              <div><label className="block font-bold mb-1">Project Name *</label><input required value={intakeForm.project_name} onChange={(e) => setIntakeForm({ ...intakeForm, project_name: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
-              <div><label className="block font-bold mb-1">Client / Internal</label><input value={intakeForm.client_or_internal} onChange={(e) => setIntakeForm({ ...intakeForm, client_or_internal: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
-              <div><label className="block font-bold mb-1">Estimated Budget (INR)</label><input type="number" value={intakeForm.estimated_budget_inr} onChange={(e) => setIntakeForm({ ...intakeForm, estimated_budget_inr: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Intake Code</label>
+                  <input value={intakeForm.intake_code} onChange={(e) => setIntakeForm({ ...intakeForm, intake_code: e.target.value })} placeholder="ADT-INTK-2026-003" className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Strategic Fit</label>
+                  <select value={intakeForm.strategic_fit} onChange={(e) => setIntakeForm({ ...intakeForm, strategic_fit: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
+                    <option value="High">High Strategic Fit</option>
+                    <option value="Medium">Medium Strategic Fit</option>
+                    <option value="Core Compliance">Core Compliance</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Project Name</label>
+                <input required value={intakeForm.project_name} onChange={(e) => setIntakeForm({ ...intakeForm, project_name: e.target.value })} placeholder="e.g. NextGen Microservices & Cloud Transformation" className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Project Sponsor</label>
+                  <input value={intakeForm.sponsor} onChange={(e) => setIntakeForm({ ...intakeForm, sponsor: e.target.value })} placeholder="Varadi Vijay (Sole Director)" className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Client / Target</label>
+                  <input value={intakeForm.client_or_internal} onChange={(e) => setIntakeForm({ ...intakeForm, client_or_internal: e.target.value })} placeholder="Zenith Global Corp" className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Expected Business Value / ROI</label>
+                <input value={intakeForm.expected_value} onChange={(e) => setIntakeForm({ ...intakeForm, expected_value: e.target.value })} placeholder="Direct contract revenue & recurring ARR expansion" className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Estimated Budget (INR)</label>
+                <input type="number" min={0} value={intakeForm.estimated_budget_inr} onChange={(e) => setIntakeForm({ ...intakeForm, estimated_budget_inr: e.target.value })} placeholder="1800000" className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
             </div>
-            <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
-              <button type="button" onClick={() => setModal(null)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
-              <button type="submit" disabled={busy} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold">Submit Intake</button>
+            <div className="px-6 py-4 bg-white border-t border-slate-100 flex justify-end gap-3">
+              <button type="button" onClick={() => setModal(null)} className="px-4 py-2 text-slate-600 hover:text-slate-900 rounded-lg text-xs font-semibold">Cancel</button>
+              <button type="submit" disabled={busy} className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-sm">Save Intake</button>
             </div>
           </form>
         </div>
@@ -1026,8 +1194,69 @@ export const PMOView: React.FC = () => {
         </div>
       )}
 
-      {/* Modal: Charter, Capacity, SteerCo, UAT, RAID */}
-      {(modal === 'charter' || modal === 'capacity' || modal === 'steerco' || modal === 'uat' || modal === 'raid') && (
+      {/* Modal: Record SteerCo Action Item or Decision */}
+      {modal === 'steerco' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4" role="dialog" aria-modal="true">
+          <form
+            onSubmit={(e) =>
+              handleSubmit(
+                e,
+                '/api/v1/pmo/actions-decisions',
+                {
+                  ...steercoForm,
+                  project_id: Number(steercoForm.project_id) || (projects[0]?.id ?? 1),
+                },
+                'SteerCo action logged!',
+                'steerco'
+              )
+            }
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden"
+          >
+            <div className="bg-white border-b border-slate-100 px-6 py-4 flex justify-between items-center">
+              <h3 className="font-bold text-base text-slate-900 flex items-center gap-2">
+                <i className="fa-solid fa-gavel text-purple-600" /> Record SteerCo Action Item or Decision
+              </h3>
+              <button type="button" onClick={() => setModal(null)} aria-label="Close steerco modal" className="text-slate-400 hover:text-slate-700"><i className="fa-solid fa-xmark" /></button>
+            </div>
+            <div className="p-6 space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Entry Type</label>
+                  <select value={steercoForm.item_type} onChange={(e) => setSteercoForm({ ...steercoForm, item_type: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
+                    <option value="Action">Action Item</option>
+                    <option value="Decision">Decision</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Source Meeting</label>
+                  <input value={steercoForm.source_meeting} onChange={(e) => setSteercoForm({ ...steercoForm, source_meeting: e.target.value })} placeholder="Weekly SteerCo Meeting" className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Action / Decision Summary</label>
+                <input required value={steercoForm.title_or_decision} onChange={(e) => setSteercoForm({ ...steercoForm, title_or_decision: e.target.value })} placeholder="e.g. Approved database indexing migration for multi-tenant scalability" className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Assigned Owner</label>
+                  <input value={steercoForm.owner} onChange={(e) => setSteercoForm({ ...steercoForm, owner: e.target.value })} placeholder="Vikram Rathore (PMO Lead)" className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Target Due Date</label>
+                  <input type="date" value={steercoForm.due_date} onChange={(e) => setSteercoForm({ ...steercoForm, due_date: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                </div>
+              </div>
+            </div>
+            <div className="px-6 py-4 bg-white border-t border-slate-100 flex justify-end gap-3">
+              <button type="button" onClick={() => setModal(null)} className="px-4 py-2 text-slate-600 hover:text-slate-900 rounded-lg text-xs font-semibold">Cancel</button>
+              <button type="submit" disabled={busy} className="px-5 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold shadow-sm">Record Item</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Charter, Capacity, UAT, RAID */}
+      {(modal === 'charter' || modal === 'capacity' || modal === 'uat' || modal === 'raid') && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
           <form
             onSubmit={(e) => {
@@ -1044,11 +1273,6 @@ export const PMOView: React.FC = () => {
                   required_hours: parseFloat(capForm.required_hours) || 80,
                   available_hours: parseFloat(capForm.available_hours) || 80,
                 }, 'Capacity allocation added!', 'capacity');
-              } else if (modal === 'steerco') {
-                handleSubmit(e, '/api/v1/pmo/actions-decisions', {
-                  ...steercoForm,
-                  project_id: Number(steercoForm.project_id),
-                }, 'SteerCo action logged!', 'steerco');
               } else if (modal === 'uat') {
                 handleSubmit(e, '/api/v1/pmo/quality-uat', {
                   ...uatForm,
@@ -1075,14 +1299,12 @@ export const PMOView: React.FC = () => {
                   value={
                     modal === 'charter' ? charterForm.project_id :
                     modal === 'capacity' ? capForm.project_id :
-                    modal === 'steerco' ? steercoForm.project_id :
                     modal === 'uat' ? uatForm.project_id : raidForm.project_id
                   }
                   onChange={(e) => {
                     const v = e.target.value;
                     if (modal === 'charter') setCharterForm({ ...charterForm, project_id: v });
                     else if (modal === 'capacity') setCapForm({ ...capForm, project_id: v });
-                    else if (modal === 'steerco') setSteercoForm({ ...steercoForm, project_id: v });
                     else if (modal === 'uat') setUatForm({ ...uatForm, project_id: v });
                     else setRaidForm({ ...raidForm, project_id: v });
                   }}
@@ -1106,12 +1328,6 @@ export const PMOView: React.FC = () => {
                     <div><label className="block font-bold mb-1">Required (h)</label><input type="number" value={capForm.required_hours} onChange={(e) => setCapForm({ ...capForm, required_hours: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
                     <div><label className="block font-bold mb-1">Available (h)</label><input type="number" value={capForm.available_hours} onChange={(e) => setCapForm({ ...capForm, available_hours: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
                   </div>
-                </>
-              )}
-              {modal === 'steerco' && (
-                <>
-                  <div><label className="block font-bold mb-1">Action / Decision *</label><input required value={steercoForm.title_or_decision} onChange={(e) => setSteercoForm({ ...steercoForm, title_or_decision: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
-                  <div><label className="block font-bold mb-1">Owner</label><input value={steercoForm.owner} onChange={(e) => setSteercoForm({ ...steercoForm, owner: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
                 </>
               )}
               {modal === 'uat' && (
@@ -1196,6 +1412,73 @@ export const PMOView: React.FC = () => {
               <button type="submit" disabled={busy} className="px-4 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-bold">Log Closure</button>
             </div>
           </form>
+        </div>
+      )}
+      {/* Modal: Task Detail / Reassign */}
+      {modal === 'task_detail' && selectedTask && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+          <form onSubmit={handleUpdateTaskDetails} className="bg-white rounded-2xl shadow-2xl border max-w-md w-full overflow-hidden">
+            <div className="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
+              <h3 className="font-bold text-sm">{selectedTask.wbs_code} &mdash; {selectedTask.task_name}</h3>
+              <button type="button" onClick={() => setModal(null)} aria-label="Close task modal"><i className="fa-solid fa-xmark" /></button>
+            </div>
+            <div className="p-6 space-y-3 text-xs">
+              <div>
+                <label className="block font-bold mb-1">Assigned To</label>
+                <input
+                  value={selectedTask.assigned_to || ''}
+                  onChange={(e) => setSelectedTask({ ...selectedTask, assigned_to: e.target.value })}
+                  className="w-full px-3 py-2 border rounded-lg"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Sprint Phase</label>
+                  <input
+                    value={selectedTask.sprint_phase || ''}
+                    onChange={(e) => setSelectedTask({ ...selectedTask, sprint_phase: e.target.value })}
+                    className="w-full px-3 py-2 border rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Status</label>
+                  <select
+                    value={selectedTask.status || 'To Do'}
+                    onChange={(e) => setSelectedTask({ ...selectedTask, status: e.target.value })}
+                    className="w-full px-3 py-2 border rounded-lg"
+                  >
+                    <option value="To Do">To Do</option>
+                    <option value="In Progress">In Progress</option>
+                    <option value="Done">Done</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
+              <button type="button" onClick={() => setModal(null)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
+              <button type="submit" disabled={busy || !canManage} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold">Save Task</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {auditLogs.length > 0 && (
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+          <h3 className="font-bold text-slate-800 mb-3 flex items-center gap-2 text-sm">
+            <i className="fa-solid fa-clock-rotate-left text-slate-600" /> PMO &amp; Delivery Audit Trail
+          </h3>
+          <div className="space-y-1.5 max-h-40 overflow-y-auto text-xs">
+            {auditLogs.map((a) => (
+              <div key={a.id} className="flex items-center justify-between border-b border-slate-100 pb-1">
+                <div>
+                  <span className="font-bold text-slate-800">{a.actor_name}</span>{' '}
+                  <span className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[10px]">{a.action}</span>{' '}
+                  <span className="text-slate-600">{a.details}</span>
+                </div>
+                <span className="text-slate-400 font-mono text-[11px]">{formatDate(a.created_at)}</span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </section>

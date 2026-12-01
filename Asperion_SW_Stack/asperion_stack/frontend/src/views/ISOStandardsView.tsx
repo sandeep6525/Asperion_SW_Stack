@@ -88,6 +88,8 @@ export const ISOStandardsView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'certs' | 'controls' | 'audits' | 'capas' | 'grievances'>('certs');
   const [filterStandard, setFilterStandard] = useState<string>('');
   const [isGrievanceModalOpen, setIsGrievanceModalOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
 
   const [overview, setOverview] = useState({
     overall_compliance_score_pct: 98.8,
@@ -388,17 +390,23 @@ export const ISOStandardsView: React.FC = () => {
 
   const handleLodgeGrievance = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
     try {
       const res = await axios.post('/api/v1/iso-standards/grievances', newGrievance);
       if (res?.data) {
         setGrievances((prev) => [res.data, ...prev]);
       }
       setIsGrievanceModalOpen(false);
-      alert('Formal Grievance lodged successfully under ISO 9001/10002 protocol.');
+      setFeedback({ type: 'success', message: 'Formal Grievance lodged successfully under ISO 9001/10002 protocol.' });
       fetchData();
-    } catch {
-      alert('Grievance logged locally.');
-      setIsGrievanceModalOpen(false);
+    } catch (err: any) {
+      setFeedback({
+        type: 'error',
+        message: err?.response?.data?.detail || err?.message || 'Failed to lodge formal grievance.',
+      });
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -447,6 +455,24 @@ export const ISOStandardsView: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {/* Inline Feedback Banner */}
+        {feedback && (
+          <div
+            className={`px-4 py-3 rounded-xl border text-xs font-medium flex items-center justify-between shadow-sm ${
+              feedback.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : feedback.type === 'error'
+                ? 'bg-rose-50 border-rose-200 text-rose-800'
+                : 'bg-amber-50 border-amber-200 text-amber-800'
+            }`}
+          >
+            <span>{feedback.message}</span>
+            <button onClick={() => setFeedback(null)} className="ml-4 font-bold opacity-70 hover:opacity-100">
+              <i className="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+        )}
 
         {/* Telemetry KPI Cards */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -583,7 +609,12 @@ export const ISOStandardsView: React.FC = () => {
                   </div>
                   <div className="pt-2 border-t flex justify-end">
                     <button
-                      onClick={() => alert(`Certificate ${c.certificate_number} verified and archived under Master Document Vault.`)}
+                      onClick={() =>
+                        setFeedback({
+                          type: 'info',
+                          message: `Certificate ${c.certificate_number} verified and archived under Master Document Vault.`,
+                        })
+                      }
                       className="px-3 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded text-xs font-semibold flex items-center gap-1 transition"
                     >
                       <i className="fa-solid fa-file-shield"></i> View Certificate Seal
@@ -664,7 +695,12 @@ export const ISOStandardsView: React.FC = () => {
                         </td>
                         <td className="p-3 text-right">
                           <button
-                            onClick={() => alert(`Control ${ctrl.control_code} verified. Audit trail: ${ctrl.evidence_vault_ref}`)}
+                            onClick={() =>
+                              setFeedback({
+                                type: 'info',
+                                message: `Control ${ctrl.control_code} verified. Audit trail: ${ctrl.evidence_vault_ref}`,
+                              })
+                            }
                             className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 rounded font-semibold text-[10px] border border-amber-200"
                           >
                             Inspect
@@ -911,9 +947,10 @@ export const ISOStandardsView: React.FC = () => {
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-semibold shadow"
+                    disabled={submitting}
+                    className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-semibold shadow disabled:opacity-60"
                   >
-                    Submit Formal Grievance
+                    {submitting ? 'Submitting...' : 'Submit Formal Grievance'}
                   </button>
                 </div>
               </form>

@@ -4,24 +4,48 @@ import { formatINR } from '../utils/formatters';
 
 type ITSMTab = 'cmdb' | 'problems' | 'cab' | 'runbooks' | 'loi';
 
-export const ITSMView: React.FC = () => {
+interface ITSMViewProps {
+  persona?: string;
+}
+
+const ITSM_PERSONA_CONTEXT: Record<string, { name: string; email: string; role: string; isManager: boolean }> = {
+  'director@asperion.in': { name: 'Varadi Vijay', email: 'director@asperion.in', role: 'DIRECTOR', isManager: true },
+  'soc@asperion.in': { name: 'CISO / SOC Lead', email: 'soc@asperion.in', role: 'SOC_LEAD', isManager: true },
+  'delivery@asperion.in': { name: 'PMO Delivery Lead', email: 'delivery@asperion.in', role: 'DELIVERY_HEAD', isManager: true },
+  'finance@asperion.in': { name: 'Finance Head', email: 'finance@asperion.in', role: 'FINANCE_HEAD', isManager: true },
+  'hr@asperion.in': { name: 'People Operations Lead', email: 'hr@asperion.in', role: 'HR_HEAD', isManager: true },
+  'employee@asperion.in': { name: 'Arjun Sharma', email: 'employee@asperion.in', role: 'EMPLOYEE', isManager: false },
+  'client@zenith.com': { name: 'David Vance', email: 'client@zenith.com', role: 'CLIENT', isManager: false },
+  'vendor@nexuscables.in': { name: 'Rajesh Gupta', email: 'vendor@nexuscables.in', role: 'VENDOR', isManager: false },
+};
+
+export const ITSMView: React.FC<ITSMViewProps> = ({ persona = 'director@asperion.in' }) => {
+  const currentUser = ITSM_PERSONA_CONTEXT[persona] || ITSM_PERSONA_CONTEXT['director@asperion.in'];
+  const actorHeaders = { 'X-User-Email': currentUser.email };
+
   const [activeTab, setActiveTab] = useState<ITSMTab>('cmdb');
   const [metrics, setMetrics] = useState({
-    nodes: '33 CIs',
-    health: '100.0%',
-    kedb: '28 Fixed',
-    cab: '26 Sched',
-    fixes: '62 Auto',
-    loi: '₹6.52 Cr',
+    nodes: '--',
+    health: '--',
+    kedb: '--',
+    cab: '--',
+    fixes: '--',
+    loi: '--',
   });
 
+  const [searchQuery, setSearchQuery] = useState('');
   const [envFilter, setEnvFilter] = useState('ALL');
   const [catFilter, setCatFilter] = useState('ALL');
+  const [loiStatusFilter, setLoiStatusFilter] = useState('ALL');
+  const [loiSort, setLoiSort] = useState<'newest' | 'value_desc' | 'value_asc'>('newest');
+  const [loiPage, setLoiPage] = useState(1);
+
   const [cmdbNodes, setCmdbNodes] = useState<any[]>([]);
   const [topology, setTopology] = useState<any[]>([]);
   const [problems, setProblems] = useState<any[]>([]);
   const [changes, setChanges] = useState<any[]>([]);
   const [runbooks, setRunbooks] = useState<any[]>([]);
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [lois, setLois] = useState<any[]>([]);
   const [slas, setSlas] = useState<any[]>([]);
   const [runbookLog, setRunbookLog] = useState<string[]>([
@@ -30,20 +54,45 @@ export const ITSMView: React.FC = () => {
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [executingRunbookId, setExecutingRunbookId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  const [modal, setModal] = useState<'ci' | 'rfc' | 'loi' | null>(null);
+  const [modal, setModal] = useState<'ci' | 'rfc' | 'loi' | 'problem' | null>(null);
+  const [editingCiId, setEditingCiId] = useState<number | null>(null);
+  const [editingProblemId, setEditingProblemId] = useState<number | null>(null);
+  const [editingLoiId, setEditingLoiId] = useState<number | null>(null);
+  const [inspectingCR, setInspectingCR] = useState<any | null>(null);
+  const [inspectingRunbook, setInspectingRunbook] = useState<any | null>(null);
   const [previewLoi, setPreviewLoi] = useState<{ id: number; loi_number: string; vendor_name: string } | null>(null);
   const [ciForm, setCiForm] = useState({
     ci_code: '',
     ci_name: '',
-    ci_type: 'Kubernetes Cluster',
-    tier: 'Tier-0 Mission Critical',
+    ci_type: 'Cloud Server / VM',
+    category: 'Compute',
     environment: 'Production',
-    ip_address: '10.0.1.42',
-    fqdn: 'eks-prod-ap-south-1.asperion.in',
-    cloud_provider: 'AWS (ap-south-1)',
+    tier: 'Tier-0 Mission Critical',
+    ip_address: '10.0.2.30',
+    fqdn: 'app2.internal.asperion.in',
+    cloud_provider: 'AWS ap-south-1 (Mumbai)',
+    status: 'Operational',
+    upstream_dependencies_json: '["CI-SRV-GW-01"]',
+    technical_custodian: 'DevOps & SRE Lead',
+  });
+  const [problemForm, setProblemForm] = useState({
+    problem_code: '',
+    title: '',
+    category: 'Database Connection Pool',
+    priority: 'P2-High',
+    status: 'Known Error (KEDB)',
+    impacted_ci_code: 'CI-DB-PROD-01',
+    root_cause_analysis: '',
+    temporary_workaround: '',
+    permanent_fix_plan: '',
+    kedb_published: true,
+    assigned_engineer: 'Principal Systems Architect',
   });
   const [rfcForm, setRfcForm] = useState({
     cr_code: '',
@@ -100,24 +149,28 @@ export const ITSMView: React.FC = () => {
     try {
       if (activeTab === 'cmdb') {
         const [nRes, tRes] = await Promise.all([
-          axios.get('/api/v1/itsm/cmdb/nodes', { params: { environment: envFilter, category: catFilter } }),
-          axios.get('/api/v1/itsm/cmdb/topology'),
+          axios.get('/api/v1/itsm/cmdb/nodes', { params: { environment: envFilter, category: catFilter }, headers: actorHeaders }),
+          axios.get('/api/v1/itsm/cmdb/topology', { headers: actorHeaders }),
         ]);
         setCmdbNodes(Array.isArray(nRes.data) ? nRes.data : []);
         setTopology(Array.isArray(tRes.data?.nodes) ? tRes.data.nodes : []);
       } else if (activeTab === 'problems') {
-        const res = await axios.get('/api/v1/itsm/problems');
+        const res = await axios.get('/api/v1/itsm/problems', { headers: actorHeaders });
         setProblems(Array.isArray(res.data) ? res.data : []);
       } else if (activeTab === 'cab') {
-        const res = await axios.get('/api/v1/itsm/changes');
+        const res = await axios.get('/api/v1/itsm/changes', { headers: actorHeaders });
         setChanges(Array.isArray(res.data) ? res.data : []);
       } else if (activeTab === 'runbooks') {
-        const res = await axios.get('/api/v1/itsm/runbook-fixes');
-        setRunbooks(Array.isArray(res.data) ? res.data : []);
+        const [rRes, aRes] = await Promise.all([
+          axios.get('/api/v1/itsm/runbook-fixes', { headers: actorHeaders }),
+          axios.get('/api/v1/itsm/audit-logs', { params: { limit: 25 }, headers: actorHeaders }).catch(() => ({ data: [] })),
+        ]);
+        setRunbooks(Array.isArray(rRes.data) ? rRes.data : []);
+        setAuditLogs(Array.isArray(aRes.data) ? aRes.data : []);
       } else if (activeTab === 'loi') {
         const [lRes, sRes] = await Promise.all([
-          axios.get('/api/v1/itsm/procurement-lois'),
-          axios.get('/api/v1/itsm/sla-contracts'),
+          axios.get('/api/v1/itsm/procurement-lois', { headers: actorHeaders }),
+          axios.get('/api/v1/itsm/sla-contracts', { headers: actorHeaders }),
         ]);
         setLois(Array.isArray(lRes.data) ? lRes.data : []);
         setSlas(Array.isArray(sRes.data) ? sRes.data : []);
@@ -127,7 +180,7 @@ export const ITSMView: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [activeTab, envFilter, catFilter]);
+  }, [activeTab, envFilter, catFilter, currentUser.email]);
 
   useEffect(() => {
     loadOverview();
@@ -137,32 +190,58 @@ export const ITSMView: React.FC = () => {
     loadTabContent();
   }, [loadTabContent]);
 
+  const handleSyncNow = async () => {
+    if (syncing) return;
+    setSyncing(true);
+    try {
+      const res = await axios.post('/api/v1/itsm/sync', null, { headers: actorHeaders });
+      setLastSyncedAt(res.data?.synced_at || new Date().toISOString());
+      showFeedback('success', res.data?.message || 'CMDB & ITSM synchronized.');
+      await Promise.all([loadOverview(), loadTabContent()]);
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'CMDB synchronization failed.');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   const handleExecuteRunbook = async (fixId: number, nodeCode: string) => {
+    if (executingRunbookId !== null) return;
+    setExecutingRunbookId(fixId);
     setBusy(true);
     try {
       const res = await axios.post(`/api/v1/itsm/runbook-fixes/${fixId}/execute`, null, {
         params: { target_node: nodeCode },
+        headers: actorHeaders,
       });
       const msg = res.data?.message || `Self-healing runbook executed on ${nodeCode}.`;
       setRunbookLog((prev) => [`[${new Date().toLocaleTimeString('en-IN')}] ${msg}`, ...prev].slice(0, 12));
       showFeedback('success', msg);
       await Promise.all([loadOverview(), loadTabContent()]);
     } catch (err: any) {
-      showFeedback('error', err?.response?.data?.detail || 'Runbook execution failed.');
+      const errMsg = err?.response?.data?.detail || 'Runbook execution service unavailable or unauthorized.';
+      setRunbookLog((prev) => [`[${new Date().toLocaleTimeString('en-IN')}] ERROR: ${errMsg}`, ...prev].slice(0, 12));
+      showFeedback('error', errMsg);
     } finally {
+      setExecutingRunbookId(null);
       setBusy(false);
     }
   };
 
-  const handleCABReview = async (changeId: number, action: 'Approve' | 'Reject') => {
+  const handleCABReview = async (changeId: number, action: 'Approve' | 'Schedule' | 'Reject') => {
+    if (busy) return;
     setBusy(true);
     try {
-      await axios.post(`/api/v1/itsm/changes/${changeId}/cab-review`, {
-        action: action.toUpperCase(),
-        reviewer_name: 'Varadi Vijay',
-        reviewer_role: 'CAB Chair & Sole Director',
-        review_notes: `${action}d via ITSM Control Tower`,
-      });
+      await axios.post(
+        `/api/v1/itsm/changes/${changeId}/cab-review`,
+        {
+          action: action.toUpperCase(),
+          reviewer_name: currentUser.name,
+          reviewer_role: currentUser.role,
+          review_notes: `${action}d via ITSM Control Tower by ${currentUser.name}`,
+        },
+        { headers: actorHeaders }
+      );
       showFeedback('success', `Change Request #${changeId} ${action}d by CAB.`);
       await Promise.all([loadOverview(), loadTabContent()]);
     } catch (err: any) {
@@ -172,16 +251,116 @@ export const ITSMView: React.FC = () => {
     }
   };
 
-  const handleCreateCI = async (e: React.FormEvent) => {
+  const openCIModal = (ci?: any) => {
+    if (ci) {
+      setEditingCiId(ci.id);
+      setCiForm({
+        ci_code: ci.ci_code,
+        ci_name: ci.ci_name,
+        ci_type: ci.ci_type || 'Cloud Server / VM',
+        category: ci.category || 'Compute',
+        environment: ci.environment || 'Production',
+        tier: ci.tier || 'Tier-0 Mission Critical',
+        ip_address: ci.ip_address || '',
+        fqdn: ci.fqdn || '',
+        cloud_provider: ci.cloud_provider || '',
+        status: ci.status || 'Operational',
+        upstream_dependencies_json: ci.upstream_dependencies_json || '[]',
+        technical_custodian: ci.technical_custodian || 'DevOps & SRE Lead',
+      });
+    } else {
+      setEditingCiId(null);
+      setCiForm({
+        ci_code: '',
+        ci_name: '',
+        ci_type: 'Cloud Server / VM',
+        category: 'Compute',
+        environment: 'Production',
+        tier: 'Tier-0 Mission Critical',
+        ip_address: '10.0.2.30',
+        fqdn: 'app2.internal.asperion.in',
+        cloud_provider: 'AWS ap-south-1 (Mumbai)',
+        status: 'Operational',
+        upstream_dependencies_json: '["CI-SRV-GW-01"]',
+        technical_custodian: 'DevOps & SRE Lead',
+      });
+    }
+    setModal('ci');
+  };
+
+  const handleSaveCI = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     try {
-      await axios.post('/api/v1/itsm/cmdb/nodes', ciForm);
+      if (editingCiId) {
+        await axios.patch(`/api/v1/itsm/cmdb/nodes/${editingCiId}`, ciForm, { headers: actorHeaders });
+        showFeedback('success', `Configuration Item ${ciForm.ci_code} updated!`);
+      } else {
+        await axios.post('/api/v1/itsm/cmdb/nodes', ciForm, { headers: actorHeaders });
+        showFeedback('success', `Configuration Item ${ciForm.ci_code} registered in CMDB!`);
+      }
       setModal(null);
-      showFeedback('success', `Configuration Item ${ciForm.ci_code} registered in CMDB!`);
       await Promise.all([loadOverview(), loadTabContent()]);
     } catch (err: any) {
-      showFeedback('error', err?.response?.data?.detail || 'Failed to register CI node.');
+      showFeedback('error', err?.response?.data?.detail || 'Failed to save CI node.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openProblemModal = (p?: any) => {
+    if (p) {
+      setEditingProblemId(p.id);
+      setProblemForm({
+        problem_code: p.problem_code,
+        title: p.title,
+        category: p.category || 'Database Connection Pool',
+        priority: p.priority || 'P2-High',
+        status: p.status || 'Known Error (KEDB)',
+        impacted_ci_code: p.impacted_ci_code || 'CI-DB-PROD-01',
+        root_cause_analysis: p.root_cause_analysis || '',
+        temporary_workaround: p.temporary_workaround || '',
+        permanent_fix_plan: p.permanent_fix_plan || '',
+        kedb_published: Boolean(p.kedb_published),
+        assigned_engineer: p.assigned_engineer || 'Principal Systems Architect',
+      });
+    } else {
+      setEditingProblemId(null);
+      setProblemForm({
+        problem_code: '',
+        title: '',
+        category: 'Database Connection Pool',
+        priority: 'P2-High',
+        status: 'Known Error (KEDB)',
+        impacted_ci_code: 'CI-DB-PROD-01',
+        root_cause_analysis: '',
+        temporary_workaround: '',
+        permanent_fix_plan: '',
+        kedb_published: true,
+        assigned_engineer: 'Principal Systems Architect',
+      });
+    }
+    setModal('problem');
+  };
+
+  const handleSaveProblem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (editingProblemId) {
+        await axios.patch(`/api/v1/itsm/problems/${editingProblemId}`, problemForm, { headers: actorHeaders });
+        showFeedback('success', `Problem ${problemForm.problem_code} updated!`);
+      } else {
+        await axios.post('/api/v1/itsm/problems', problemForm, { headers: actorHeaders });
+        showFeedback('success', `Problem ${problemForm.problem_code} logged to KEDB!`);
+      }
+      setModal(null);
+      setActiveTab('problems');
+      await Promise.all([loadOverview(), loadTabContent()]);
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'Failed to save problem record.');
     } finally {
       setBusy(false);
     }
@@ -189,15 +368,20 @@ export const ITSMView: React.FC = () => {
 
   const handleCreateRFC = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     try {
       const start = new Date();
       const end = new Date(start.getTime() + 2 * 3600 * 1000);
-      await axios.post('/api/v1/itsm/changes', {
-        ...rfcForm,
-        scheduled_start_time: start.toISOString(),
-        scheduled_end_time: end.toISOString(),
-      });
+      await axios.post(
+        '/api/v1/itsm/changes',
+        {
+          ...rfcForm,
+          scheduled_start_time: start.toISOString(),
+          scheduled_end_time: end.toISOString(),
+        },
+        { headers: actorHeaders }
+      );
       setModal(null);
       showFeedback('success', `CAB Change Request ${rfcForm.cr_code} submitted!`);
       setActiveTab('cab');
@@ -209,25 +393,125 @@ export const ITSMView: React.FC = () => {
     }
   };
 
-  const handleCreateLOI = async (e: React.FormEvent) => {
+  const openLOIModal = (l?: any) => {
+    if (l) {
+      setEditingLoiId(l.id);
+      setLoiForm({
+        loi_number: l.loi_number,
+        vendor_name: l.vendor_name,
+        vendor_address: l.vendor_address || '',
+        vendor_contact_person: l.vendor_contact_person || '',
+        vendor_email: l.vendor_email || '',
+        asset_category: l.asset_category || '',
+        scope_of_procurement: l.scope_of_procurement || '',
+        equipment_specifications: l.equipment_specifications || '',
+        estimated_contract_value_inr: String(l.estimated_contract_value_inr ?? 0),
+        delivery_sla_weeks: String(l.delivery_sla_weeks ?? 3),
+        valid_until_date: (l.valid_until_date || '').slice(0, 10),
+      });
+    } else {
+      setEditingLoiId(null);
+      setLoiForm({
+        loi_number: '',
+        vendor_name: '',
+        vendor_address: 'VSB, Mahatma Gandhi Road, Fort, Mumbai - 400001, Maharashtra',
+        vendor_contact_person: '',
+        vendor_email: '',
+        asset_category: 'Tier-4 Datacenter Colocation & Dark Fiber',
+        scope_of_procurement: '',
+        equipment_specifications: '',
+        estimated_contract_value_inr: '1800000',
+        delivery_sla_weeks: '3',
+        valid_until_date: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+      });
+    }
+    setModal('loi');
+  };
+
+  const handleSaveLOI = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
+    const val = parseFloat(loiForm.estimated_contract_value_inr);
+    const weeks = parseInt(loiForm.delivery_sla_weeks, 10);
+    if (!Number.isFinite(val) || val <= 0) {
+      showFeedback('error', 'Estimated contract value must be greater than 0 INR.');
+      return;
+    }
+    if (!Number.isFinite(weeks) || weeks < 1) {
+      showFeedback('error', 'Delivery SLA must be at least 1 week.');
+      return;
+    }
     setBusy(true);
     try {
-      await axios.post('/api/v1/itsm/procurement-lois', {
+      const payload = {
         ...loiForm,
-        estimated_contract_value_inr: parseFloat(loiForm.estimated_contract_value_inr) || 0,
-        delivery_sla_weeks: parseInt(loiForm.delivery_sla_weeks, 10) || 3,
-      });
+        estimated_contract_value_inr: val,
+        delivery_sla_weeks: weeks,
+      };
+      if (editingLoiId) {
+        await axios.patch(`/api/v1/itsm/procurement-lois/${editingLoiId}`, payload, { headers: actorHeaders });
+        showFeedback('success', `Procurement LOI ${loiForm.loi_number} updated!`);
+      } else {
+        await axios.post('/api/v1/itsm/procurement-lois', payload, { headers: actorHeaders });
+        showFeedback('success', `Procurement LOI ${loiForm.loi_number} drafted!`);
+      }
       setModal(null);
-      showFeedback('success', `Procurement LOI ${loiForm.loi_number} drafted!`);
       setActiveTab('loi');
       await Promise.all([loadOverview(), loadTabContent()]);
     } catch (err: any) {
-      showFeedback('error', err?.response?.data?.detail || 'Failed to draft LOI.');
+      showFeedback('error', err?.response?.data?.detail || 'Failed to save LOI.');
     } finally {
       setBusy(false);
     }
   };
+
+  const handleLOIStatusChange = async (loiId: number, status: string) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await axios.patch(`/api/v1/itsm/procurement-lois/${loiId}/status`, { status }, { headers: actorHeaders });
+      showFeedback('success', `LOI status updated to "${status}".`);
+      await Promise.all([loadOverview(), loadTabContent()]);
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'Failed to update LOI status.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setEnvFilter('ALL');
+    setCatFilter('ALL');
+    setLoiStatusFilter('ALL');
+    setLoiSort('newest');
+    setLoiPage(1);
+  };
+
+  const q = searchQuery.trim().toLowerCase();
+  const filteredNodes = cmdbNodes.filter(
+    (c) => !q || `${c.ci_code} ${c.ci_name} ${c.ci_type} ${c.ip_address} ${c.cloud_provider}`.toLowerCase().includes(q)
+  );
+  const filteredProblems = problems.filter(
+    (p) => !q || `${p.problem_code} ${p.title} ${p.category} ${p.impacted_ci_code} ${p.root_cause_analysis}`.toLowerCase().includes(q)
+  );
+  const filteredChanges = changes.filter(
+    (ch) => !q || `${ch.cr_code} ${ch.title} ${ch.impact_scope} ${ch.cab_status}`.toLowerCase().includes(q)
+  );
+  const filteredRunbooks = runbooks.filter(
+    (rb) => !q || `${rb.fix_code} ${rb.fix_name} ${rb.target_ci_type} ${rb.trigger_alert_pattern}`.toLowerCase().includes(q)
+  );
+  const filteredLois = lois
+    .filter((l) => (loiStatusFilter === 'ALL' || l.status === loiStatusFilter))
+    .filter((l) => !q || `${l.loi_number} ${l.vendor_name} ${l.asset_category} ${l.scope_of_procurement}`.toLowerCase().includes(q))
+    .sort((a, b) => {
+      if (loiSort === 'value_desc') return (b.estimated_contract_value_inr || 0) - (a.estimated_contract_value_inr || 0);
+      if (loiSort === 'value_asc') return (a.estimated_contract_value_inr || 0) - (b.estimated_contract_value_inr || 0);
+      return (b.id || 0) - (a.id || 0);
+    });
+  const LOI_PAGE_SIZE = 10;
+  const totalLoiPages = Math.max(1, Math.ceil(filteredLois.length / LOI_PAGE_SIZE));
+  const pagedLois = filteredLois.slice((loiPage - 1) * LOI_PAGE_SIZE, loiPage * LOI_PAGE_SIZE);
 
   return (
     <div className="w-full">
@@ -272,14 +556,37 @@ export const ITSMView: React.FC = () => {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button onClick={() => setModal('ci')} className="px-3 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-semibold transition flex items-center gap-1.5 shadow">
+            <button
+              onClick={() => openCIModal()}
+              disabled={!currentUser.isManager}
+              title={currentUser.isManager ? 'Register CMDB Configuration Item' : 'Restricted to ITSM/Operations Managers'}
+              className="px-3 py-2 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-45 disabled:cursor-not-allowed text-white rounded-lg text-xs font-semibold transition flex items-center gap-1.5 shadow"
+            >
               <i className="fa-solid fa-plus" /> Register CI Node
             </button>
-            <button onClick={() => setModal('rfc')} className="px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-semibold transition flex items-center gap-1.5 shadow">
+            <button
+              onClick={() => setModal('rfc')}
+              disabled={!currentUser.isManager}
+              title={currentUser.isManager ? 'Submit Change Request to CAB' : 'Restricted to ITSM/Operations Managers'}
+              className="px-3 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-45 disabled:cursor-not-allowed text-white rounded-lg text-xs font-semibold transition flex items-center gap-1.5 shadow"
+            >
               <i className="fa-solid fa-code-compare" /> New Change Request
             </button>
-            <button onClick={() => setModal('loi')} className="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold transition flex items-center gap-1.5 shadow">
+            <button
+              onClick={() => openLOIModal()}
+              disabled={!currentUser.isManager}
+              title={currentUser.isManager ? 'Draft IT Procurement Letter of Intent' : 'Restricted to ITSM/Operations Managers'}
+              className="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 disabled:cursor-not-allowed text-white rounded-lg text-xs font-semibold transition flex items-center gap-1.5 shadow"
+            >
               <i className="fa-solid fa-file-signature" /> Draft Procurement LOI
+            </button>
+            <button
+              onClick={handleSyncNow}
+              disabled={syncing || !currentUser.isManager}
+              title={lastSyncedAt ? `Last synced: ${new Date(lastSyncedAt).toLocaleTimeString('en-IN')}` : 'Synchronize CMDB & ITSM telemetry'}
+              className="px-3 py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-45 disabled:cursor-not-allowed text-white rounded-lg text-xs font-semibold transition flex items-center gap-1.5 shadow"
+            >
+              <i className={`fa-solid fa-rotate ${syncing ? 'fa-spin' : ''}`} /> {syncing ? 'Syncing...' : 'Sync Now'}
             </button>
             <button
               onClick={() => {
@@ -293,6 +600,13 @@ export const ITSMView: React.FC = () => {
             </button>
           </div>
         </div>
+        {lastSyncedAt && (
+          <div className="text-[11px] text-slate-500 flex items-center justify-end gap-2 -mt-3">
+            <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
+              <i className="fa-solid fa-circle-check" /> Last synced at {new Date(lastSyncedAt).toLocaleTimeString('en-IN')}
+            </span>
+          </div>
+        )}
 
         {error && (
           <div className="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-xl text-xs flex items-center justify-between">
@@ -335,26 +649,52 @@ export const ITSMView: React.FC = () => {
           </div>
         </div>
 
-        {/* Sub-Tabs */}
-        <div className="flex border-b border-slate-200 gap-2 overflow-x-auto text-xs">
-          {[
-            { id: 'cmdb' as ITSMTab, label: 'CMDB Nodes & Topology', icon: 'fa-server text-cyan-600' },
-            { id: 'problems' as ITSMTab, label: 'Problem KEDB & 5-Whys', icon: 'fa-triangle-exclamation text-amber-500' },
-            { id: 'cab' as ITSMTab, label: 'CAB Change Enablement', icon: 'fa-code-compare text-blue-600' },
-            { id: 'runbooks' as ITSMTab, label: 'Self-Healing Runbooks', icon: 'fa-wand-magic-sparkles text-purple-600' },
-            { id: 'loi' as ITSMTab, label: 'Procurement LOIs & SLAs', icon: 'fa-file-signature text-emerald-600' },
-          ].map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setActiveTab(t.id)}
-              className={`px-4 py-2.5 border-b-2 flex items-center gap-2 whitespace-nowrap transition ${activeTab === t.id
-                ? 'border-cyan-600 text-slate-900 font-bold bg-cyan-50/50 rounded-t-lg'
-                : 'border-transparent text-slate-500 hover:text-slate-800 font-medium'
-                }`}
-            >
-              <i className={`fa-solid ${t.icon}`} /> {t.label}
-            </button>
-          ))}
+        {/* Sub-Tabs & Global Search */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between border-b border-slate-200 gap-2">
+          <div className="flex gap-2 overflow-x-auto text-xs">
+            {[
+              { id: 'cmdb' as ITSMTab, label: 'CMDB Nodes & Topology', icon: 'fa-server text-cyan-600' },
+              { id: 'problems' as ITSMTab, label: 'Problem KEDB & 5-Whys', icon: 'fa-triangle-exclamation text-amber-500' },
+              { id: 'cab' as ITSMTab, label: 'CAB Change Enablement', icon: 'fa-code-compare text-blue-600' },
+              { id: 'runbooks' as ITSMTab, label: 'Self-Healing Runbooks', icon: 'fa-wand-magic-sparkles text-purple-600' },
+              { id: 'loi' as ITSMTab, label: 'Procurement LOIs & SLAs', icon: 'fa-file-signature text-emerald-600' },
+            ].map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setActiveTab(t.id)}
+                className={`px-4 py-2.5 border-b-2 flex items-center gap-2 whitespace-nowrap transition ${activeTab === t.id
+                  ? 'border-cyan-600 text-slate-900 font-bold bg-cyan-50/50 rounded-t-lg'
+                  : 'border-transparent text-slate-500 hover:text-slate-800 font-medium'
+                  }`}
+              >
+                <i className={`fa-solid ${t.icon}`} /> {t.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-2 pb-2 lg:pb-1 text-xs">
+            <div className="relative">
+              <i className="fa-solid fa-search absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[11px]" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setLoiPage(1);
+                }}
+                placeholder="Search active section..."
+                className="pl-7 pr-3 py-1.5 border border-slate-200 rounded-lg bg-white text-xs w-52 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+              />
+            </div>
+            {(searchQuery || envFilter !== 'ALL' || catFilter !== 'ALL' || loiStatusFilter !== 'ALL') && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold"
+              >
+                Reset
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Tab Content */}
@@ -406,7 +746,7 @@ export const ITSMView: React.FC = () => {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {cmdbNodes.map((c) => (
+                        {filteredNodes.map((c) => (
                           <tr key={c.ci_code} className="hover:bg-slate-50 transition">
                             <td className="p-3">
                               <div className="font-bold text-slate-900">{c.ci_name}</div>
@@ -438,18 +778,31 @@ export const ITSMView: React.FC = () => {
                                 {c.status}
                               </span>
                             </td>
-                            <td className="p-3 text-center">
-                              <button
-                                onClick={() => handleExecuteRunbook(1, c.ci_code)}
-                                disabled={busy}
-                                className="px-2.5 py-1 bg-cyan-50 hover:bg-cyan-100 text-cyan-700 border border-cyan-200 rounded text-[10px] font-bold transition inline-flex items-center gap-1"
-                              >
-                                <i className="fa-solid fa-stethoscope" /> Diagnose
-                              </button>
+                            <td className="p-3 text-center whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1">
+                                {currentUser.isManager && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openCIModal(c)}
+                                    className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[10px] font-bold transition"
+                                    title="View / Edit CI Node"
+                                  >
+                                    Edit
+                                  </button>
+                                )}
+                                <button
+                                  onClick={() => handleExecuteRunbook(1, c.ci_code)}
+                                  disabled={busy || !currentUser.isManager}
+                                  title={currentUser.isManager ? 'Run diagnostic remediation' : 'Restricted to ITSM Managers'}
+                                  className="px-2.5 py-1 bg-cyan-50 hover:bg-cyan-100 disabled:opacity-45 text-cyan-700 border border-cyan-200 rounded text-[10px] font-bold transition inline-flex items-center gap-1"
+                                >
+                                  <i className="fa-solid fa-stethoscope" /> Diagnose
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))}
-                        {cmdbNodes.length === 0 && (
+                        {filteredNodes.length === 0 && (
                           <tr><td colSpan={8} className="p-6 text-center text-slate-400">No CMDB nodes match the selected filters.</td></tr>
                         )}
                       </tbody>
@@ -490,9 +843,20 @@ export const ITSMView: React.FC = () => {
                     </h3>
                     <p className="text-xs text-slate-500">Documented root causes, validated temporary workarounds, and permanent architectural fixes.</p>
                   </div>
-                  <span className="px-2.5 py-1 bg-amber-50 text-amber-800 border border-amber-200 rounded text-xs font-bold font-mono">
-                    ITIL Problem Registry
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-1 bg-amber-50 text-amber-800 border border-amber-200 rounded text-xs font-bold font-mono">
+                      ITIL Problem Registry
+                    </span>
+                    {currentUser.isManager && (
+                      <button
+                        type="button"
+                        onClick={() => openProblemModal()}
+                        className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold"
+                      >
+                        + Log Problem
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
@@ -504,11 +868,11 @@ export const ITSMView: React.FC = () => {
                         <th className="p-3">Root Cause Analysis (5-Whys)</th>
                         <th className="p-3">Workaround / Permanent Fix</th>
                         <th className="p-3">Status</th>
-                        <th className="p-3 text-center">KEDB</th>
+                        <th className="p-3 text-center">KEDB / Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {problems.map((p) => (
+                      {filteredProblems.map((p) => (
                         <tr key={p.id || p.problem_code} className="hover:bg-slate-50 transition">
                           <td className="p-3">
                             <div className="font-mono font-bold text-amber-700 text-[11px]">{p.problem_code}</div>
@@ -536,12 +900,26 @@ export const ITSMView: React.FC = () => {
                             </span>
                           </td>
                           <td className="p-3 text-center whitespace-nowrap">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${p.kedb_published ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>
-                              {p.kedb_published ? '✓ KEDB' : 'Draft'}
-                            </span>
+                            <div className="inline-flex items-center gap-1.5">
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${p.kedb_published ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>
+                                {p.kedb_published ? '✓ KEDB' : 'Draft'}
+                              </span>
+                              {currentUser.isManager && (
+                                <button
+                                  type="button"
+                                  onClick={() => openProblemModal(p)}
+                                  className="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[10px] font-bold"
+                                >
+                                  Edit
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}
+                      {filteredProblems.length === 0 && (
+                        <tr><td colSpan={7} className="p-6 text-center text-slate-400">No problem records match your search.</td></tr>
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -576,7 +954,7 @@ export const ITSMView: React.FC = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {changes.map((ch) => (
+                      {filteredChanges.map((ch) => (
                         <tr key={ch.id} className="hover:bg-slate-50 transition">
                           <td className="p-3">
                             <div className="font-mono font-bold text-purple-700">{ch.cr_code}</div>
@@ -601,16 +979,30 @@ export const ITSMView: React.FC = () => {
                           <td className="p-3 whitespace-nowrap">
                             <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 font-bold text-[10px]">{ch.cab_status}</span>
                           </td>
-                          <td className="p-3 text-center space-x-1.5 whitespace-nowrap">
-                            <button onClick={() => handleCABReview(ch.id, 'Approve')} disabled={busy} className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold text-[10px]">
-                              Approve
+                          <td className="p-3 text-center space-x-1 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => setInspectingCR(ch)}
+                              className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded font-bold text-[10px]"
+                            >
+                              Details
                             </button>
-                            <button onClick={() => handleCABReview(ch.id, 'Reject')} disabled={busy} className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded font-bold text-[10px]">
-                              Reject
-                            </button>
+                            {currentUser.isManager && (
+                              <>
+                                <button onClick={() => handleCABReview(ch.id, 'Approve')} disabled={busy} className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white rounded font-bold text-[10px]">
+                                  Approve
+                                </button>
+                                <button onClick={() => handleCABReview(ch.id, 'Reject')} disabled={busy} className="px-2 py-1 bg-rose-600 hover:bg-rose-700 disabled:opacity-45 text-white rounded font-bold text-[10px]">
+                                  Reject
+                                </button>
+                              </>
+                            )}
                           </td>
                         </tr>
                       ))}
+                      {filteredChanges.length === 0 && (
+                        <tr><td colSpan={8} className="p-6 text-center text-slate-400">No change requests match your search.</td></tr>
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -620,7 +1012,7 @@ export const ITSMView: React.FC = () => {
             {activeTab === 'runbooks' && (
               <div className="space-y-5">
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {runbooks.map((rb) => (
+                  {filteredRunbooks.map((rb) => (
                     <div key={rb.id} className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between space-y-4">
                       <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
@@ -641,13 +1033,23 @@ export const ITSMView: React.FC = () => {
                           <span>Runs: <strong className="font-mono text-slate-800">{rb.execution_count ?? 0}</strong></span>
                         </div>
                       </div>
-                      <button
-                        onClick={() => handleExecuteRunbook(rb.id, 'CI-PROD-01')}
-                        disabled={busy}
-                        className="w-full py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5"
-                      >
-                        <i className="fa-solid fa-bolt" /> Execute Self-Healing
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setInspectingRunbook(rb)}
+                          className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition"
+                        >
+                          Steps
+                        </button>
+                        <button
+                          onClick={() => handleExecuteRunbook(rb.id, 'CI-PROD-01')}
+                          disabled={executingRunbookId !== null || !currentUser.isManager}
+                          title={currentUser.isManager ? 'Execute automated remediation' : 'Restricted to ITSM Managers'}
+                          className="flex-1 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-45 disabled:cursor-not-allowed text-white rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5"
+                        >
+                          <i className="fa-solid fa-bolt" /> {executingRunbookId === rb.id ? 'Executing...' : 'Execute Self-Healing'}
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -656,6 +1058,37 @@ export const ITSMView: React.FC = () => {
                     <div key={idx}>{line}</div>
                   ))}
                 </div>
+                {auditLogs.length > 0 && (
+                  <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                    <h4 className="font-bold text-slate-900 text-xs uppercase tracking-wider">ITSM &amp; Runbook Audit History</h4>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] border-b">
+                          <tr>
+                            <th className="p-2.5">Timestamp</th>
+                            <th className="p-2.5">Actor</th>
+                            <th className="p-2.5">Action</th>
+                            <th className="p-2.5">Entity</th>
+                            <th className="p-2.5">Details</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {auditLogs.map((log) => (
+                            <tr key={log.id} className="hover:bg-slate-50">
+                              <td className="p-2.5 font-mono text-[10px] text-slate-500 whitespace-nowrap">
+                                {new Date(log.created_at).toLocaleString('en-IN')}
+                              </td>
+                              <td className="p-2.5 font-semibold text-slate-800 whitespace-nowrap">{log.actor_name} ({log.actor_role})</td>
+                              <td className="p-2.5 font-mono text-[10px] font-bold text-indigo-700">{log.action}</td>
+                              <td className="p-2.5 font-mono text-[10px] text-slate-600">{log.entity_code}</td>
+                              <td className="p-2.5 text-slate-600">{log.details}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -669,9 +1102,37 @@ export const ITSMView: React.FC = () => {
                       </h3>
                       <p className="text-xs text-slate-500">Official legal procurement commitments, hardware reservations, and commercial milestones.</p>
                     </div>
-                    <button onClick={() => setModal('loi')} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1 shadow">
-                      <i className="fa-solid fa-plus" /> Draft New LOI
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <select
+                        value={loiStatusFilter}
+                        onChange={(e) => {
+                          setLoiStatusFilter(e.target.value);
+                          setLoiPage(1);
+                        }}
+                        className="border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50 font-medium"
+                      >
+                        <option value="ALL">All Statuses</option>
+                        <option value="Draft">Draft</option>
+                        <option value="Pending Approval">Pending Approval</option>
+                        <option value="Approved & Issued">Approved &amp; Issued</option>
+                        <option value="Fulfilled">Fulfilled</option>
+                        <option value="Cancelled">Cancelled</option>
+                      </select>
+                      <select
+                        value={loiSort}
+                        onChange={(e) => setLoiSort(e.target.value as 'newest' | 'value_desc' | 'value_asc')}
+                        className="border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50 font-medium"
+                      >
+                        <option value="newest">Sort: Newest</option>
+                        <option value="value_desc">Sort: Highest Value</option>
+                        <option value="value_asc">Sort: Lowest Value</option>
+                      </select>
+                      {currentUser.isManager && (
+                        <button onClick={() => openLOIModal()} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1 shadow">
+                          <i className="fa-solid fa-plus" /> Draft New LOI
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
@@ -689,7 +1150,7 @@ export const ITSMView: React.FC = () => {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {lois.map((l) => (
+                        {pagedLois.map((l) => (
                           <tr key={l.id} className="hover:bg-slate-50 transition">
                             <td className="p-3 font-mono font-bold text-emerald-700 whitespace-nowrap">{l.loi_number}</td>
                             <td className="p-3">
@@ -709,9 +1170,24 @@ export const ITSMView: React.FC = () => {
                               <div className="text-[9px] text-slate-400 font-mono">{l.company_cin || 'U85500KA2026OPC222069'}</div>
                             </td>
                             <td className="p-3 whitespace-nowrap">
-                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                {l.status}
-                              </span>
+                              {currentUser.isManager ? (
+                                <select
+                                  value={l.status}
+                                  onChange={(e) => handleLOIStatusChange(l.id, e.target.value)}
+                                  disabled={busy}
+                                  className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200"
+                                >
+                                  <option value="Draft">Draft</option>
+                                  <option value="Pending Approval">Pending Approval</option>
+                                  <option value="Approved & Issued">Approved &amp; Issued</option>
+                                  <option value="Fulfilled">Fulfilled</option>
+                                  <option value="Cancelled">Cancelled</option>
+                                </select>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                  {l.status}
+                                </span>
+                              )}
                             </td>
                             <td className="p-3 text-center whitespace-nowrap">
                               <div className="flex items-center justify-center gap-1">
@@ -730,13 +1206,34 @@ export const ITSMView: React.FC = () => {
                                 >
                                   <i className="fa-solid fa-arrow-up-right-from-square" /> Open Tab
                                 </a>
+                                {currentUser.isManager && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openLOIModal(l)}
+                                    className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[10px] font-bold"
+                                  >
+                                    Edit
+                                  </button>
+                                )}
                               </div>
                             </td>
                           </tr>
                         ))}
+                        {pagedLois.length === 0 && (
+                          <tr><td colSpan={9} className="p-6 text-center text-slate-400">No procurement LOIs match your filters.</td></tr>
+                        )}
                       </tbody>
                     </table>
                   </div>
+                  {totalLoiPages > 1 && (
+                    <div className="flex items-center justify-between pt-2 text-xs text-slate-500">
+                      <span>Showing page {loiPage} of {totalLoiPages} ({filteredLois.length} LOIs)</span>
+                      <div className="flex gap-1.5">
+                        <button type="button" disabled={loiPage <= 1} onClick={() => setLoiPage((p) => Math.max(1, p - 1))} className="px-2.5 py-1 bg-slate-100 rounded disabled:opacity-40 font-semibold">Prev</button>
+                        <button type="button" disabled={loiPage >= totalLoiPages} onClick={() => setLoiPage((p) => Math.min(totalLoiPages, p + 1))} className="px-2.5 py-1 bg-slate-100 rounded disabled:opacity-40 font-semibold">Next</button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
@@ -790,34 +1287,214 @@ export const ITSMView: React.FC = () => {
       {/* Modals */}
       {modal === 'ci' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
-          <form onSubmit={handleCreateCI} className="bg-white rounded-2xl shadow-2xl border max-w-lg w-full overflow-hidden">
-            <div className="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
-              <h3 className="font-bold text-sm">Register Configuration Item (CI Node)</h3>
+          <form onSubmit={handleSaveCI} className="bg-white rounded-2xl shadow-2xl border max-w-xl w-full overflow-hidden max-h-[92vh] flex flex-col">
+            <div className="bg-gradient-to-r from-slate-900 via-cyan-950 to-slate-900 text-white px-6 py-4 flex justify-between items-center shrink-0">
+              <h3 className="font-bold text-sm flex items-center gap-2">
+                <i className="fa-solid fa-server text-cyan-400" /> {editingCiId ? `Edit CMDB Configuration Item (${ciForm.ci_code})` : 'Register CMDB Configuration Item (CI)'}
+              </h3>
               <button type="button" onClick={() => setModal(null)}><i className="fa-solid fa-xmark" /></button>
             </div>
-            <div className="p-6 grid grid-cols-2 gap-3 text-xs">
+            <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs overflow-y-auto">
               <div>
-                <label className="block font-bold mb-1">CI Code *</label>
-                <input required value={ciForm.ci_code} onChange={(e) => setCiForm({ ...ciForm, ci_code: e.target.value })} className="w-full px-3 py-2 border rounded-lg" placeholder="CI-PROD-09" />
+                <label className="block font-bold text-slate-700 mb-1">CI Code *</label>
+                <input required disabled={Boolean(editingCiId)} value={ciForm.ci_code} onChange={(e) => setCiForm({ ...ciForm, ci_code: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono disabled:bg-slate-100" placeholder="CI-SRV-PROD-02" />
               </div>
               <div>
-                <label className="block font-bold mb-1">CI Name *</label>
-                <input required value={ciForm.ci_name} onChange={(e) => setCiForm({ ...ciForm, ci_name: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+                <label className="block font-bold text-slate-700 mb-1">CI Name *</label>
+                <input required value={ciForm.ci_name} onChange={(e) => setCiForm({ ...ciForm, ci_name: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" placeholder="Secondary Core App Node" />
               </div>
               <div>
-                <label className="block font-bold mb-1">IP Address</label>
-                <input value={ciForm.ip_address} onChange={(e) => setCiForm({ ...ciForm, ip_address: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+                <label className="block font-bold text-slate-700 mb-1">CI Type</label>
+                <select value={ciForm.ci_type} onChange={(e) => setCiForm({ ...ciForm, ci_type: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg">
+                  <option value="Cloud Server / VM">Cloud Server / VM</option>
+                  <option value="API Gateway">API Gateway</option>
+                  <option value="Kubernetes Cluster">Kubernetes Cluster</option>
+                  <option value="Relational Database">Relational Database</option>
+                  <option value="Network Firewall">Network Firewall</option>
+                  <option value="SaaS Microservice">SaaS Microservice</option>
+                  <option value="Cloud Storage">Cloud Storage</option>
+                </select>
               </div>
               <div>
-                <label className="block font-bold mb-1">Cloud Provider</label>
-                <input value={ciForm.cloud_provider} onChange={(e) => setCiForm({ ...ciForm, cloud_provider: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+                <label className="block font-bold text-slate-700 mb-1">Category</label>
+                <select value={ciForm.category} onChange={(e) => setCiForm({ ...ciForm, category: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg">
+                  <option value="Compute">Compute</option>
+                  <option value="Database">Database</option>
+                  <option value="Network">Network</option>
+                  <option value="Storage">Storage</option>
+                  <option value="Security">Security</option>
+                </select>
               </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Environment</label>
+                <select value={ciForm.environment} onChange={(e) => setCiForm({ ...ciForm, environment: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg">
+                  <option value="Production">Production</option>
+                  <option value="Staging">Staging</option>
+                  <option value="Disaster Recovery">Disaster Recovery</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Service Tier</label>
+                <select value={ciForm.tier} onChange={(e) => setCiForm({ ...ciForm, tier: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg">
+                  <option value="Tier-0 Mission Critical">Tier-0 Mission Critical</option>
+                  <option value="Tier-1 Business Critical">Tier-1 Business Critical</option>
+                  <option value="Tier-2 Operational">Tier-2 Operational</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">IP Address</label>
+                <input value={ciForm.ip_address} onChange={(e) => setCiForm({ ...ciForm, ip_address: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">FQDN / Hostname</label>
+                <input value={ciForm.fqdn} onChange={(e) => setCiForm({ ...ciForm, fqdn: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Cloud Region / Datacenter</label>
+                <input value={ciForm.cloud_provider} onChange={(e) => setCiForm({ ...ciForm, cloud_provider: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Upstream Dependencies (JSON Array of CI Codes)</label>
+                <input value={ciForm.upstream_dependencies_json} onChange={(e) => setCiForm({ ...ciForm, upstream_dependencies_json: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono" />
+              </div>
+              {editingCiId && (
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Operational Status</label>
+                  <select value={ciForm.status} onChange={(e) => setCiForm({ ...ciForm, status: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg">
+                    <option value="Operational">Operational</option>
+                    <option value="Degraded">Degraded</option>
+                    <option value="Maintenance">Maintenance</option>
+                  </select>
+                </div>
+              )}
             </div>
-            <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
+            <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2 shrink-0">
               <button type="button" onClick={() => setModal(null)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
-              <button type="submit" disabled={busy} className="px-4 py-1.5 bg-cyan-600 text-white rounded-lg text-xs font-bold">Register CI</button>
+              <button type="submit" disabled={busy} className="px-4 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-bold disabled:opacity-50">
+                {busy ? 'Saving...' : 'Save CI Node'}
+              </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {modal === 'problem' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+          <form onSubmit={handleSaveProblem} className="bg-white rounded-2xl shadow-2xl border max-w-xl w-full overflow-hidden max-h-[92vh] flex flex-col">
+            <div className="bg-amber-700 text-white px-6 py-4 flex justify-between items-center shrink-0">
+              <h3 className="font-bold text-sm">{editingProblemId ? `Edit Problem (${problemForm.problem_code})` : 'Log Problem & 5-Whys KEDB Entry'}</h3>
+              <button type="button" onClick={() => setModal(null)}><i className="fa-solid fa-xmark" /></button>
+            </div>
+            <div className="p-6 space-y-3 text-xs overflow-y-auto">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Problem Code *</label>
+                  <input required disabled={Boolean(editingProblemId)} value={problemForm.problem_code} onChange={(e) => setProblemForm({ ...problemForm, problem_code: e.target.value })} className="w-full px-3 py-2 border rounded-lg font-mono disabled:bg-slate-100" placeholder="PRB-2026-09" />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Impacted CI Code *</label>
+                  <input required value={problemForm.impacted_ci_code} onChange={(e) => setProblemForm({ ...problemForm, impacted_ci_code: e.target.value })} className="w-full px-3 py-2 border rounded-lg font-mono" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Title *</label>
+                <input required value={problemForm.title} onChange={(e) => setProblemForm({ ...problemForm, title: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Priority</label>
+                  <select value={problemForm.priority} onChange={(e) => setProblemForm({ ...problemForm, priority: e.target.value })} className="w-full px-3 py-2 border rounded-lg">
+                    <option value="P1-Critical">P1-Critical</option>
+                    <option value="P2-High">P2-High</option>
+                    <option value="P3-Medium">P3-Medium</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Status</label>
+                  <select value={problemForm.status} onChange={(e) => setProblemForm({ ...problemForm, status: e.target.value })} className="w-full px-3 py-2 border rounded-lg">
+                    <option value="Investigating">Investigating</option>
+                    <option value="Known Error (KEDB)">Known Error (KEDB)</option>
+                    <option value="Resolved">Resolved</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Owner</label>
+                  <input value={problemForm.assigned_engineer} onChange={(e) => setProblemForm({ ...problemForm, assigned_engineer: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Root Cause Analysis (5-Whys) *</label>
+                <textarea required rows={2} value={problemForm.root_cause_analysis} onChange={(e) => setProblemForm({ ...problemForm, root_cause_analysis: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Temporary Workaround *</label>
+                <textarea required rows={2} value={problemForm.temporary_workaround} onChange={(e) => setProblemForm({ ...problemForm, temporary_workaround: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Permanent Architectural Fix *</label>
+                <textarea required rows={2} value={problemForm.permanent_fix_plan} onChange={(e) => setProblemForm({ ...problemForm, permanent_fix_plan: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+              </div>
+              <label className="inline-flex items-center gap-2 font-semibold">
+                <input type="checkbox" checked={problemForm.kedb_published} onChange={(e) => setProblemForm({ ...problemForm, kedb_published: e.target.checked })} />
+                Publish to Known Error Database (KEDB)
+              </label>
+            </div>
+            <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2 shrink-0">
+              <button type="button" onClick={() => setModal(null)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
+              <button type="submit" disabled={busy} className="px-4 py-1.5 bg-amber-600 text-white rounded-lg text-xs font-bold disabled:opacity-50">{busy ? 'Saving...' : 'Save Problem'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {inspectingCR && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl shadow-2xl border max-w-xl w-full overflow-hidden max-h-[90vh] flex flex-col">
+            <div className="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
+              <h3 className="font-bold text-sm">{inspectingCR.cr_code} &mdash; {inspectingCR.title}</h3>
+              <button type="button" onClick={() => setInspectingCR(null)}><i className="fa-solid fa-xmark" /></button>
+            </div>
+            <div className="p-6 space-y-3 text-xs overflow-y-auto">
+              <div className="flex flex-wrap gap-2">
+                <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-800 font-bold">{inspectingCR.cab_status}</span>
+                <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 font-bold">Risk: {inspectingCR.risk_level}</span>
+                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">{inspectingCR.change_type}</span>
+              </div>
+              <div><strong>Impact Scope:</strong> {inspectingCR.impact_scope}</div>
+              <div><strong>Reason for Change:</strong><div className="bg-slate-50 p-2.5 rounded border mt-1">{inspectingCR.reason_for_change}</div></div>
+              <div><strong>Implementation Plan:</strong><div className="bg-slate-50 p-2.5 rounded border mt-1 whitespace-pre-wrap">{inspectingCR.implementation_plan}</div></div>
+              <div><strong>Rollback Plan:</strong><div className="bg-slate-50 p-2.5 rounded border mt-1 whitespace-pre-wrap">{inspectingCR.backout_rollback_plan}</div></div>
+              {inspectingCR.cab_review_notes && <div><strong>CAB Review Notes:</strong> {inspectingCR.cab_review_notes}</div>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {inspectingRunbook && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl shadow-2xl border max-w-lg w-full overflow-hidden">
+            <div className="bg-purple-800 text-white px-6 py-4 flex justify-between items-center">
+              <h3 className="font-bold text-sm">{inspectingRunbook.fix_code} &mdash; {inspectingRunbook.fix_name}</h3>
+              <button type="button" onClick={() => setInspectingRunbook(null)}><i className="fa-solid fa-xmark" /></button>
+            </div>
+            <div className="p-6 space-y-3 text-xs">
+              <div><strong>Target CI Type:</strong> {inspectingRunbook.target_ci_type}</div>
+              <div><strong>Trigger Pattern:</strong> <span className="font-mono">{inspectingRunbook.trigger_alert_pattern}</span></div>
+              <div>
+                <strong>Deterministic Steps:</strong>
+                <ol className="list-decimal pl-5 mt-1 space-y-1 text-slate-700">
+                  {(() => {
+                    try {
+                      const arr = JSON.parse(inspectingRunbook.procedure_steps_json || '[]');
+                      return Array.isArray(arr) ? arr.map((s: string, i: number) => <li key={i}>{s}</li>) : null;
+                    } catch {
+                      return <li>{inspectingRunbook.procedure_steps_json}</li>;
+                    }
+                  })()}
+                </ol>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
@@ -885,11 +1562,11 @@ export const ITSMView: React.FC = () => {
 
       {modal === 'loi' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
-          <form onSubmit={handleCreateLOI} className="bg-white rounded-2xl shadow-2xl border max-w-2xl w-full overflow-hidden max-h-[92vh] flex flex-col">
+          <form onSubmit={handleSaveLOI} className="bg-white rounded-2xl shadow-2xl border max-w-2xl w-full overflow-hidden max-h-[92vh] flex flex-col">
             <div className="bg-gradient-to-r from-slate-900 via-emerald-950 to-slate-900 text-white px-6 py-4 flex justify-between items-center shrink-0">
               <div className="flex items-center gap-2.5">
                 <i className="fa-solid fa-file-signature text-emerald-400" />
-                <h3 className="font-bold text-sm">Draft IT Procurement Letter of Intent (LOI)</h3>
+                <h3 className="font-bold text-sm">{editingLoiId ? `Edit Procurement LOI (${loiForm.loi_number})` : 'Draft IT Procurement Letter of Intent (LOI)'}</h3>
               </div>
               <button type="button" onClick={() => setModal(null)} className="text-slate-300 hover:text-white"><i className="fa-solid fa-xmark" /></button>
             </div>
@@ -897,7 +1574,7 @@ export const ITSMView: React.FC = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">LOI Reference Number *</label>
-                  <input required value={loiForm.loi_number} onChange={(e) => setLoiForm({ ...loiForm, loi_number: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono" placeholder="LOI-IT-2026-003" />
+                  <input required disabled={Boolean(editingLoiId)} value={loiForm.loi_number} onChange={(e) => setLoiForm({ ...loiForm, loi_number: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono disabled:bg-slate-100" placeholder="LOI-IT-2026-003" />
                 </div>
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Vendor Enterprise Name *</label>

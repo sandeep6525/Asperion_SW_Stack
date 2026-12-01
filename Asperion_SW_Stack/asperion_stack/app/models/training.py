@@ -25,9 +25,29 @@ class TrainingTrack(Base):
     min_passing_score_pct = Column(Float, default=80.0) # Standard passing score
     description = Column(Text, nullable=False)
     is_mandatory_for_probation = Column(Boolean, default=True)
+    is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
+    subcategories = relationship("TrainingSubcategory", back_populates="track", cascade="all, delete-orphan")
     modules = relationship("TrainingModule", back_populates="track", cascade="all, delete-orphan")
+
+
+class TrainingSubcategory(Base):
+    __tablename__ = "training_subcategories"
+
+    id = Column(Integer, primary_key=True, index=True)
+    track_id = Column(Integer, ForeignKey("training_tracks.id"), nullable=False, index=True)
+    code = Column(String(50), unique=True, index=True, nullable=False)
+    name = Column(String(255), nullable=False)
+    description = Column(Text, default="")
+    sort_order = Column(Integer, default=1)
+    is_required = Column(Boolean, default=True)
+    estimated_hours = Column(Float, default=4.0)
+    is_archived = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    track = relationship("TrainingTrack", back_populates="subcategories")
+    modules = relationship("TrainingModule", back_populates="subcategory")
 
 
 class TrainingModule(Base):
@@ -35,13 +55,16 @@ class TrainingModule(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     track_id = Column(Integer, ForeignKey("training_tracks.id"), nullable=True, index=True)
+    subcategory_id = Column(Integer, ForeignKey("training_subcategories.id"), nullable=True, index=True)
     module_code = Column(String(50), unique=True, index=True, nullable=False) # e.g. TRN-ALL-001, TRN-ENG-002
     title = Column(String(255), nullable=False)
     category = Column(String(100), nullable=False) # 'Company Policies & Culture', 'Statutory & ISO Compliance', 'Technical Architecture', 'Security Operations', 'Financial Procedures', 'HR & People Ops'
     department = Column(String(100), nullable=False) # 'All Company', 'Engineering', 'Cybersecurity', 'Finance & Ops', 'HR & Talent', 'PMO & Delivery'
     duration_hours = Column(Float, default=2.0)
+    sort_order = Column(Integer, default=1)
     level = Column(String(50), default="Foundational (Day 1-7)") # 'Foundational (Day 1-7)', 'Intermediate (Day 8-30)', 'Advanced (Day 31-90)'
     is_mandatory = Column(Boolean, default=True)
+    is_archived = Column(Boolean, default=False)
     
     learning_objectives = Column(Text, nullable=False)
     syllabus_json = Column(Text, default="[]") # JSON list of [{chapter: 1, title: "", duration_mins: 30, summary: ""}]
@@ -53,6 +76,7 @@ class TrainingModule(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     track = relationship("TrainingTrack", back_populates="modules")
+    subcategory = relationship("TrainingSubcategory", back_populates="modules")
     enrollments = relationship("EmployeeTrainingEnrollment", back_populates="module", cascade="all, delete-orphan")
 
 

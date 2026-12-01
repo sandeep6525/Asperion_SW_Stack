@@ -17,6 +17,38 @@ class QuizQuestionItem(BaseModel):
     correct_idx: int
     explanation: Optional[str] = ""
 
+class TrainingSubcategoryBase(BaseModel):
+    track_id: int
+    code: str
+    name: str
+    description: Optional[str] = ""
+    sort_order: int = 1
+    is_required: bool = True
+    estimated_hours: float = 4.0
+
+class TrainingSubcategoryCreate(TrainingSubcategoryBase):
+    pass
+
+class TrainingSubcategoryUpdate(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    sort_order: Optional[int] = None
+    is_required: Optional[bool] = None
+    estimated_hours: Optional[float] = None
+    is_archived: Optional[bool] = None
+
+class TrainingSubcategoryOut(TrainingSubcategoryBase):
+    id: int
+    is_archived: bool = False
+    modules_count: int = 0
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+class SubcategoryReorderPayload(BaseModel):
+    track_id: int
+    ordered_ids: List[int]
+
 class TrainingTrackBase(BaseModel):
     track_code: str
     name: str
@@ -27,14 +59,27 @@ class TrainingTrackBase(BaseModel):
     min_passing_score_pct: float = 80.0
     description: str
     is_mandatory_for_probation: bool = True
+    is_active: bool = True
 
 class TrainingTrackCreate(TrainingTrackBase):
     pass
+
+class TrainingTrackUpdate(BaseModel):
+    name: Optional[str] = None
+    target_department: Optional[str] = None
+    target_roles: Optional[str] = None
+    min_training_hours: Optional[float] = None
+    max_training_hours: Optional[float] = None
+    min_passing_score_pct: Optional[float] = None
+    description: Optional[str] = None
+    is_mandatory_for_probation: Optional[bool] = None
+    is_active: Optional[bool] = None
 
 class TrainingTrackOut(TrainingTrackBase):
     id: int
     created_at: datetime
     modules_count: Optional[int] = 0
+    subcategories: List[TrainingSubcategoryOut] = []
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -43,6 +88,7 @@ class TrainingModuleBase(BaseModel):
     category: str
     department: str
     duration_hours: float = 2.0
+    sort_order: Optional[int] = 1
     level: Optional[str] = "Foundational (Day 1-7)"
     is_mandatory: Optional[bool] = True
     learning_objectives: str
@@ -55,11 +101,31 @@ class TrainingModuleBase(BaseModel):
 class TrainingModuleCreate(TrainingModuleBase):
     module_code: Optional[str] = None
     track_id: Optional[int] = None
+    subcategory_id: Optional[int] = None
+
+class TrainingModuleUpdate(BaseModel):
+    track_id: Optional[int] = None
+    subcategory_id: Optional[int] = None
+    title: Optional[str] = None
+    category: Optional[str] = None
+    department: Optional[str] = None
+    duration_hours: Optional[float] = None
+    sort_order: Optional[int] = None
+    level: Optional[str] = None
+    is_mandatory: Optional[bool] = None
+    learning_objectives: Optional[str] = None
+    lesson_content: Optional[str] = None
+    policy_reference: Optional[str] = None
+    passing_score_pct: Optional[float] = None
+    is_archived: Optional[bool] = None
 
 class TrainingModuleOut(TrainingModuleBase):
     id: int
     track_id: Optional[int]
+    subcategory_id: Optional[int] = None
+    subcategory_name: Optional[str] = None
     module_code: str
+    is_archived: bool = False
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -112,6 +178,7 @@ class TrainingEnrollmentOut(BaseModel):
 
 class EmployeeTrainingSummaryOut(BaseModel):
     employee_name: str
+    employee_email: Optional[str] = None
     employee_role: str
     department: str
     total_enrolled: int
@@ -119,6 +186,7 @@ class EmployeeTrainingSummaryOut(BaseModel):
     total_hours_completed: float
     min_required_hours: float
     max_recommended_hours: float
+    outstanding_hours: float = 0.0
     probation_clearance_ready: bool
     compliance_status: str
     enrollments: List[TrainingEnrollmentOut] = []

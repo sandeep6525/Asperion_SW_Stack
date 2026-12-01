@@ -27,9 +27,31 @@ const TABS: Array<{ id: AnalyticsTab; label: string; icon: string; pill?: string
   { id: 'infographics', label: 'Executive Infographics', icon: 'fa-chart-pie text-teal-600', pill: 'bg-teal-50/70 rounded-t-lg' },
 ];
 
-export const AnalyticsView: React.FC = () => {
+interface AnalyticsViewProps {
+  persona?: string;
+}
+
+const ANALYTICS_MANAGER_PERSONAS = new Set([
+  'director@asperion.in',
+  'finance@asperion.in',
+  'delivery@asperion.in',
+  'soc@asperion.in',
+  'hr@asperion.in',
+]);
+
+export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ persona = 'director@asperion.in' }) => {
+  const isManager = ANALYTICS_MANAGER_PERSONAS.has(persona);
+  const actorHeaders = { 'X-User-Email': persona };
+
   const [activeTab, setActiveTab] = useState<AnalyticsTab>('fin');
   const [loading, setLoading] = useState<boolean>(true);
+  const [exporting, setExporting] = useState<boolean>(false);
+  const [exportFormat, setExportFormat] = useState<'json' | 'csv' | 'html'>('html');
+  const [periodFilter, setPeriodFilter] = useState<string>('Q4-2026');
+  const [deptFilter, setDeptFilter] = useState<string>('ALL');
+  const [lastRefreshedAt, setLastRefreshedAt] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [showHealthDetails, setShowHealthDetails] = useState<boolean>(false);
   const chartsRef = useRef<Record<string, any>>({});
 
   const [overview, setOverview] = useState<any>(null);
@@ -80,16 +102,19 @@ export const AnalyticsView: React.FC = () => {
     setLoading(true);
     try {
       const [ov, fin, del, tal, sec, str, ds, mcda, mc, info] = await Promise.all([
-        axios.get('/api/v1/analytics/overview').catch(() => ({ data: null })),
-        axios.get('/api/v1/analytics/financial-charts').catch(() => ({ data: null })),
-        axios.get('/api/v1/analytics/delivery-charts').catch(() => ({ data: null })),
-        axios.get('/api/v1/analytics/talent-charts').catch(() => ({ data: null })),
-        axios.get('/api/v1/analytics/secops-charts').catch(() => ({ data: null })),
-        axios.get('/api/v1/analytics/strategy-radar').catch(() => ({ data: null })),
-        axios.get('/api/v1/analytics/data-science/predictive-models').catch(() => ({ data: null })),
-        axios.get('/api/v1/analytics/decision-support/strategic-mcda').catch(() => ({ data: null })),
-        axios.get('/api/v1/analytics/data-science/monte-carlo').catch(() => ({ data: null })),
-        axios.get('/api/v1/analytics/executive-infographics').catch(() => ({ data: null })),
+        axios.get('/api/v1/analytics/overview', { headers: actorHeaders }).catch(() => ({ data: null })),
+        axios.get('/api/v1/analytics/financial-charts', { headers: actorHeaders }).catch(() => ({ data: null })),
+        axios.get('/api/v1/analytics/delivery-charts', { headers: actorHeaders }).catch(() => ({ data: null })),
+        axios.get('/api/v1/analytics/talent-charts', { headers: actorHeaders }).catch(() => ({ data: null })),
+        axios.get('/api/v1/analytics/secops-charts', { headers: actorHeaders }).catch(() => ({ data: null })),
+        axios.get('/api/v1/analytics/strategy-radar', { headers: actorHeaders }).catch(() => ({ data: null })),
+        axios.get('/api/v1/analytics/data-science/predictive-models', { headers: actorHeaders }).catch(() => ({ data: null })),
+        axios.get('/api/v1/analytics/decision-support/strategic-mcda', { headers: actorHeaders }).catch(() => ({ data: null })),
+        axios.get('/api/v1/analytics/data-science/monte-carlo', { headers: actorHeaders }).catch(() => ({ data: null })),
+        axios.get('/api/v1/analytics/executive-infographics', {
+          params: { period: periodFilter, department: deptFilter },
+          headers: actorHeaders,
+        }).catch(() => ({ data: null })),
       ]);
       setOverview(ov.data);
       setFinCharts(fin.data);
@@ -101,12 +126,13 @@ export const AnalyticsView: React.FC = () => {
       setMcdaData(mcda.data);
       setMcData(mc.data);
       setInfoData(info.data);
-    } catch (e) {
-      console.error('Error loading analytics:', e);
+      setLastRefreshedAt(new Date().toISOString());
+    } catch (e: any) {
+      setFeedback({ type: 'error', message: e?.response?.data?.detail || 'Failed to refresh analytics feeds.' });
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [periodFilter, deptFilter, persona]);
 
   useEffect(() => {
     loadAnalyticsData();
@@ -424,17 +450,34 @@ export const AnalyticsView: React.FC = () => {
     }
   }, [activeTab, finCharts, delCharts, talCharts, secCharts, strRadar, simResult, dsData, mcdaData, mcData, makeChart]);
 
-  const handleExportReport = () => {
-    const blob = new Blob(
-      [JSON.stringify({ overview, finCharts, delCharts, talCharts, secCharts, strRadar, dsData, mcdaData, mcData, infoData }, null, 2)],
-      { type: 'application/json' }
-    );
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `asperion-analytics-report-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleExportReport = async () => {
+    if (exporting) return;
+    setExporting(true);
+    setFeedback(null);
+    try {
+      const res = await axios.get('/api/v1/analytics/export-report', {
+        params: {
+          format: exportFormat,
+          tab: activeTab,
+          period: periodFilter,
+          department: deptFilter,
+        },
+        headers: actorHeaders,
+        responseType: 'blob',
+      });
+      const blob = new Blob([res.data], { type: String(res.headers['content-type'] || 'application/octet-stream') });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `asperion-analytics-${activeTab}-${periodFilter}.${exportFormat}`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setFeedback({ type: 'success', message: `Exported ${exportFormat.toUpperCase()} analytics report for ${periodFilter}.` });
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: err?.response?.data?.detail || 'You are not authorized to export analytics reports.' });
+    } finally {
+      setExporting(false);
+    }
   };
 
   const finSum = overview?.financial_summary;
@@ -450,28 +493,81 @@ export const AnalyticsView: React.FC = () => {
   return (
     <div className="w-full">
       <section id="view-analytics" className="module-view">
-        <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        {feedback && (
+          <div
+            className={`mb-4 px-4 py-3 rounded-xl border text-xs font-semibold flex items-center justify-between shadow-sm ${feedback.type === 'success'
+              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+              : 'bg-rose-50 text-rose-800 border-rose-200'
+              }`}
+          >
+            <span>{feedback.message}</span>
+            <button onClick={() => setFeedback(null)} className="text-slate-400 hover:text-slate-700">
+              <i className="fa-solid fa-xmark" />
+            </button>
+          </div>
+        )}
+        <div className="mb-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <h2 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
               <i className="fa-solid fa-chart-line text-emerald-600"></i> Visual Intelligence &amp; Multi-Capable Analytics Hub
             </h2>
             <p className="text-sm text-slate-500">
               Dynamic calculated metrics, multi-axis organizational radar, time-series projections, and interactive simulation sandbox.
+              {lastRefreshedAt && (
+                <span className="ml-2 text-xs text-emerald-700 font-medium">
+                  &bull; Last refreshed: {new Date(lastRefreshedAt).toLocaleTimeString('en-IN')}
+                </span>
+              )}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={periodFilter}
+              onChange={(e) => setPeriodFilter(e.target.value)}
+              aria-label="Reporting period"
+              className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700"
+            >
+              <option value="Q4-2026">Q4 2026</option>
+              <option value="Q3-2026">Q3 2026</option>
+              <option value="FY-2026">FY 2026</option>
+            </select>
+            <select
+              value={deptFilter}
+              onChange={(e) => setDeptFilter(e.target.value)}
+              aria-label="Department filter"
+              className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700"
+            >
+              <option value="ALL">All Departments</option>
+              <option value="Engineering">Engineering</option>
+              <option value="Cybersecurity">Cybersecurity</option>
+              <option value="HR & Talent">HR &amp; Talent</option>
+              <option value="Finance & Ops">Finance &amp; Ops</option>
+              <option value="PMO & Delivery">PMO &amp; Delivery</option>
+            </select>
             <button
-              onClick={loadAnalyticsData}
+              onClick={() => !loading && loadAnalyticsData()}
               disabled={loading}
-              className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition flex items-center gap-1.5 border border-slate-300"
+              className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 text-xs font-semibold rounded-lg transition flex items-center gap-1.5 border border-slate-300"
             >
               <i className={`fa-solid fa-arrows-rotate ${loading ? 'fa-spin' : ''}`}></i> Refresh Feeds
             </button>
+            <select
+              value={exportFormat}
+              onChange={(e) => setExportFormat(e.target.value as 'json' | 'csv' | 'html')}
+              aria-label="Export format"
+              className="px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700"
+            >
+              <option value="html">HTML</option>
+              <option value="csv">CSV</option>
+              <option value="json">JSON</option>
+            </select>
             <button
               onClick={handleExportReport}
-              className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition flex items-center gap-1.5 shadow-sm"
+              disabled={exporting || !isManager}
+              title={isManager ? 'Export live analytics report' : 'Restricted to Executive & Department Leads'}
+              className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-lg transition flex items-center gap-1.5 shadow-sm"
             >
-              <i className="fa-solid fa-file-arrow-down"></i> Export Report
+              <i className="fa-solid fa-file-arrow-down"></i> {exporting ? 'Exporting...' : 'Export Report'}
             </button>
           </div>
         </div>
@@ -712,15 +808,21 @@ export const AnalyticsView: React.FC = () => {
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
                 <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
                   <div className="text-xs text-slate-400 font-medium">Baseline Ending Cash</div>
-                  <div className="text-base font-bold text-slate-300 mt-1">{formatINR(simResult?.baseline_ending_cash_inr ?? 7680000)}</div>
+                  <div className="text-base font-bold text-slate-300 mt-1">
+                    {simResult?.baseline_ending_cash_inr != null ? formatINR(simResult.baseline_ending_cash_inr) : '—'}
+                  </div>
                 </div>
                 <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
                   <div className="text-xs text-emerald-400 font-medium">Simulated Ending Cash</div>
-                  <div className="text-base font-bold text-emerald-400 mt-1">{formatINR(simResult?.simulated_ending_cash_inr ?? 9240000)}</div>
+                  <div className="text-base font-bold text-emerald-400 mt-1">
+                    {simResult?.simulated_ending_cash_inr != null ? formatINR(simResult.simulated_ending_cash_inr) : '—'}
+                  </div>
                 </div>
                 <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
                   <div className="text-xs text-cyan-400 font-medium">Net Treasury Delta</div>
-                  <div className="text-base font-bold text-cyan-400 mt-1">+{formatINR(simResult?.cash_variance_delta_inr ?? 1560000)}</div>
+                  <div className="text-base font-bold text-cyan-400 mt-1">
+                    {simResult?.cash_variance_delta_inr != null ? `+${formatINR(simResult.cash_variance_delta_inr)}` : '—'}
+                  </div>
                 </div>
                 <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700">
                   <div className="text-xs text-purple-400 font-medium">Simulated Runway</div>
@@ -1062,49 +1164,72 @@ export const AnalyticsView: React.FC = () => {
           <div className="space-y-6">
             <div className="p-6 bg-gradient-to-r from-slate-900 via-teal-950 to-slate-900 text-white rounded-2xl border border-teal-800/40 shadow-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
               <div>
-                <span className="px-2.5 py-0.5 rounded text-[10px] font-bold bg-teal-500/20 text-teal-300 border border-teal-500/30 uppercase tracking-wider">Board Intelligence Brief</span>
+                <span className="px-2.5 py-0.5 rounded text-[10px] font-bold bg-teal-500/20 text-teal-300 border border-teal-500/30 uppercase tracking-wider">Board Intelligence Brief &bull; {periodFilter}</span>
                 <h3 className="text-xl font-bold mt-1 text-white flex items-center gap-2">
                   <i className="fa-solid fa-shapes text-teal-400"></i> Executive Decision Infographics &amp; Corporate Health Matrix
                 </h3>
                 <p className="text-xs text-slate-300 mt-1">
-                  <strong>{infoData?.entity || 'ASPERION DIGITAL TECHNOLOGIES (OPC) PRIVATE LIMITED'}</strong> &bull; CIN: <span className="font-mono text-teal-300">U85500KA2026OPC222069</span> &bull; Director: <strong>Varadi Vijay</strong>
+                  <strong>{infoData?.entity?.name || 'ASPERION DIGITAL TECHNOLOGIES (OPC) PRIVATE LIMITED'}</strong> &bull; CIN: <span className="font-mono text-teal-300">{infoData?.entity?.cin || 'U85500KA2026OPC222069'}</span> &bull; Director: <strong>{infoData?.entity?.director || 'Varadi Vijay'}</strong>
                 </p>
               </div>
-              <div className="text-right p-3 bg-white/5 rounded-xl border border-white/10">
+              <button
+                type="button"
+                onClick={() => setShowHealthDetails((prev) => !prev)}
+                className="text-right p-3 bg-white/5 hover:bg-white/10 rounded-xl border border-white/10 transition"
+                title="Click to inspect composite score calculation"
+              >
                 <div className="text-[10px] text-teal-300 uppercase font-bold">Enterprise Health Composite Index</div>
                 <div className="text-2xl font-bold font-mono text-emerald-400 mt-0.5">
-                  {infoData?.composite_health_index?.score ?? 96.4} / 100
+                  {infoData?.composite_health_index ? `${infoData.composite_health_index.score} / 100` : 'Not available'}
                 </div>
                 <div className="text-[10px] text-slate-300">
-                  Grade: {infoData?.composite_health_index?.grade ?? 'Elite A+'}
+                  {infoData?.composite_health_index?.grade || 'Awaiting data'} &bull; <span className="underline">Details</span>
                 </div>
-              </div>
+              </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {(infoData?.key_infographics || [
-                { title: 'Rule of 40 SaaS Index', value: '58.5%', badge: 'Exceeds Benchmark', detail: '34.2% ARR Growth + 24.3% Operating Margin. Target > 40%.' },
-                { title: 'LTV : CAC Unit Economics', value: '1 : 5.2', badge: 'Top-Quartile', detail: 'Payback Period: 5.8 Months. Exceptionally capital-efficient.' },
-                { title: 'Zero-Trust Posture', value: '99.4%', badge: 'Zero Critical CVEs', detail: '100% Passkey/MFA adoption • CERT-In 6-Hour SLA verified.' },
-                { title: 'Talent Productivity', value: '₹28.5L / Head', badge: '+18.2% YoY', detail: '68.4% AI-assisted workflow automation multiplier.' },
-                { title: 'Statutory Compliance', value: '100.0%', badge: 'Zero Penalties', detail: 'MCA, GST, EPFO PF, PT & Secretarial clean ledger.' },
-                { title: 'Sprint Execution Ratio', value: '95.6%', badge: 'High Predictability', detail: 'Story points committed vs delivered completion velocity.' },
-              ]).map((card: any, idx: number) => (
-                <div key={idx} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="w-10 h-10 rounded-xl bg-teal-50 flex items-center justify-center text-teal-600 text-lg">
-                      <i className="fa-solid fa-chart-line"></i>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      {card.badge || card.status || 'Verified'}
-                    </span>
-                  </div>
-                  <div className="text-xs text-slate-400 font-semibold uppercase">{card.title || card.label}</div>
-                  <div className="text-2xl font-bold font-mono text-slate-900 mt-1">{card.value}</div>
-                  <div className="text-xs text-slate-500 mt-1.5 border-t pt-2">{card.detail || card.description}</div>
+            {showHealthDetails && infoData?.composite_health_index?.components && (
+              <div className="bg-white p-5 rounded-2xl border border-teal-200 shadow-sm space-y-3 text-xs">
+                <div className="font-bold text-slate-900 flex items-center justify-between">
+                  <span>Composite Index Calculation Breakdown</span>
+                  <span className="text-[11px] font-normal text-slate-500">{infoData.composite_health_index.calculation_method}</span>
                 </div>
-              ))}
-            </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {infoData.composite_health_index.components.map((c: any, idx: number) => (
+                    <div key={idx} className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                      <div className="font-bold text-slate-800">{c.name}</div>
+                      <div className="text-lg font-mono font-bold text-teal-700 mt-1">{c.score}% <span className="text-[10px] text-slate-400 font-normal">(wt {c.weight * 100}%)</span></div>
+                      <div className="text-[10px] text-slate-500 font-mono mt-0.5">Source: {c.source}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {!infoData?.key_infographics?.length ? (
+              <div className="bg-white p-8 rounded-2xl border border-dashed text-center text-xs text-slate-500">
+                Executive infographics data is currently unavailable. Click Refresh Feeds to retry.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {infoData.key_infographics.map((card: any, idx: number) => (
+                  <div key={idx} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition">
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="w-10 h-10 rounded-xl bg-teal-50 flex items-center justify-center text-teal-600 text-lg">
+                        <i className={card.icon || 'fa-solid fa-chart-line'}></i>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        {card.status || 'Verified'}
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-400 font-semibold uppercase">{card.title}</div>
+                    <div className="text-2xl font-bold font-mono text-slate-900 mt-1">{card.value}</div>
+                    <div className="text-xs text-slate-500 mt-1.5 border-t pt-2">{card.subtext}</div>
+                    {card.source && <div className="text-[10px] text-slate-400 font-mono mt-1">Source: {card.source}</div>}
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div className="p-5 bg-slate-900 text-white rounded-2xl border border-slate-800">
               <h4 className="font-bold text-sm text-cyan-300 mb-2 flex items-center gap-2">

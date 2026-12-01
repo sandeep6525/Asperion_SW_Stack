@@ -94,7 +94,7 @@ def test_message_posting_and_document_embed(db):
     posted_doc = post_channel_message(channel_id=ch.id, msg_in=doc_in, db=db)
     assert posted_doc.embed_type == "PURCHASE_ORDER"
     assert posted_doc.embed_id == 1
-    assert "AWS Cloud" in posted_doc.embed_title
+    assert "ADT/PO/" in posted_doc.embed_title
 
 def test_sentinel_bot_automated_trigger(db):
     """Test that posting /kpi or /status in a channel triggers an automated Sentinel Bot reply."""

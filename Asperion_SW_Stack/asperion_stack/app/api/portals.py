@@ -889,6 +889,8 @@ def signoff_client_milestone(milestone_id: int, req: ClientMilestoneSignoffReque
     milestone = db.query(ProjectMilestone).filter(ProjectMilestone.id == milestone_id).first()
     if not milestone:
         raise HTTPException(status_code=404, detail="Project milestone not found.")
+    if milestone.status in ["Client Approved", "Billed", "Approved"]:
+        raise HTTPException(status_code=400, detail=f"Milestone '{milestone.milestone_name}' is already signed off ({milestone.status}).")
 
     milestone.status = req.approval_status
     if req.approval_status == "Client Approved":
@@ -918,6 +920,8 @@ def review_client_change_request(cr_id: int, req: ClientChangeRequestReview, db:
     cr = db.query(ChangeRequest).filter(ChangeRequest.id == cr_id).first()
     if not cr:
         raise HTTPException(status_code=404, detail="Change request not found.")
+    if cr.status in ["Client Approved", "Rejected"]:
+        raise HTTPException(status_code=400, detail=f"Change request {cr.cr_number} is already '{cr.status}'.")
 
     if req.action.upper() == "APPROVE":
         cr.status = "Client Approved"

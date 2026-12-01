@@ -133,9 +133,9 @@ export default function App() {
       case 'hrms':
         return <HRMSView />;
       case 'pmo':
-        return <PMOView />;
+        return <PMOView persona={persona} />;
       case 'sdlc':
-        return <SDLCView />;
+        return <SDLCView persona={persona} />;
       case 'procurement':
         return <ProcurementView />;
       case 'guardrails':
@@ -153,23 +153,23 @@ export default function App() {
       case 'infrastructure':
         return <InfrastructureView />;
       case 'secops':
-        return <SecOpsView />;
+        return <SecOpsView persona={persona} />;
       case 'vault':
         return <VaultView />;
       case 'strategy':
-        return <StrategyView />;
+        return <StrategyView persona={persona} />;
       case 'analytics':
-        return <AnalyticsView />;
+        return <AnalyticsView persona={persona} />;
       case 'internal-support':
-        return <InternalSupportView />;
+        return <InternalSupportView persona={persona} />;
       case 'itsm':
-        return <ITSMView />;
+        return <ITSMView persona={persona} />;
       case 'teams':
         return <TeamsView persona={persona} />;
       case 'sharepoint':
         return <SharePointView />;
       case 'training':
-        return <TrainingView />;
+        return <TrainingView persona={persona} />;
 
       // 3 Dedicated Portals
       case 'portal-employee':

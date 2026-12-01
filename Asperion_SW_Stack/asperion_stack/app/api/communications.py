@@ -3,7 +3,12 @@ Asperion Enterprise OS - Comprehensive Internal Communications & Teams API
 Channels, Direct Messages, Threaded Messages, Document Embeds, Virtual Huddles & Sentinel AI Bot
 """
 import json
+import logging
+from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import HTMLResponse
+
+logger = logging.getLogger("asperion.communications")
 from sqlalchemy.orm import Session
 from typing import List, Optional, Dict, Any
 from datetime import datetime
@@ -53,6 +58,91 @@ def _serialize_message(msg: ChatMessage) -> MessageOut:
         reactions=_parse_reactions(msg.reactions_json),
         created_at=msg.created_at
     )
+
+def _resolve_system_document(db: Session, embed_type: str, embed_id: Optional[int]) -> tuple[str, str]:
+    if not embed_id:
+        raise HTTPException(status_code=400, detail="Attachment document ID is required.")
+    etype = embed_type.strip().upper()
+    if etype == "OFFER_LETTER":
+        doc = db.query(HRLetter).filter(HRLetter.id == embed_id).first()
+        if not doc:
+            raise HTTPException(status_code=404, detail="Attached HR Letter not found.")
+        code = getattr(doc, "letter_code", None) or f"HR-LTR-{doc.id}"
+        title = getattr(doc, "title", None) or getattr(doc, "letter_type", None) or "Official HR Letter"
+        return f"{code}: {title}", f"/api/v1/hrms/letters/{doc.id}/html"
+    if etype == "PURCHASE_ORDER":
+        po = db.query(PurchaseOrder).filter(PurchaseOrder.id == embed_id).first()
+        if not po:
+            raise HTTPException(status_code=404, detail="Attached Purchase Order not found.")
+        return f"{po.po_number}: {po.vendor_name}", f"/api/v1/portals/vendor/po/document?po_number={quote(po.po_number)}"
+    if etype == "INCIDENT_WAR_ROOM":
+        inc = db.query(SecurityIncident).filter(SecurityIncident.id == embed_id).first()
+        if not inc:
+            raise HTTPException(status_code=404, detail="Attached Security Incident not found.")
+        return f"{inc.incident_id}: {inc.title}", f"/api/v1/cybersecurity/cert-in-report/{quote(inc.incident_id)}"
+    if etype == "BOARD_RESOLUTION":
+        res = db.query(BoardResolution).filter(BoardResolution.id == embed_id).first()
+        if not res:
+            raise HTTPException(status_code=404, detail="Attached Board Resolution not found.")
+        return f"{res.resolution_number}: {res.title}", f"/api/v1/communications/documents/BOARD_RESOLUTION/{res.id}/html"
+    raise HTTPException(status_code=400, detail=f"Unsupported attachment type '{embed_type}'.")
+
+
+@router.get("/documents")
+def list_attachable_documents(db: Session = Depends(get_db)) -> List[Dict[str, Any]]:
+    docs: List[Dict[str, Any]] = []
+    for doc in db.query(HRLetter).order_by(HRLetter.id.asc()).limit(5).all():
+        code = getattr(doc, "letter_code", None) or f"HR-LTR-{doc.id}"
+        title = getattr(doc, "title", None) or getattr(doc, "letter_type", None) or "Official HR Letter"
+        docs.append({
+            "embed_type": "OFFER_LETTER",
+            "embed_id": doc.id,
+            "title": f"{code}: {title}",
+            "url": f"/api/v1/hrms/letters/{doc.id}/html",
+        })
+    for po in db.query(PurchaseOrder).order_by(PurchaseOrder.id.asc()).limit(5).all():
+        docs.append({
+            "embed_type": "PURCHASE_ORDER",
+            "embed_id": po.id,
+            "title": f"{po.po_number}: {po.vendor_name}",
+            "url": f"/api/v1/portals/vendor/po/document?po_number={quote(po.po_number)}",
+        })
+    for inc in db.query(SecurityIncident).order_by(SecurityIncident.id.asc()).limit(5).all():
+        docs.append({
+            "embed_type": "INCIDENT_WAR_ROOM",
+            "embed_id": inc.id,
+            "title": f"{inc.incident_id}: {inc.title}",
+            "url": f"/api/v1/cybersecurity/cert-in-report/{quote(inc.incident_id)}",
+        })
+    for res in db.query(BoardResolution).order_by(BoardResolution.id.asc()).limit(5).all():
+        docs.append({
+            "embed_type": "BOARD_RESOLUTION",
+            "embed_id": res.id,
+            "title": f"{res.resolution_number}: {res.title}",
+            "url": f"/api/v1/communications/documents/BOARD_RESOLUTION/{res.id}/html",
+        })
+    return docs
+
+
+@router.get("/documents/BOARD_RESOLUTION/{res_id}/html", response_class=HTMLResponse)
+def get_board_resolution_html(res_id: int, db: Session = Depends(get_db)):
+    res = db.query(BoardResolution).filter(BoardResolution.id == res_id).first()
+    if not res:
+        raise HTTPException(status_code=404, detail="Board resolution not found.")
+    return HTMLResponse(
+        f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>{res.resolution_number}</title>
+<style>body{{font-family:Segoe UI,Arial,sans-serif;padding:40px;background:#f8fafc;color:#0f172a;}}
+.card{{max-width:760px;margin:0 auto;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:32px;}}
+h1{{font-size:18px;margin:0 0 8px;}} .meta{{font-size:12px;color:#475569;margin-bottom:20px;}}
+</style></head><body><div class="card">
+<div class="meta">ASPERION DIGITAL TECHNOLOGIES (OPC) PRIVATE LIMITED &bull; CIN: U85500KA2026OPC222069</div>
+<h1>{res.resolution_number} &mdash; {res.title}</h1>
+<p><strong>Category:</strong> {getattr(res, 'category', 'Corporate Governance')} &bull; <strong>Status:</strong> {getattr(res, 'status', 'Passed')}</p>
+<p>{getattr(res, 'resolution_text', '') or getattr(res, 'summary', '') or 'Official Board Resolution recorded in Statutory Register.'}</p>
+</div></body></html>"""
+    )
+
 
 # 1. Communications Overview Metrics
 @router.get("/overview", response_model=CommunicationsOverviewOut)
@@ -154,34 +244,62 @@ def get_channel_messages(channel_id: int, db: Session = Depends(get_db)):
 
 @router.post("/channels/{channel_id}/messages", response_model=MessageOut)
 def post_channel_message(channel_id: int, msg_in: MessageCreate, db: Session = Depends(get_db)):
+    clean_content = (msg_in.content or "").strip()
+    has_embed = bool(msg_in.embed_type)
+    if not clean_content and not has_embed:
+        raise HTTPException(status_code=400, detail="Message content or a valid document attachment is required.")
+
     ch = db.query(ChatChannel).filter(ChatChannel.id == channel_id).first()
     if not ch:
         raise HTTPException(status_code=404, detail="Channel not found")
 
-    msg = ChatMessage(
-        channel_id=channel_id,
-        sender_name=msg_in.sender_name or "Director Varadi Vijay",
-        sender_email=msg_in.sender_email or "director@asperion.in",
-        sender_role=msg_in.sender_role or "Director & Founder",
-        content=msg_in.content,
-        message_type=msg_in.message_type,
-        embed_type=msg_in.embed_type,
-        embed_id=msg_in.embed_id,
-        embed_title=msg_in.embed_title,
-        embed_url=msg_in.embed_url,
-        parent_id=msg_in.parent_id,
-        reactions_json="{}"
-    )
-    db.add(msg)
-    db.commit()
-    db.refresh(msg)
+    resolved_embed_type = None
+    resolved_embed_id = None
+    resolved_embed_title = None
+    resolved_embed_url = None
+    if has_embed:
+        resolved_embed_title, resolved_embed_url = _resolve_system_document(db, msg_in.embed_type, msg_in.embed_id)
+        resolved_embed_type = msg_in.embed_type.strip().upper()
+        resolved_embed_id = msg_in.embed_id
+        if not clean_content:
+            clean_content = f"Shared system document: {resolved_embed_title}"
 
-    # Check for Sentinel Bot trigger: message starts with '/' or contains '@sentinel'
-    content_lower = msg_in.content.strip().lower()
-    if content_lower.startswith("/") or "@sentinel" in content_lower:
-        _handle_bot_response(channel_id, msg_in.content.strip(), msg_in.sender_name, db)
+    try:
+        msg = ChatMessage(
+            channel_id=channel_id,
+            sender_name=msg_in.sender_name or "Director Varadi Vijay",
+            sender_email=msg_in.sender_email or "director@asperion.in",
+            sender_role=msg_in.sender_role or "Director & Founder",
+            content=clean_content,
+            message_type="DOCUMENT_EMBED" if has_embed else (msg_in.message_type or "TEXT"),
+            embed_type=resolved_embed_type,
+            embed_id=resolved_embed_id,
+            embed_title=resolved_embed_title,
+            embed_url=resolved_embed_url,
+            parent_id=msg_in.parent_id,
+            reactions_json="{}"
+        )
+        db.add(msg)
+        db.commit()
+        db.refresh(msg)
 
-    return _serialize_message(msg)
+        # Check for Sentinel Bot trigger: message starts with '/' or contains '@sentinel'
+        content_lower = clean_content.lower()
+        if content_lower.startswith("/") or "@sentinel" in content_lower:
+            _handle_bot_response(channel_id, clean_content, msg_in.sender_name or "Director Varadi Vijay", db)
+
+        return _serialize_message(msg)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        db.rollback()
+        logger.exception("Failed to persist channel message for channel_id=%s: %s", channel_id, exc)
+        if "database is locked" in str(exc).lower():
+            raise HTTPException(
+                status_code=503,
+                detail="Database is locked by another process (such as DB Browser for SQLite). Commit or close it and retry.",
+            )
+        raise HTTPException(status_code=500, detail="Unable to save message. Please retry.")
 
 def _handle_bot_response(channel_id: int, raw_command: str, requester: str, db: Session):
     cmd = raw_command.replace("@sentinel", "").strip().lower()
@@ -429,5 +547,8 @@ def huddle_action(huddle_id: int, req: HuddleActionRequest, db: Session = Depend
 # 8. Direct Bot Command Dispatch
 @router.post("/bot/command")
 def execute_bot_command(req: SentinelBotCommandRequest, db: Session = Depends(get_db)):
+    ch = db.query(ChatChannel).filter(ChatChannel.id == req.channel_id).first()
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
     _handle_bot_response(req.channel_id, req.command, req.requester_name or "Director Varadi Vijay", db)
     return {"status": "success", "command": req.command, "channel_id": req.channel_id}

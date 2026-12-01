@@ -1,14 +1,15 @@
 """
 Asperion Enterprise OS - Internal Ticketing, Alerts & Notifications API Router
 """
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Header, status
 from sqlalchemy.orm import Session
-from sqlalchemy import func
+from sqlalchemy import func, text
 from typing import List, Optional
 from datetime import datetime
 import json
 
-from app.database import get_db
+from app.database import get_db, engine
+from app.api.auth import CORPORATE_USERS
 from app.models.ticketing_notifications import InternalTicket, SystemNotification, NotificationRule
 from app.schemas.ticketing_notifications import (
     InternalTicketCreate, InternalTicketUpdate, InternalTicketOut,
@@ -22,6 +23,114 @@ from app.engines.notification_engine import (
 )
 
 router = APIRouter(prefix="/internal-support", tags=["Internal Service Desk & Notification Bus"])
+
+SUPPORT_MANAGER_ROLES = {"DIRECTOR", "HR_HEAD", "DELIVERY_HEAD", "SOC_LEAD", "FINANCE_HEAD", "ADMIN"}
+EXTERNAL_ROLES = {"CLIENT", "VENDOR"}
+
+
+def _ensure_support_audit_table():
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "CREATE TABLE IF NOT EXISTS internal_support_audit_logs ("
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "actor_name TEXT NOT NULL, "
+                "actor_role TEXT NOT NULL, "
+                "action TEXT NOT NULL, "
+                "entity_code TEXT NOT NULL, "
+                "details TEXT NOT NULL, "
+                "created_at DATETIME NOT NULL)"
+            )
+        )
+
+
+try:
+    _ensure_support_audit_table()
+except Exception:
+    pass
+
+
+def _resolve_actor(
+    authorization: Optional[str] = Header(None),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+) -> dict:
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization.replace("Bearer ", "").strip()
+        for user in CORPORATE_USERS.values():
+            if user["id"] in token:
+                return user
+    if x_user_email:
+        u = CORPORATE_USERS.get(x_user_email.lower().strip())
+        if u:
+            return u
+    return CORPORATE_USERS["director@asperion.in"]
+
+
+def _require_internal_user(actor: dict):
+    if not isinstance(actor, dict):
+        return
+    if actor.get("role") in EXTERNAL_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="External users are not authorized to access Internal Service Desk.",
+        )
+
+
+def _require_support_manager(actor: dict):
+    if not isinstance(actor, dict):
+        return
+    _require_internal_user(actor)
+    if actor.get("role") not in SUPPORT_MANAGER_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Role '{actor.get('role')}' is not authorized to reassign, update status, or sync system alerts.",
+        )
+
+
+def _record_support_audit(db: Session, actor: dict, action: str, entity_code: str, details: str):
+    safe_actor = actor if isinstance(actor, dict) else {"name": "System", "role": "DIRECTOR"}
+    db.execute(
+        text(
+            "INSERT INTO internal_support_audit_logs (actor_name, actor_role, action, entity_code, details, created_at) "
+            "VALUES (:actor_name, :actor_role, :action, :entity_code, :details, :created_at)"
+        ),
+        {
+            "actor_name": safe_actor.get("name", "System"),
+            "actor_role": safe_actor.get("role", "SYSTEM"),
+            "action": action,
+            "entity_code": entity_code,
+            "details": details,
+            "created_at": datetime.utcnow(),
+        },
+    )
+
+
+@router.get("/audit-logs")
+def list_support_audit_logs(
+    limit: int = Query(30, ge=1, le=200),
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    _require_internal_user(actor)
+    rows = db.execute(
+        text(
+            "SELECT id, actor_name, actor_role, action, entity_code, details, created_at "
+            "FROM internal_support_audit_logs ORDER BY id DESC LIMIT :limit"
+        ),
+        {"limit": limit},
+    ).fetchall()
+    return [
+        {
+            "id": r[0],
+            "actor_name": r[1],
+            "actor_role": r[2],
+            "action": r[3],
+            "entity_code": r[4],
+            "details": r[5],
+            "created_at": r[6],
+        }
+        for r in rows
+    ]
 
 # -----------------------------------------------------------------------------
 # INTERNAL TICKETING SYSTEM
@@ -108,31 +217,44 @@ def get_internal_ticket(ticket_id: int, db: Session = Depends(get_db)):
     return ticket
 
 @router.patch("/tickets/{ticket_id}", response_model=InternalTicketOut)
-def update_internal_ticket(ticket_id: int, update_in: InternalTicketUpdate, db: Session = Depends(get_db)):
+def update_internal_ticket(
+    ticket_id: int,
+    update_in: InternalTicketUpdate,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
     """
     Updates ticket status, assignee, resolution, and satisfaction rating.
     """
+    _require_support_manager(actor)
     ticket = db.query(InternalTicket).filter(InternalTicket.id == ticket_id).first()
     if not ticket:
         raise HTTPException(status_code=404, detail="Internal ticket not found")
 
     if update_in.status:
         ticket.status = update_in.status
-        if update_in.status == "Resolved" and not ticket.resolved_at:
+        if update_in.status in ("Resolved", "Closed") and not ticket.resolved_at:
             ticket.resolved_at = datetime.utcnow()
             if ticket.target_resolution_at and ticket.resolved_at > ticket.target_resolution_at:
                 ticket.sla_breached = True
 
-    if update_in.assigned_to:
+    if update_in.assigned_to is not None:
         ticket.assigned_to = update_in.assigned_to
     if update_in.assigned_department:
         ticket.assigned_department = update_in.assigned_department
-    if update_in.resolution_summary:
+    if update_in.resolution_summary is not None:
         ticket.resolution_summary = update_in.resolution_summary
     if update_in.satisfaction_score is not None:
         ticket.satisfaction_score = update_in.satisfaction_score
 
     ticket.updated_at = datetime.utcnow()
+    _record_support_audit(
+        db,
+        actor,
+        "UPDATE_TICKET",
+        ticket.ticket_number,
+        f"Status: {ticket.status}, Assignee: {ticket.assigned_to or 'Unassigned'}",
+    )
     db.commit()
     db.refresh(ticket)
     return ticket
@@ -338,9 +460,15 @@ def get_active_alert_banner(db: Session = Depends(get_db)):
     )
 
 @router.post("/sync-alerts")
-def trigger_sync_alerts(db: Session = Depends(get_db)):
+def trigger_sync_alerts(
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
     """
     Triggers automated scan and creation of active alerts.
     """
+    _require_support_manager(actor)
     created = scan_and_sync_system_alerts(db)
-    return {"status": "success", "created_alerts_count": created}
+    _record_support_audit(db, actor, "SYNC_ALERTS", "SYSTEM_ALERTS", f"Synchronized system alerts ({created} new alerts).")
+    db.commit()
+    return {"status": "success", "created_alerts_count": created, "synced_at": datetime.utcnow().isoformat() + "Z"}

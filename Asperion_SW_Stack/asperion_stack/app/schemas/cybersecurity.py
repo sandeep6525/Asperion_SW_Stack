@@ -9,6 +9,7 @@ from pydantic import BaseModel
 class IncidentCreate(BaseModel):
     title: str
     category: str = "Unauthorized Access Attempt"
+    severity: Optional[str] = None
     affected_systems: str = "AWS VPC / Cloud Infrastructure"
     data_classification: str = "Confidential"
     is_customer_facing: bool = False
@@ -49,7 +50,8 @@ class IncidentOut(BaseModel):
         from_attributes = True
 
 class IncidentStatusUpdate(BaseModel):
-    status: str # Triage, Contained, Eradicated, Recovered, Closed
+    status: str # Open, Triage, Investigating, Contained, Eradicated, Recovered, Closed
+    incident_commander: Optional[str] = None
     containment_summary: Optional[str] = None
     root_cause_analysis: Optional[str] = None
     lessons_learned: Optional[str] = None

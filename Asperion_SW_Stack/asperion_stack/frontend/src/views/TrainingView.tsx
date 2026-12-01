@@ -17,6 +17,7 @@ import {
   trainingApi,
   TrainingAcademyOverview,
   TrainingTrack,
+  TrainingSubcategory,
   TrainingModule,
   TrainingMaterial,
   TrainingEnrollment,
@@ -24,6 +25,21 @@ import {
   LearningIntelligenceData,
   QuizResult,
 } from '../services/trainingApi';
+
+interface TrainingViewProps {
+  persona?: string;
+}
+
+const PERSONA_CONTEXT: Record<string, { name: string; email: string; role: string; department: string; isManager: boolean }> = {
+  'director@asperion.in': { name: 'Varadi Vijay', email: 'director@asperion.in', role: 'DIRECTOR', department: 'Executive & Strategy', isManager: true },
+  'hr@asperion.in': { name: 'People Operations Lead', email: 'hr@asperion.in', role: 'HR_HEAD', department: 'HR & Talent', isManager: true },
+  'delivery@asperion.in': { name: 'PMO Delivery Lead', email: 'delivery@asperion.in', role: 'DELIVERY_HEAD', department: 'PMO & Delivery', isManager: true },
+  'soc@asperion.in': { name: 'CISO / SOC Lead', email: 'soc@asperion.in', role: 'SOC_LEAD', department: 'Cybersecurity', isManager: true },
+  'finance@asperion.in': { name: 'Finance Head', email: 'finance@asperion.in', role: 'FINANCE_HEAD', department: 'Finance & Ops', isManager: true },
+  'employee@asperion.in': { name: 'Arjun Sharma', email: 'employee@asperion.in', role: 'EMPLOYEE', department: 'Engineering', isManager: false },
+  'client@zenith.com': { name: 'David Vance', email: 'client@zenith.com', role: 'CLIENT', department: 'External', isManager: false },
+  'vendor@nexuscables.in': { name: 'Rajesh Gupta', email: 'vendor@nexuscables.in', role: 'VENDOR', department: 'External', isManager: false },
+};
 
 type TabId = 'tracks' | 'catalog' | 'materials' | 'my-learning' | 'compliance' | 'analytics';
 
@@ -47,12 +63,17 @@ const DOC_TYPE_STYLES: Record<string, string> = {
 
 const PIE_COLORS = ['#10b981', '#3b82f6', '#8b5cf6', '#06b6d4', '#f59e0b'];
 
-export const TrainingView: React.FC = () => {
+export const TrainingView: React.FC<TrainingViewProps> = ({ persona = 'director@asperion.in' }) => {
+  const currentUser = PERSONA_CONTEXT[persona] || PERSONA_CONTEXT['director@asperion.in'];
+
   const [activeTab, setActiveTab] = useState<TabId>('tracks');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [debouncedQuery, setDebouncedQuery] = useState<string>('');
   const [deptFilter, setDeptFilter] = useState<string>('All');
   const [selectedTrackId, setSelectedTrackId] = useState<number | null>(null);
+  const [selectedSubcategoryId, setSelectedSubcategoryId] = useState<number | null>(null);
+  const [includeArchived, setIncludeArchived] = useState<boolean>(false);
+  const [expandedTrackIds, setExpandedTrackIds] = useState<Record<number, boolean>>({});
 
   const [overview, setOverview] = useState<TrainingAcademyOverview | null>(null);
   const [tracks, setTracks] = useState<TrainingTrack[]>([]);
@@ -80,6 +101,7 @@ export const TrainingView: React.FC = () => {
 
   const [addMaterialOpen, setAddMaterialOpen] = useState<boolean>(false);
   const [savingMaterial, setSavingMaterial] = useState<boolean>(false);
+  const [uploadingFile, setUploadingFile] = useState<boolean>(false);
   const [materialForm, setMaterialForm] = useState({
     title: '',
     material_code: '',
@@ -87,8 +109,9 @@ export const TrainingView: React.FC = () => {
     department: 'Engineering',
     target_role: 'All Roles',
     doc_type: 'HANDBOOK',
-    reading_time_mins: 25,
+    reading_time_mins: 20,
     access_level: 'Internal Authenticated',
+    external_link: '',
     summary: '',
     content: '',
     linked_module_code: '',
@@ -96,11 +119,15 @@ export const TrainingView: React.FC = () => {
   });
 
   const [createModuleOpen, setCreateModuleOpen] = useState<boolean>(false);
+  const [editingModuleId, setEditingModuleId] = useState<number | null>(null);
   const [savingModule, setSavingModule] = useState<boolean>(false);
+  const [enrollingModuleId, setEnrollingModuleId] = useState<number | null>(null);
   const [moduleForm, setModuleForm] = useState({
     title: '',
     module_code: '',
     track_id: '' as string,
+    subcategory_id: '' as string,
+    sort_order: 1,
     category: 'Technical Onboarding',
     department: 'Engineering',
     duration_hours: 2.0,
@@ -110,6 +137,35 @@ export const TrainingView: React.FC = () => {
     lesson_content: '',
     policy_reference: 'Asperion Governance & ISO 9001 Clause 7.2',
     passing_score_pct: 80,
+  });
+
+  const [trackModalOpen, setTrackModalOpen] = useState<boolean>(false);
+  const [editingTrackId, setEditingTrackId] = useState<number | null>(null);
+  const [savingTrack, setSavingTrack] = useState<boolean>(false);
+  const [trackForm, setTrackForm] = useState({
+    track_code: '',
+    name: '',
+    target_department: 'Engineering',
+    target_roles: 'Software Engineer, DevOps',
+    min_training_hours: 16,
+    max_training_hours: 40,
+    min_passing_score_pct: 80,
+    description: '',
+    is_mandatory_for_probation: true,
+    is_active: true,
+  });
+
+  const [subModalOpen, setSubModalOpen] = useState<boolean>(false);
+  const [editingSubId, setEditingSubId] = useState<number | null>(null);
+  const [savingSub, setSavingSub] = useState<boolean>(false);
+  const [subForm, setSubForm] = useState({
+    track_id: 0,
+    code: '',
+    name: '',
+    description: '',
+    sort_order: 1,
+    is_required: true,
+    estimated_hours: 4,
   });
 
   const showFeedback = (type: 'success' | 'error', message: string) => {
@@ -141,13 +197,19 @@ export const TrainingView: React.FC = () => {
     setError(null);
     try {
       if (activeTab === 'tracks') {
-        const data = await trainingApi.getTracks({ query: debouncedQuery, department: deptFilter });
+        const data = await trainingApi.getTracks({
+          query: debouncedQuery,
+          department: deptFilter,
+          include_archived: includeArchived,
+        });
         setTracks(data);
       } else if (activeTab === 'catalog') {
         const data = await trainingApi.getModules({
           query: debouncedQuery,
           department: deptFilter,
           track_id: selectedTrackId || undefined,
+          subcategory_id: selectedSubcategoryId || undefined,
+          include_archived: includeArchived,
         });
         setModules(data);
       } else if (activeTab === 'materials') {
@@ -166,7 +228,7 @@ export const TrainingView: React.FC = () => {
     } finally {
       setLoadingTab(false);
     }
-  }, [activeTab, debouncedQuery, deptFilter, selectedTrackId]);
+  }, [activeTab, debouncedQuery, deptFilter, selectedTrackId, selectedSubcategoryId, includeArchived]);
 
   useEffect(() => {
     loadOverview();
@@ -180,9 +242,18 @@ export const TrainingView: React.FC = () => {
   const minHoursLabel = tracks.length > 0 ? Math.min(...tracks.map((t) => t.min_training_hours)).toFixed(1) : '16.0';
   const maxHoursLabel = tracks.length > 0 ? Math.max(...tracks.map((t) => t.max_training_hours)).toFixed(1) : '40.0';
 
-  const handleViewTrackModules = (trackId: number) => {
+  const handleViewTrackModules = (trackId: number, subcategoryId?: number) => {
     setSelectedTrackId(trackId);
+    setSelectedSubcategoryId(subcategoryId ?? null);
     setActiveTab('catalog');
+  };
+
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setDebouncedQuery('');
+    setDeptFilter('All');
+    setSelectedTrackId(null);
+    setSelectedSubcategoryId(null);
   };
 
   const handleOpenCourse = async (moduleId: number, enrollmentId?: number) => {
@@ -195,19 +266,23 @@ export const TrainingView: React.FC = () => {
   };
 
   const handleQuickEnroll = async (mod: TrainingModule) => {
+    if (enrollingModuleId === mod.id) return;
+    setEnrollingModuleId(mod.id);
     try {
       await trainingApi.enroll({
-        employee_name: 'Varadi Vijay',
-        employee_email: 'director@asperion.in',
-        employee_role: 'Director & Founder',
-        department: mod.department || 'Executive & Strategy',
+        employee_name: currentUser.name,
+        employee_email: currentUser.email,
+        employee_role: currentUser.role,
+        department: mod.department || currentUser.department,
         module_id: mod.id,
       });
-      showFeedback('success', `Enrolled in "${mod.title}". Switched to My Enrolled Courses.`);
+      showFeedback('success', `Enrolled ${currentUser.name} in "${mod.title}". Switched to My Enrolled Courses.`);
       await loadOverview();
       setActiveTab('my-learning');
     } catch (err: any) {
       showFeedback('error', err?.response?.data?.detail || 'Enrollment failed.');
+    } finally {
+      setEnrollingModuleId(null);
     }
   };
 
@@ -249,7 +324,7 @@ export const TrainingView: React.FC = () => {
     setSummaryModalOpen(true);
     setLoadingSummary(true);
     try {
-      const data = await trainingApi.getEmployeeSummary('siddharth.kulkarni@asperion.in');
+      const data = await trainingApi.getEmployeeSummary(currentUser.email);
       setEmployeeSummary(data);
     } catch (err: any) {
       showFeedback('error', err?.response?.data?.detail || 'Failed to load probation & certificate summary.');
@@ -267,17 +342,49 @@ export const TrainingView: React.FC = () => {
     }
   };
 
+  const handleMaterialFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const allowed = ['.pdf', '.md', '.txt', '.docx', '.xlsx', '.png', '.jpg', '.jpeg'];
+    const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+    if (!allowed.includes(ext)) {
+      showFeedback('error', `Unsupported file type '${ext}'. Allowed: ${allowed.join(', ')}`);
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      showFeedback('error', 'File exceeds the 10 MB maximum upload limit.');
+      e.target.value = '';
+      return;
+    }
+    setUploadingFile(true);
+    try {
+      const res = await trainingApi.uploadMaterialFile(file, currentUser.email);
+      setMaterialForm((prev) => ({ ...prev, external_link: res.url }));
+      showFeedback('success', `Uploaded "${res.filename}" (${Math.round(res.size_bytes / 1024)} KB).`);
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'File upload failed.');
+    } finally {
+      setUploadingFile(false);
+    }
+  };
+
   const handleCreateMaterial = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingMaterial) return;
     setSavingMaterial(true);
     try {
-      await trainingApi.createMaterial({
-        ...materialForm,
-        reading_time_mins: Number(materialForm.reading_time_mins) || 25,
-        material_code: materialForm.material_code || undefined,
-        linked_module_code: materialForm.linked_module_code || undefined,
-        linked_sop_code: materialForm.linked_sop_code || undefined,
-      });
+      await trainingApi.createMaterial(
+        {
+          ...materialForm,
+          reading_time_mins: Number(materialForm.reading_time_mins) || 20,
+          material_code: materialForm.material_code || undefined,
+          linked_module_code: materialForm.linked_module_code || undefined,
+          linked_sop_code: materialForm.linked_sop_code || undefined,
+          external_link: materialForm.external_link || undefined,
+        },
+        currentUser.email
+      );
       setAddMaterialOpen(false);
       setMaterialForm({
         title: '',
@@ -286,8 +393,9 @@ export const TrainingView: React.FC = () => {
         department: 'Engineering',
         target_role: 'All Roles',
         doc_type: 'HANDBOOK',
-        reading_time_mins: 25,
+        reading_time_mins: 20,
         access_level: 'Internal Authenticated',
+        external_link: '',
         summary: '',
         content: '',
         linked_module_code: '',
@@ -304,40 +412,231 @@ export const TrainingView: React.FC = () => {
     }
   };
 
-  const handleCreateModule = async (e: React.FormEvent) => {
+  const openCreateModuleModal = (prefillTrackId?: number, prefillSubId?: number) => {
+    setEditingModuleId(null);
+    setModuleForm({
+      title: '',
+      module_code: '',
+      track_id: prefillTrackId ? String(prefillTrackId) : '',
+      subcategory_id: prefillSubId ? String(prefillSubId) : '',
+      sort_order: 1,
+      category: 'Technical Onboarding',
+      department: 'Engineering',
+      duration_hours: 2.0,
+      level: 'Foundational (Day 1-7)',
+      is_mandatory: true,
+      learning_objectives: '',
+      lesson_content: '',
+      policy_reference: 'Asperion Governance & ISO 9001 Clause 7.2',
+      passing_score_pct: 80,
+    });
+    setCreateModuleOpen(true);
+  };
+
+  const openEditModuleModal = (m: TrainingModule) => {
+    setEditingModuleId(m.id);
+    setModuleForm({
+      title: m.title,
+      module_code: m.module_code,
+      track_id: m.track_id ? String(m.track_id) : '',
+      subcategory_id: m.subcategory_id ? String(m.subcategory_id) : '',
+      sort_order: m.sort_order ?? 1,
+      category: m.category,
+      department: m.department,
+      duration_hours: m.duration_hours,
+      level: m.level || 'Foundational (Day 1-7)',
+      is_mandatory: Boolean(m.is_mandatory),
+      learning_objectives: m.learning_objectives,
+      lesson_content: m.lesson_content,
+      policy_reference: m.policy_reference || 'Asperion Governance & ISO 9001 Clause 7.2',
+      passing_score_pct: m.passing_score_pct || 80,
+    });
+    setCreateModuleOpen(true);
+  };
+
+  const handleSaveModule = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingModule) return;
     setSavingModule(true);
+    const payload = {
+      ...moduleForm,
+      track_id: moduleForm.track_id ? Number(moduleForm.track_id) : undefined,
+      subcategory_id: moduleForm.subcategory_id ? Number(moduleForm.subcategory_id) : undefined,
+      module_code: moduleForm.module_code || undefined,
+      sort_order: Number(moduleForm.sort_order) || 1,
+      duration_hours: Number(moduleForm.duration_hours) || 2.0,
+      passing_score_pct: Number(moduleForm.passing_score_pct) || 80,
+    };
     try {
-      await trainingApi.createModule({
-        ...moduleForm,
-        track_id: moduleForm.track_id ? Number(moduleForm.track_id) : undefined,
-        module_code: moduleForm.module_code || undefined,
-        duration_hours: Number(moduleForm.duration_hours) || 2.0,
-        passing_score_pct: Number(moduleForm.passing_score_pct) || 80,
-      });
+      if (editingModuleId) {
+        await trainingApi.updateModule(editingModuleId, payload, currentUser.email);
+        showFeedback('success', 'Training module updated successfully.');
+      } else {
+        await trainingApi.createModule(payload, currentUser.email);
+        showFeedback('success', 'Training module created and added to Course Catalog.');
+      }
       setCreateModuleOpen(false);
-      setModuleForm({
-        title: '',
-        module_code: '',
-        track_id: '',
-        category: 'Technical Onboarding',
-        department: 'Engineering',
-        duration_hours: 2.0,
-        level: 'Foundational (Day 1-7)',
-        is_mandatory: true,
-        learning_objectives: '',
-        lesson_content: '',
-        policy_reference: 'Asperion Governance & ISO 9001 Clause 7.2',
-        passing_score_pct: 80,
-      });
-      showFeedback('success', 'Training module created and added to Course Catalog.');
+      setEditingModuleId(null);
       await loadOverview();
       if (activeTab === 'catalog') await loadTabData();
       else setActiveTab('catalog');
     } catch (err: any) {
-      showFeedback('error', err?.response?.data?.detail || 'Failed to create training module.');
+      showFeedback('error', err?.response?.data?.detail || 'Failed to save training module.');
     } finally {
       setSavingModule(false);
+    }
+  };
+
+  const handleToggleArchiveModule = async (moduleId: number) => {
+    try {
+      const updated = await trainingApi.toggleArchiveModule(moduleId, currentUser.email);
+      showFeedback('success', updated.is_archived ? `Module ${updated.module_code} archived.` : `Module ${updated.module_code} restored.`);
+      await Promise.all([loadOverview(), loadTabData()]);
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'Failed to update module status.');
+    }
+  };
+
+  const openTrackModal = (t?: TrainingTrack) => {
+    if (t) {
+      setEditingTrackId(t.id);
+      setTrackForm({
+        track_code: t.track_code,
+        name: t.name,
+        target_department: t.target_department,
+        target_roles: t.target_roles,
+        min_training_hours: t.min_training_hours,
+        max_training_hours: t.max_training_hours,
+        min_passing_score_pct: t.min_passing_score_pct,
+        description: t.description,
+        is_mandatory_for_probation: t.is_mandatory_for_probation,
+        is_active: t.is_active ?? true,
+      });
+    } else {
+      setEditingTrackId(null);
+      setTrackForm({
+        track_code: '',
+        name: '',
+        target_department: 'Engineering',
+        target_roles: 'Software Engineer, DevOps',
+        min_training_hours: 16,
+        max_training_hours: 40,
+        min_passing_score_pct: 80,
+        description: '',
+        is_mandatory_for_probation: true,
+        is_active: true,
+      });
+    }
+    setTrackModalOpen(true);
+  };
+
+  const handleSaveTrack = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingTrack) return;
+    if (Number(trackForm.min_training_hours) > Number(trackForm.max_training_hours)) {
+      showFeedback('error', 'Minimum mandatory hours cannot exceed maximum recommended hours.');
+      return;
+    }
+    setSavingTrack(true);
+    try {
+      if (editingTrackId) {
+        await trainingApi.updateTrack(editingTrackId, trackForm, currentUser.email);
+        showFeedback('success', `Curriculum track ${trackForm.track_code} updated.`);
+      } else {
+        await trainingApi.createTrack(trackForm, currentUser.email);
+        showFeedback('success', `Curriculum track ${trackForm.track_code} created.`);
+      }
+      setTrackModalOpen(false);
+      await Promise.all([loadOverview(), loadTabData()]);
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'Failed to save curriculum track.');
+    } finally {
+      setSavingTrack(false);
+    }
+  };
+
+  const handleToggleArchiveTrack = async (trackId: number) => {
+    try {
+      const updated = await trainingApi.toggleArchiveTrack(trackId, currentUser.email);
+      showFeedback('success', updated.is_active ? `Track ${updated.track_code} restored.` : `Track ${updated.track_code} archived.`);
+      await Promise.all([loadOverview(), loadTabData()]);
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'Failed to archive track.');
+    }
+  };
+
+  const openSubcategoryModal = (trackId: number, sub?: TrainingSubcategory) => {
+    if (sub) {
+      setEditingSubId(sub.id);
+      setSubForm({
+        track_id: sub.track_id,
+        code: sub.code,
+        name: sub.name,
+        description: sub.description || '',
+        sort_order: sub.sort_order || 1,
+        is_required: sub.is_required,
+        estimated_hours: sub.estimated_hours || 4,
+      });
+    } else {
+      setEditingSubId(null);
+      const track = tracks.find((t) => t.id === trackId);
+      const nextOrd = (track?.subcategories?.length || 0) + 1;
+      setSubForm({
+        track_id: trackId,
+        code: `SUB-${(track?.track_code || 'TRK').replace('TRACK-', '')}-${String(nextOrd).padStart(2, '0')}`,
+        name: '',
+        description: '',
+        sort_order: nextOrd,
+        is_required: true,
+        estimated_hours: 4,
+      });
+    }
+    setSubModalOpen(true);
+  };
+
+  const handleSaveSubcategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingSub) return;
+    setSavingSub(true);
+    try {
+      if (editingSubId) {
+        await trainingApi.updateSubcategory(editingSubId, subForm, currentUser.email);
+        showFeedback('success', `Subcategory ${subForm.code} updated.`);
+      } else {
+        await trainingApi.createSubcategory(subForm, currentUser.email);
+        showFeedback('success', `Subcategory ${subForm.code} added to track.`);
+      }
+      setSubModalOpen(false);
+      await Promise.all([loadOverview(), loadTabData()]);
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'Failed to save subcategory.');
+    } finally {
+      setSavingSub(false);
+    }
+  };
+
+  const handleMoveSubcategory = async (track: TrainingTrack, subId: number, direction: -1 | 1) => {
+    const subs = [...(track.subcategories || [])];
+    const idx = subs.findIndex((s) => s.id === subId);
+    const targetIdx = idx + direction;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= subs.length) return;
+    const [item] = subs.splice(idx, 1);
+    subs.splice(targetIdx, 0, item);
+    try {
+      await trainingApi.reorderSubcategories(track.id, subs.map((s) => s.id), currentUser.email);
+      await loadTabData();
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'Failed to reorder subcategories.');
+    }
+  };
+
+  const handleToggleArchiveSubcategory = async (subId: number) => {
+    try {
+      const updated = await trainingApi.toggleArchiveSubcategory(subId, currentUser.email);
+      showFeedback('success', updated.is_archived ? `Subcategory ${updated.code} archived.` : `Subcategory ${updated.code} restored.`);
+      await Promise.all([loadOverview(), loadTabData()]);
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'Failed to update subcategory.');
     }
   };
 
@@ -471,13 +770,17 @@ export const TrainingView: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
                 onClick={() => setAddMaterialOpen(true)}
-                className="w-full px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs rounded-lg transition shadow-sm flex items-center justify-center gap-1.5"
+                disabled={!currentUser.isManager}
+                title={currentUser.isManager ? 'Publish new training material or playbook' : 'Restricted to Director, HR, Delivery, Finance, or SecOps Leads'}
+                className="w-full px-3 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold text-xs rounded-lg transition shadow-sm flex items-center justify-center gap-1.5"
               >
                 <i className="fa-solid fa-plus-circle" /> Add Material
               </button>
               <button
-                onClick={() => setCreateModuleOpen(true)}
-                className="w-full px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs rounded-lg transition shadow-sm flex items-center justify-center gap-1.5"
+                onClick={() => openCreateModuleModal()}
+                disabled={!currentUser.isManager}
+                title={currentUser.isManager ? 'Create new training module' : 'Restricted to Director, HR, Delivery, Finance, or SecOps Leads'}
+                className="w-full px-3 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold text-xs rounded-lg transition shadow-sm flex items-center justify-center gap-1.5"
               >
                 <i className="fa-solid fa-book-medical" /> Create Module
               </button>
@@ -493,7 +796,11 @@ export const TrainingView: React.FC = () => {
 
         {/* 6 KPI Metric Cards */}
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <button
+            type="button"
+            onClick={() => setActiveTab('tracks')}
+            className="text-left bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:border-amber-300 transition"
+          >
             <div className="flex items-center justify-between text-slate-400 mb-1">
               <span className="text-[10px] font-bold uppercase tracking-wider">Curriculum Tracks</span>
               <i className="fa-solid fa-route text-amber-500" />
@@ -502,9 +809,13 @@ export const TrainingView: React.FC = () => {
               {loadingOverview ? '...' : overview?.total_tracks ?? 0}
             </div>
             <div className="text-[10px] text-slate-500 mt-0.5">Role Pathways</div>
-          </div>
+          </button>
 
-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <button
+            type="button"
+            onClick={() => setActiveTab('catalog')}
+            className="text-left bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:border-blue-300 transition"
+          >
             <div className="flex items-center justify-between text-slate-400 mb-1">
               <span className="text-[10px] font-bold uppercase tracking-wider">Training Modules</span>
               <i className="fa-solid fa-book-bookmark text-blue-500" />
@@ -513,9 +824,13 @@ export const TrainingView: React.FC = () => {
               {loadingOverview ? '...' : overview?.total_modules ?? 0}
             </div>
             <div className="text-[10px] text-slate-500 mt-0.5">Lessons &amp; Quizzes</div>
-          </div>
+          </button>
 
-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <button
+            type="button"
+            onClick={() => setActiveTab('materials')}
+            className="text-left bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:border-emerald-300 transition"
+          >
             <div className="flex items-center justify-between text-slate-400 mb-1">
               <span className="text-[10px] font-bold uppercase tracking-wider">Materials &amp; Playbooks</span>
               <i className="fa-solid fa-book-journal-whills text-emerald-500" />
@@ -524,7 +839,7 @@ export const TrainingView: React.FC = () => {
               {loadingOverview ? '...' : overview?.total_materials ?? 0}
             </div>
             <div className="text-[10px] text-slate-500 mt-0.5">Handbooks &amp; SOPs</div>
-          </div>
+          </button>
 
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
             <div className="flex items-center justify-between text-slate-400 mb-1">
@@ -544,7 +859,11 @@ export const TrainingView: React.FC = () => {
             <div className="text-[10px] text-slate-500 mt-0.5">Advanced Mastery Cap</div>
           </div>
 
-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <button
+            type="button"
+            onClick={() => setActiveTab('analytics')}
+            className="text-left bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:border-amber-300 transition"
+          >
             <div className="flex items-center justify-between text-slate-400 mb-1">
               <span className="text-[10px] font-bold uppercase tracking-wider">Hours Delivered</span>
               <i className="fa-solid fa-award text-amber-500" />
@@ -553,7 +872,7 @@ export const TrainingView: React.FC = () => {
               {loadingOverview ? '...' : (overview?.total_learning_hours_delivered ?? 0).toFixed(1)}
             </div>
             <div className="text-[10px] text-slate-500 mt-0.5">Completed Learnings</div>
-          </div>
+          </button>
         </div>
 
         {/* Interactive Filter & Sub-Nav Bar */}
@@ -598,6 +917,7 @@ export const TrainingView: React.FC = () => {
             <select
               value={deptFilter}
               onChange={(e) => setDeptFilter(e.target.value)}
+              aria-label="Filter by department"
               className="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50 text-slate-700 font-medium"
             >
               {DEPARTMENTS.map((dept) => (
@@ -606,17 +926,36 @@ export const TrainingView: React.FC = () => {
                 </option>
               ))}
             </select>
+            {(searchQuery || deptFilter !== 'All' || selectedTrackId || selectedSubcategoryId) && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition whitespace-nowrap"
+                title="Reset all filters"
+              >
+                Reset
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Active Track Filter Chip */}
-        {activeTab === 'catalog' && activeTrackFilter && (
+        {/* Active Track / Subcategory Filter Chip */}
+        {activeTab === 'catalog' && (activeTrackFilter || selectedSubcategoryId) && (
           <div className="flex items-center justify-between bg-amber-50 border border-amber-200 px-4 py-2 rounded-xl text-xs text-amber-900">
             <span>
-              Filtering Course Catalog by Track: <strong className="font-mono">{activeTrackFilter.track_code}</strong> &mdash; {activeTrackFilter.name}
+              Filtering Course Catalog
+              {activeTrackFilter && (
+                <>
+                  {' '}by Track: <strong className="font-mono">{activeTrackFilter.track_code}</strong> &mdash; {activeTrackFilter.name}
+                </>
+              )}
+              {selectedSubcategoryId && ' (Subcategory filter active)'}
             </span>
             <button
-              onClick={() => setSelectedTrackId(null)}
+              onClick={() => {
+                setSelectedTrackId(null);
+                setSelectedSubcategoryId(null);
+              }}
               className="px-2.5 py-1 bg-white border border-amber-300 rounded-lg text-[11px] font-bold text-amber-800 hover:bg-amber-100"
             >
               Show All Modules
@@ -653,64 +992,213 @@ export const TrainingView: React.FC = () => {
           <>
             {/* Tab 1: Curriculum Tracks */}
             {activeTab === 'tracks' && (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {tracks.length === 0 ? (
-                  <div className="col-span-full text-center p-8 bg-white rounded-xl border border-dashed border-slate-200 text-slate-500 text-xs">
-                    No curriculum tracks found matching your filters.
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-2.5 rounded-xl border border-slate-200 shadow-sm text-xs">
+                  <div className="text-slate-600">
+                    Hierarchy: <strong className="text-slate-900">Department &rarr; Curriculum Track &rarr; Subcategory &rarr; Module</strong>
                   </div>
-                ) : (
-                  tracks.map((t) => (
-                    <div
-                      key={t.id}
-                      className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition flex flex-col justify-between"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 font-mono">
-                            {t.track_code}
-                          </span>
-                          <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                            {t.target_department}
-                          </span>
-                        </div>
-                        <h3 className="font-bold text-slate-900 text-sm mb-1 leading-snug">{t.name}</h3>
-                        <p className="text-xs text-slate-500 mb-3 line-clamp-3">{t.description}</p>
+                  <div className="flex items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 text-slate-600 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={includeArchived}
+                        onChange={(e) => setIncludeArchived(e.target.checked)}
+                      />
+                      <span>Show Archived</span>
+                    </label>
+                    {currentUser.isManager && (
+                      <button
+                        type="button"
+                        onClick={() => openTrackModal()}
+                        className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded-lg font-bold transition flex items-center gap-1"
+                      >
+                        <i className="fa-solid fa-plus" /> New Track
+                      </button>
+                    )}
+                  </div>
+                </div>
 
-                        <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100 space-y-1 mb-3 text-[11px]">
-                          <div className="flex justify-between text-slate-600">
-                            <span>Min Mandatory Hours:</span>
-                            <strong className="text-amber-700 font-mono">{t.min_training_hours} hrs</strong>
-                          </div>
-                          <div className="flex justify-between text-slate-600">
-                            <span>Max Recommended Hours:</span>
-                            <strong className="text-emerald-700 font-mono">{t.max_training_hours} hrs</strong>
-                          </div>
-                          <div className="flex justify-between text-slate-600">
-                            <span>Min Passing Score:</span>
-                            <strong className="text-blue-700 font-mono">{t.min_passing_score_pct}%</strong>
-                          </div>
-                        </div>
-
-                        <div className="text-[10px] text-slate-400">
-                          Target Roles: <strong className="text-slate-600">{t.target_roles}</strong>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between pt-3 border-t border-slate-100 mt-3">
-                        <span className="text-[10px] font-bold text-emerald-600 flex items-center gap-1">
-                          <i className="fa-solid fa-check-circle" />
-                          {t.is_mandatory_for_probation ? 'Mandatory for Probation' : 'Optional Track'}
-                        </span>
-                        <button
-                          onClick={() => handleViewTrackModules(t.id)}
-                          className="px-3 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 rounded-lg text-xs font-bold transition"
-                        >
-                          View Modules
-                        </button>
-                      </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {tracks.length === 0 ? (
+                    <div className="col-span-full text-center p-8 bg-white rounded-xl border border-dashed border-slate-200 text-slate-500 text-xs">
+                      No curriculum tracks found matching your filters.
                     </div>
-                  ))
-                )}
+                  ) : (
+                    tracks.map((t) => {
+                      const subs = t.subcategories || [];
+                      const isExpanded = Boolean(expandedTrackIds[t.id]);
+                      return (
+                        <div
+                          key={t.id}
+                          className={`bg-white p-5 rounded-xl border shadow-sm hover:shadow-md transition flex flex-col justify-between ${t.is_active === false ? 'border-slate-200 opacity-75' : 'border-slate-200'}`}
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-2 mb-2">
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 font-mono">
+                                {t.track_code}
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                  {t.target_department}
+                                </span>
+                                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${t.is_active === false ? 'bg-slate-200 text-slate-600' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}`}>
+                                  {t.is_active === false ? 'Archived' : 'Active'}
+                                </span>
+                              </div>
+                            </div>
+                            <h3 className="font-bold text-slate-900 text-sm mb-1 leading-snug">{t.name}</h3>
+                            <p className="text-xs text-slate-500 mb-3 line-clamp-3">{t.description}</p>
+
+                            <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100 space-y-1 mb-3 text-[11px]">
+                              <div className="flex justify-between text-slate-600">
+                                <span>Min Mandatory Hours:</span>
+                                <strong className="text-amber-700 font-mono">{t.min_training_hours} hrs</strong>
+                              </div>
+                              <div className="flex justify-between text-slate-600">
+                                <span>Max Recommended Hours:</span>
+                                <strong className="text-emerald-700 font-mono">{t.max_training_hours} hrs</strong>
+                              </div>
+                              <div className="flex justify-between text-slate-600">
+                                <span>Min Passing Score:</span>
+                                <strong className="text-blue-700 font-mono">{t.min_passing_score_pct}%</strong>
+                              </div>
+                            </div>
+
+                            <div className="text-[10px] text-slate-400 mb-2">
+                              Target Roles: <strong className="text-slate-600">{t.target_roles}</strong>
+                            </div>
+
+                            {/* Subcategories Drawer */}
+                            <div className="border-t border-slate-100 pt-2 mt-2">
+                              <div className="flex items-center justify-between text-[11px]">
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedTrackIds((prev) => ({ ...prev, [t.id]: !prev[t.id] }))}
+                                  className="font-bold text-slate-700 hover:text-amber-700 flex items-center gap-1"
+                                >
+                                  <i className={`fa-solid fa-chevron-${isExpanded ? 'down' : 'right'} text-[9px]`} />
+                                  Subcategories ({subs.length}) &bull; {t.modules_count ?? 0} Modules
+                                </button>
+                                {currentUser.isManager && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openSubcategoryModal(t.id)}
+                                    className="text-[10px] font-bold text-blue-600 hover:text-blue-800"
+                                  >
+                                    + Add Subcategory
+                                  </button>
+                                )}
+                              </div>
+                              {isExpanded && (
+                                <div className="mt-2 space-y-1.5">
+                                  {subs.length === 0 ? (
+                                    <div className="text-[10px] text-slate-400 italic">No subcategories yet.</div>
+                                  ) : (
+                                    subs.map((s, idx) => (
+                                      <div key={s.id} className="p-2 bg-slate-50 rounded-lg border border-slate-100 text-[10px] flex items-center justify-between gap-2">
+                                        <div className="min-w-0">
+                                          <div className="font-bold text-slate-800 truncate">
+                                            {s.sort_order}. {s.name}
+                                          </div>
+                                          <div className="text-slate-400 font-mono">
+                                            {s.code} &bull; {s.estimated_hours}h &bull; {s.is_required ? 'Required' : 'Optional'} &bull; {s.modules_count} mods
+                                          </div>
+                                        </div>
+                                        <div className="flex items-center gap-1 shrink-0">
+                                          <button
+                                            type="button"
+                                            onClick={() => handleViewTrackModules(t.id, s.id)}
+                                            className="px-1.5 py-0.5 bg-white border border-slate-200 rounded text-amber-700 font-bold"
+                                            title="View modules in this subcategory"
+                                          >
+                                            Modules
+                                          </button>
+                                          {currentUser.isManager && (
+                                            <>
+                                              <button
+                                                type="button"
+                                                disabled={idx === 0}
+                                                onClick={() => handleMoveSubcategory(t, s.id, -1)}
+                                                className="p-0.5 text-slate-500 hover:text-slate-800 disabled:opacity-30"
+                                                title="Move up"
+                                              >
+                                                <i className="fa-solid fa-arrow-up" />
+                                              </button>
+                                              <button
+                                                type="button"
+                                                disabled={idx === subs.length - 1}
+                                                onClick={() => handleMoveSubcategory(t, s.id, 1)}
+                                                className="p-0.5 text-slate-500 hover:text-slate-800 disabled:opacity-30"
+                                                title="Move down"
+                                              >
+                                                <i className="fa-solid fa-arrow-down" />
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => openSubcategoryModal(t.id, s)}
+                                                className="p-0.5 text-blue-600 hover:text-blue-800"
+                                                title="Edit subcategory"
+                                              >
+                                                <i className="fa-solid fa-pen" />
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => handleToggleArchiveSubcategory(s.id)}
+                                                className="p-0.5 text-slate-500 hover:text-rose-600"
+                                                title={s.is_archived ? 'Restore subcategory' : 'Archive subcategory'}
+                                              >
+                                                <i className="fa-solid fa-box-archive" />
+                                              </button>
+                                            </>
+                                          )}
+                                        </div>
+                                      </div>
+                                    ))
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between pt-3 border-t border-slate-100 mt-3 gap-2">
+                            <span className="text-[10px] font-bold text-emerald-600 flex items-center gap-1">
+                              <i className="fa-solid fa-check-circle" />
+                              {t.is_mandatory_for_probation ? 'Mandatory for Probation' : 'Optional Track'}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {currentUser.isManager && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => openTrackModal(t)}
+                                    className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[10px] font-bold"
+                                    title="Edit track"
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleArchiveTrack(t.id)}
+                                    className="px-2 py-1 bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-700 rounded-lg text-[10px] font-bold"
+                                    title={t.is_active === false ? 'Restore track' : 'Archive track'}
+                                  >
+                                    {t.is_active === false ? 'Restore' : 'Archive'}
+                                  </button>
+                                </>
+                              )}
+                              <button
+                                onClick={() => handleViewTrackModules(t.id)}
+                                className="px-3 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 rounded-lg text-xs font-bold transition"
+                              >
+                                View Modules
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
               </div>
             )}
 
@@ -725,13 +1213,20 @@ export const TrainingView: React.FC = () => {
                   modules.map((m) => (
                     <div
                       key={m.id}
-                      className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition flex flex-col justify-between"
+                      className={`bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition flex flex-col justify-between ${m.is_archived ? 'opacity-70' : ''}`}
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2 mb-2">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200 font-mono">
-                            {m.module_code}
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200 font-mono">
+                              {m.module_code}
+                            </span>
+                            {m.subcategory_name && (
+                              <span className="px-2 py-0.5 rounded text-[9px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                                {m.subcategory_name}
+                              </span>
+                            )}
+                          </div>
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-600">
                               {m.department}
@@ -739,11 +1234,9 @@ export const TrainingView: React.FC = () => {
                             <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
                               {m.level}
                             </span>
-                            {m.is_mandatory && (
-                              <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                                Mandatory
-                              </span>
-                            )}
+                            <span className={`px-2 py-0.5 rounded text-[9px] font-bold border ${m.is_mandatory ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-slate-50 text-slate-600 border-slate-200'}`}>
+                              {m.is_mandatory ? 'Mandatory' : 'Optional'}
+                            </span>
                           </div>
                         </div>
                         <h3 className="font-bold text-slate-900 text-sm mb-1 leading-snug">{m.title}</h3>
@@ -768,12 +1261,33 @@ export const TrainingView: React.FC = () => {
                         >
                           <i className="fa-solid fa-book-reader" /> Open Course
                         </button>
-                        <button
-                          onClick={() => handleQuickEnroll(m)}
-                          className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition"
-                        >
-                          + Enroll Joinee
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          {currentUser.isManager && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openEditModuleModal(m)}
+                                className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleToggleArchiveModule(m.id)}
+                                className="px-2.5 py-1.5 bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-700 rounded-lg text-xs font-semibold transition"
+                              >
+                                {m.is_archived ? 'Restore' : 'Archive'}
+                              </button>
+                            </>
+                          )}
+                          <button
+                            onClick={() => handleQuickEnroll(m)}
+                            disabled={enrollingModuleId === m.id}
+                            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 rounded-lg text-xs font-semibold transition"
+                          >
+                            {enrollingModuleId === m.id ? 'Enrolling...' : '+ Enroll'}
+                          </button>
+                        </div>
                       </div>
                     </div>
                   ))
@@ -1428,12 +1942,16 @@ export const TrainingView: React.FC = () => {
                       <div className="text-lg font-black text-amber-600 font-mono">
                         {employeeSummary.total_hours_completed.toFixed(1)} hrs
                       </div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">
+                        Outstanding: <strong>{employeeSummary.outstanding_hours ?? Math.max(0, employeeSummary.min_required_hours - employeeSummary.total_hours_completed).toFixed(1)} hrs</strong>
+                      </div>
                     </div>
                     <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
                       <div className="text-[10px] text-slate-400 uppercase font-bold">Min Required</div>
                       <div className="text-lg font-black text-slate-800 font-mono">
                         {employeeSummary.min_required_hours} hrs
                       </div>
+                      <div className="text-[10px] text-slate-500 mt-0.5 truncate">{employeeSummary.employee_name}</div>
                     </div>
                     <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
                       <div className="text-[10px] text-slate-400 uppercase font-bold">Completed</div>
@@ -1505,27 +2023,44 @@ export const TrainingView: React.FC = () => {
             onSubmit={handleCreateMaterial}
             className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden"
           >
-            <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
-              <h3 className="font-bold text-sm sm:text-base flex items-center gap-2">
-                <i className="fa-solid fa-plus-circle text-emerald-400" /> Add Training Material &amp; Playbook
-              </h3>
+            <div className="bg-gradient-to-r from-slate-900 via-emerald-950 to-slate-900 text-white px-6 py-4 flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-sm sm:text-base flex items-center gap-2">
+                  <i className="fa-solid fa-file-circle-plus text-emerald-400" /> Contribute Training Material or Playbook
+                </h3>
+                <p className="text-[11px] text-slate-300 mt-0.5">Publish authentic handbooks, runbooks, or lab guides for Asperion employees.</p>
+              </div>
               <button type="button" onClick={() => setAddMaterialOpen(false)} className="text-slate-300 hover:text-white p-1">
                 <i className="fa-solid fa-xmark" />
               </button>
             </div>
             <div className="p-6 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="sm:col-span-2">
-                <label className="block font-bold text-slate-700 mb-1">Material Title *</label>
+                <label className="block font-bold text-slate-700 mb-1">Title of Material / Playbook *</label>
                 <input
                   required
                   value={materialForm.title}
                   onChange={(e) => setMaterialForm({ ...materialForm, title: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg"
-                  placeholder="e.g., Zero-Trust API & Vault Onboarding Playbook"
+                  placeholder="e.g. AWS VPC Security & Secrets Rotation Playbook"
                 />
               </div>
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Department</label>
+                <label className="block font-bold text-slate-700 mb-1">Category *</label>
+                <select
+                  value={materialForm.category}
+                  onChange={(e) => setMaterialForm({ ...materialForm, category: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                >
+                  <option value="Onboarding Handbooks">Onboarding Handbooks</option>
+                  <option value="Access & Credential Guides">Access &amp; Credential Guides</option>
+                  <option value="Technical Labs & Code Walkthroughs">Technical Labs &amp; Code Walkthroughs</option>
+                  <option value="Statutory & Policy Handbooks">Statutory &amp; Policy Handbooks</option>
+                  <option value="Cheatsheets & Runbooks">Cheatsheets &amp; Runbooks</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Department *</label>
                 <select
                   value={materialForm.department}
                   onChange={(e) => setMaterialForm({ ...materialForm, department: e.target.value })}
@@ -1538,57 +2073,112 @@ export const TrainingView: React.FC = () => {
                   ))}
                 </select>
               </div>
+              <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Target Roles</label>
+                  <input
+                    value={materialForm.target_role}
+                    onChange={(e) => setMaterialForm({ ...materialForm, target_role: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                    placeholder="All Roles"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Doc Type</label>
+                  <select
+                    value={materialForm.doc_type}
+                    onChange={(e) => setMaterialForm({ ...materialForm, doc_type: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                  >
+                    <option value="HANDBOOK">HANDBOOK</option>
+                    <option value="PLAYBOOK">PLAYBOOK</option>
+                    <option value="RUNBOOK">RUNBOOK</option>
+                    <option value="LAB_GUIDE">LAB GUIDE</option>
+                    <option value="ACCESS_GUIDE">ACCESS GUIDE</option>
+                    <option value="CHEATSHEET">CHEATSHEET</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Reading Time (mins)</label>
+                  <input
+                    type="number"
+                    min={5}
+                    value={materialForm.reading_time_mins}
+                    onChange={(e) => setMaterialForm({ ...materialForm, reading_time_mins: Number(e.target.value) })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                  />
+                </div>
+              </div>
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Document Type</label>
+                <label className="block font-bold text-slate-700 mb-1">Linked Course Module Code (Optional)</label>
+                <input
+                  value={materialForm.linked_module_code}
+                  onChange={(e) => setMaterialForm({ ...materialForm, linked_module_code: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"
+                  placeholder="e.g. TRN-ENG-001"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Linked SOP Code (Optional)</label>
+                <input
+                  value={materialForm.linked_sop_code}
+                  onChange={(e) => setMaterialForm({ ...materialForm, linked_sop_code: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"
+                  placeholder="e.g. SOP-ENG-001"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">System Endpoint / External URL (Optional)</label>
+                <input
+                  value={materialForm.external_link}
+                  onChange={(e) => setMaterialForm({ ...materialForm, external_link: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                  placeholder="e.g. /api/v1/cybersecurity/warroom"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Visibility</label>
                 <select
-                  value={materialForm.doc_type}
-                  onChange={(e) => setMaterialForm({ ...materialForm, doc_type: e.target.value })}
+                  value={materialForm.access_level}
+                  onChange={(e) => setMaterialForm({ ...materialForm, access_level: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg"
                 >
-                  <option value="HANDBOOK">HANDBOOK</option>
-                  <option value="PLAYBOOK">PLAYBOOK</option>
-                  <option value="RUNBOOK">RUNBOOK</option>
-                  <option value="LAB GUIDE">LAB GUIDE</option>
-                  <option value="CHEATSHEET">CHEATSHEET</option>
+                  <option value="Public / Joinee">Public / Joinee</option>
+                  <option value="Internal Authenticated">Internal Authenticated</option>
+                  <option value="SecOps Restricted">SecOps Restricted</option>
                 </select>
               </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Category</label>
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Attach File (Optional: PDF, DOCX, MD, TXT, XLSX, PNG/JPG &le; 10 MB)</label>
                 <input
-                  value={materialForm.category}
-                  onChange={(e) => setMaterialForm({ ...materialForm, category: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                  type="file"
+                  accept=".pdf,.md,.txt,.docx,.xlsx,.png,.jpg,.jpeg"
+                  onChange={handleMaterialFileUpload}
+                  disabled={uploadingFile}
+                  className="w-full px-3 py-1.5 border border-slate-200 rounded-lg bg-slate-50 text-xs"
                 />
-              </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Reading Time (mins)</label>
-                <input
-                  type="number"
-                  min={5}
-                  value={materialForm.reading_time_mins}
-                  onChange={(e) => setMaterialForm({ ...materialForm, reading_time_mins: Number(e.target.value) })}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg"
-                />
+                {uploadingFile && <span className="text-[11px] text-emerald-700 font-semibold">Uploading file...</span>}
               </div>
               <div className="sm:col-span-2">
                 <label className="block font-bold text-slate-700 mb-1">Executive Summary *</label>
-                <input
+                <textarea
                   required
+                  rows={2}
                   value={materialForm.summary}
                   onChange={(e) => setMaterialForm({ ...materialForm, summary: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg"
-                  placeholder="Concise summary of the playbook or handbook..."
+                  placeholder="A concise 2-sentence summary of what this guide enables..."
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="block font-bold text-slate-700 mb-1">Full Content *</label>
+                <label className="block font-bold text-slate-700 mb-1">Complete Material / Playbook Content (Markdown) *</label>
                 <textarea
                   required
                   rows={5}
                   value={materialForm.content}
                   onChange={(e) => setMaterialForm({ ...materialForm, content: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg"
-                  placeholder="Detailed SOP steps, guidelines, and reference links..."
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono text-[11px]"
+                  placeholder="# Title&#10;&#10;### 1. Step-by-Step Instructions&#10;- Action 1&#10;- Action 2"
                 />
               </div>
             </div>
@@ -1602,7 +2192,7 @@ export const TrainingView: React.FC = () => {
               </button>
               <button
                 type="submit"
-                disabled={savingMaterial}
+                disabled={savingMaterial || uploadingFile}
                 className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold transition disabled:opacity-50"
               >
                 {savingMaterial ? 'Publishing...' : 'Publish Material'}
@@ -1612,16 +2202,16 @@ export const TrainingView: React.FC = () => {
         </div>
       )}
 
-      {/* Modal: Create Module */}
+      {/* Modal: Create / Edit Module */}
       {createModuleOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
           <form
-            onSubmit={handleCreateModule}
+            onSubmit={handleSaveModule}
             className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden"
           >
             <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
               <h3 className="font-bold text-sm sm:text-base flex items-center gap-2">
-                <i className="fa-solid fa-book-medical text-blue-400" /> Create Training Course Module
+                <i className="fa-solid fa-book-medical text-blue-400" /> {editingModuleId ? 'Edit Training Module' : 'Create Training Course Module'}
               </h3>
               <button type="button" onClick={() => setCreateModuleOpen(false)} className="text-slate-300 hover:text-white p-1">
                 <i className="fa-solid fa-xmark" />
@@ -1642,13 +2232,29 @@ export const TrainingView: React.FC = () => {
                 <label className="block font-bold text-slate-700 mb-1">Curriculum Track</label>
                 <select
                   value={moduleForm.track_id}
-                  onChange={(e) => setModuleForm({ ...moduleForm, track_id: e.target.value })}
+                  onChange={(e) => setModuleForm({ ...moduleForm, track_id: e.target.value, subcategory_id: '' })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg"
                 >
                   <option value="">General / Unassigned</option>
                   {(tracks.length > 0 ? tracks : overview?.tracks || []).map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.track_code} &mdash; {t.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Subcategory</label>
+                <select
+                  value={moduleForm.subcategory_id}
+                  onChange={(e) => setModuleForm({ ...moduleForm, subcategory_id: e.target.value })}
+                  disabled={!moduleForm.track_id}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg disabled:bg-slate-100"
+                >
+                  <option value="">{moduleForm.track_id ? 'Select Subcategory (Optional)' : 'Select Track First'}</option>
+                  {(tracks.find((t) => String(t.id) === moduleForm.track_id)?.subcategories || []).map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.sort_order}. {s.name} ({s.code})
                     </option>
                   ))}
                 </select>
@@ -1666,6 +2272,16 @@ export const TrainingView: React.FC = () => {
                     </option>
                   ))}
                 </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Sequence / Order</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={moduleForm.sort_order}
+                  onChange={(e) => setModuleForm({ ...moduleForm, sort_order: Number(e.target.value) })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                />
               </div>
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Duration (Hours)</label>
@@ -1716,7 +2332,7 @@ export const TrainingView: React.FC = () => {
                   onChange={(e) => setModuleForm({ ...moduleForm, is_mandatory: e.target.checked })}
                 />
                 <label htmlFor="trn-mod-mandatory" className="font-semibold text-slate-700">
-                  Mandatory for New Joinee Probation Clearance
+                  Required / Mandatory for New Joinee Probation Clearance
                 </label>
               </div>
             </div>
@@ -1733,8 +2349,110 @@ export const TrainingView: React.FC = () => {
                 disabled={savingModule}
                 className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-bold transition disabled:opacity-50"
               >
-                {savingModule ? 'Creating...' : 'Create Module'}
+                {savingModule ? 'Saving...' : editingModuleId ? 'Save Changes' : 'Create Module'}
               </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Create / Edit Curriculum Track */}
+      {trackModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+          <form onSubmit={handleSaveTrack} className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-xl w-full overflow-hidden">
+            <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+              <h3 className="font-bold text-sm">{editingTrackId ? 'Edit Curriculum Track' : 'Create Curriculum Track'}</h3>
+              <button type="button" onClick={() => setTrackModalOpen(false)} className="text-slate-300 hover:text-white"><i className="fa-solid fa-xmark" /></button>
+            </div>
+            <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block font-bold mb-1">Track Code *</label>
+                <input required disabled={Boolean(editingTrackId)} value={trackForm.track_code} onChange={(e) => setTrackForm({ ...trackForm, track_code: e.target.value })} className="w-full px-3 py-2 border rounded-lg font-mono disabled:bg-slate-100" placeholder="TRACK-ENG-AI" />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Department *</label>
+                <select value={trackForm.target_department} onChange={(e) => setTrackForm({ ...trackForm, target_department: e.target.value })} className="w-full px-3 py-2 border rounded-lg">
+                  {DEPARTMENTS.filter((d) => d !== 'All').map((d) => <option key={d} value={d}>{d}</option>)}
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold mb-1">Track Name *</label>
+                <input required value={trackForm.name} onChange={(e) => setTrackForm({ ...trackForm, name: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold mb-1">Target Roles *</label>
+                <input required value={trackForm.target_roles} onChange={(e) => setTrackForm({ ...trackForm, target_roles: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Min Mandatory Hours</label>
+                <input type="number" step="0.5" min={1} value={trackForm.min_training_hours} onChange={(e) => setTrackForm({ ...trackForm, min_training_hours: Number(e.target.value) })} className="w-full px-3 py-2 border rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Max Recommended Hours</label>
+                <input type="number" step="0.5" min={1} value={trackForm.max_training_hours} onChange={(e) => setTrackForm({ ...trackForm, max_training_hours: Number(e.target.value) })} className="w-full px-3 py-2 border rounded-lg" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold mb-1">Description *</label>
+                <textarea required rows={3} value={trackForm.description} onChange={(e) => setTrackForm({ ...trackForm, description: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+              </div>
+              <div className="sm:col-span-2 flex items-center gap-4">
+                <label className="inline-flex items-center gap-2 font-semibold">
+                  <input type="checkbox" checked={trackForm.is_mandatory_for_probation} onChange={(e) => setTrackForm({ ...trackForm, is_mandatory_for_probation: e.target.checked })} />
+                  Mandatory for Probation
+                </label>
+                <label className="inline-flex items-center gap-2 font-semibold">
+                  <input type="checkbox" checked={trackForm.is_active} onChange={(e) => setTrackForm({ ...trackForm, is_active: e.target.checked })} />
+                  Active
+                </label>
+              </div>
+            </div>
+            <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
+              <button type="button" onClick={() => setTrackModalOpen(false)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
+              <button type="submit" disabled={savingTrack} className="px-4 py-1.5 bg-amber-600 text-white rounded-lg text-xs font-bold disabled:opacity-50">{savingTrack ? 'Saving...' : 'Save Track'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Create / Edit Subcategory */}
+      {subModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+          <form onSubmit={handleSaveSubcategory} className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full overflow-hidden">
+            <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+              <h3 className="font-bold text-sm">{editingSubId ? 'Edit Subcategory' : 'Add Track Subcategory'}</h3>
+              <button type="button" onClick={() => setSubModalOpen(false)} className="text-slate-300 hover:text-white"><i className="fa-solid fa-xmark" /></button>
+            </div>
+            <div className="p-6 space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Code *</label>
+                  <input required disabled={Boolean(editingSubId)} value={subForm.code} onChange={(e) => setSubForm({ ...subForm, code: e.target.value })} className="w-full px-3 py-2 border rounded-lg font-mono disabled:bg-slate-100" />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Order</label>
+                  <input type="number" min={1} value={subForm.sort_order} onChange={(e) => setSubForm({ ...subForm, sort_order: Number(e.target.value) })} className="w-full px-3 py-2 border rounded-lg" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Subcategory Name *</label>
+                <input required value={subForm.name} onChange={(e) => setSubForm({ ...subForm, name: e.target.value })} className="w-full px-3 py-2 border rounded-lg" placeholder="e.g. Zero Trust & Identity" />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Estimated Hours</label>
+                <input type="number" step="0.5" min={0.5} value={subForm.estimated_hours} onChange={(e) => setSubForm({ ...subForm, estimated_hours: Number(e.target.value) })} className="w-full px-3 py-2 border rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Description</label>
+                <textarea rows={2} value={subForm.description} onChange={(e) => setSubForm({ ...subForm, description: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+              </div>
+              <label className="inline-flex items-center gap-2 font-semibold">
+                <input type="checkbox" checked={subForm.is_required} onChange={(e) => setSubForm({ ...subForm, is_required: e.target.checked })} />
+                Required Subcategory
+              </label>
+            </div>
+            <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
+              <button type="button" onClick={() => setSubModalOpen(false)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
+              <button type="submit" disabled={savingSub} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold disabled:opacity-50">{savingSub ? 'Saving...' : 'Save Subcategory'}</button>
             </div>
           </form>
         </div>

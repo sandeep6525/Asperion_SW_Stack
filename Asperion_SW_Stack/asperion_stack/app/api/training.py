@@ -1,23 +1,27 @@
 """
 Asperion Enterprise OS - Learning & Training Academy API Router
 """
+import os
 import json
 import uuid
 import hashlib
+from pathlib import Path
 from datetime import datetime
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Header, UploadFile, File, status
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
-from sqlalchemy import or_, desc
+from sqlalchemy import or_, text
 
-from app.database import get_db
+from app.database import get_db, engine, Base
+from app.api.auth import CORPORATE_USERS
 from app.models.training import (
-    TrainingTrack, TrainingModule, EmployeeTrainingEnrollment, TrainingMaterial
+    TrainingTrack, TrainingSubcategory, TrainingModule, EmployeeTrainingEnrollment, TrainingMaterial
 )
 from app.schemas.training import (
-    TrainingTrackCreate, TrainingTrackOut,
-    TrainingModuleCreate, TrainingModuleOut,
+    TrainingTrackCreate, TrainingTrackUpdate, TrainingTrackOut,
+    TrainingSubcategoryCreate, TrainingSubcategoryUpdate, TrainingSubcategoryOut, SubcategoryReorderPayload,
+    TrainingModuleCreate, TrainingModuleUpdate, TrainingModuleOut,
     TrainingEnrollmentCreate, TrainingEnrollmentOut,
     TrainingProgressUpdate, TrainingQuizSubmit, TrainingQuizResultOut,
     EmployeeTrainingSummaryOut, TrainingAcademyOverviewOut,
@@ -26,6 +30,108 @@ from app.schemas.training import (
 )
 
 router = APIRouter(prefix="/training", tags=["Learning & Training Academy"])
+
+MANAGER_ROLES = {"DIRECTOR", "HR_HEAD", "DELIVERY_HEAD", "SOC_LEAD", "FINANCE_HEAD", "ADMIN"}
+ALLOWED_UPLOAD_EXTS = {".pdf", ".md", ".txt", ".docx", ".xlsx", ".png", ".jpg", ".jpeg"}
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
+UPLOAD_DIR = Path("app/static/uploads/training")
+
+
+def _ensure_training_schema():
+    """Safely add new hierarchy/status columns & subcategories table without touching existing data."""
+    Base.metadata.create_all(bind=engine, tables=[TrainingSubcategory.__table__])
+    with engine.begin() as conn:
+        track_cols = [r[1] for r in conn.execute(text("PRAGMA table_info(training_tracks)")).fetchall()]
+        if "is_active" not in track_cols:
+            conn.execute(text("ALTER TABLE training_tracks ADD COLUMN is_active BOOLEAN DEFAULT 1"))
+
+        mod_cols = [r[1] for r in conn.execute(text("PRAGMA table_info(training_modules)")).fetchall()]
+        if "subcategory_id" not in mod_cols:
+            conn.execute(text("ALTER TABLE training_modules ADD COLUMN subcategory_id INTEGER"))
+        if "sort_order" not in mod_cols:
+            conn.execute(text("ALTER TABLE training_modules ADD COLUMN sort_order INTEGER DEFAULT 1"))
+        if "is_archived" not in mod_cols:
+            conn.execute(text("ALTER TABLE training_modules ADD COLUMN is_archived BOOLEAN DEFAULT 0"))
+
+        sub_count = conn.execute(text("SELECT COUNT(*) FROM training_subcategories")).scalar() or 0
+        if sub_count == 0:
+            tracks = conn.execute(text("SELECT id, track_code, name, min_training_hours FROM training_tracks")).fetchall()
+            for t_id, t_code, t_name, min_hrs in tracks:
+                sub_code = f"SUB-{t_code.replace('TRACK-', '')}-01"
+                conn.execute(
+                    text(
+                        "INSERT INTO training_subcategories (track_id, code, name, description, sort_order, is_required, estimated_hours, is_archived, created_at) "
+                        "VALUES (:tid, :code, :name, :desc, 1, 1, :hrs, 0, :now)"
+                    ),
+                    {
+                        "tid": t_id,
+                        "code": sub_code,
+                        "name": f"Core {t_name.split('&')[0].strip()} Foundations",
+                        "desc": f"Primary required module group for {t_name}",
+                        "hrs": float(min_hrs or 8.0),
+                        "now": datetime.utcnow(),
+                    },
+                )
+            conn.execute(
+                text(
+                    "UPDATE training_modules SET subcategory_id = ("
+                    "SELECT id FROM training_subcategories WHERE training_subcategories.track_id = training_modules.track_id LIMIT 1"
+                    ") WHERE subcategory_id IS NULL AND track_id IS NOT NULL"
+                )
+            )
+
+
+try:
+    _ensure_training_schema()
+except Exception:
+    pass
+
+
+def _resolve_actor(
+    authorization: Optional[str] = Header(None),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+) -> dict:
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization.replace("Bearer ", "").strip()
+        for user in CORPORATE_USERS.values():
+            if user["id"] in token:
+                return user
+    if x_user_email:
+        u = CORPORATE_USERS.get(x_user_email.lower().strip())
+        if u:
+            return u
+    return CORPORATE_USERS["director@asperion.in"]
+
+
+def _require_manager(actor: dict):
+    if not isinstance(actor, dict):
+        return
+    if actor.get("role") not in MANAGER_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Role '{actor.get('role')}' does not have permission to manage Academy tracks, modules, or materials.",
+        )
+
+
+def _format_subcategory_out(s: TrainingSubcategory, db: Session) -> TrainingSubcategoryOut:
+    m_count = db.query(TrainingModule).filter(
+        TrainingModule.subcategory_id == s.id,
+        or_(TrainingModule.is_archived == False, TrainingModule.is_archived.is_(None)),
+    ).count()
+    return TrainingSubcategoryOut(
+        id=s.id,
+        track_id=s.track_id,
+        code=s.code,
+        name=s.name,
+        description=s.description or "",
+        sort_order=s.sort_order or 1,
+        is_required=s.is_required if s.is_required is not None else True,
+        estimated_hours=s.estimated_hours or 4.0,
+        is_archived=bool(s.is_archived),
+        modules_count=m_count,
+        created_at=s.created_at or datetime.utcnow(),
+    )
+
 
 def _format_module_out(m: TrainingModule) -> TrainingModuleOut:
     syllabus_list = []
@@ -47,13 +153,17 @@ def _format_module_out(m: TrainingModule) -> TrainingModuleOut:
     return TrainingModuleOut(
         id=m.id,
         track_id=m.track_id,
+        subcategory_id=m.subcategory_id,
+        subcategory_name=m.subcategory.name if m.subcategory else None,
         module_code=m.module_code,
         title=m.title,
         category=m.category,
         department=m.department,
         duration_hours=m.duration_hours or 2.0,
+        sort_order=m.sort_order or 1,
         level=m.level or "Foundational (Day 1-7)",
         is_mandatory=m.is_mandatory if m.is_mandatory is not None else True,
+        is_archived=bool(m.is_archived),
         learning_objectives=m.learning_objectives,
         syllabus=syllabus_list,
         lesson_content=m.lesson_content,
@@ -125,43 +235,217 @@ def get_training_overview(db: Session = Depends(get_db)):
     )
 
 
+def _format_track_out(t: TrainingTrack, db: Session, include_archived_subs: bool = False) -> TrainingTrackOut:
+    m_count = db.query(TrainingModule).filter(
+        TrainingModule.track_id == t.id,
+        or_(TrainingModule.is_archived == False, TrainingModule.is_archived.is_(None)),
+    ).count()
+    sq = db.query(TrainingSubcategory).filter(TrainingSubcategory.track_id == t.id)
+    if not include_archived_subs:
+        sq = sq.filter(or_(TrainingSubcategory.is_archived == False, TrainingSubcategory.is_archived.is_(None)))
+    subs = sq.order_by(TrainingSubcategory.sort_order.asc(), TrainingSubcategory.id.asc()).all()
+    t_out = TrainingTrackOut.model_validate(t)
+    t_out.is_active = True if t.is_active is None else bool(t.is_active)
+    t_out.modules_count = m_count
+    t_out.subcategories = [_format_subcategory_out(s, db) for s in subs]
+    return t_out
+
+
 @router.get("/tracks", response_model=List[TrainingTrackOut])
-def list_training_tracks(department: Optional[str] = None, db: Session = Depends(get_db)):
-    """List role-based training tracks with minimum and maximum hours specifications."""
+def list_training_tracks(
+    department: Optional[str] = None,
+    query: Optional[str] = None,
+    include_archived: bool = False,
+    db: Session = Depends(get_db),
+):
+    """List role-based training tracks with subcategories and min/max hours specifications."""
     q = db.query(TrainingTrack)
+    if not include_archived:
+        q = q.filter(or_(TrainingTrack.is_active == True, TrainingTrack.is_active.is_(None)))
     if department and department != "All":
         q = q.filter(or_(TrainingTrack.target_department == department, TrainingTrack.target_department == "All Company"))
-    tracks = q.all()
-    res = []
-    for t in tracks:
-        m_count = db.query(TrainingModule).filter(TrainingModule.track_id == t.id).count()
-        t_out = TrainingTrackOut.model_validate(t)
-        t_out.modules_count = m_count
-        res.append(t_out)
-    return res
+    if query:
+        term = f"%{query}%"
+        q = q.filter(
+            or_(
+                TrainingTrack.name.ilike(term),
+                TrainingTrack.track_code.ilike(term),
+                TrainingTrack.description.ilike(term),
+                TrainingTrack.target_roles.ilike(term),
+            )
+        )
+    return [_format_track_out(t, db, include_archived_subs=include_archived) for t in q.order_by(TrainingTrack.id.asc()).all()]
 
 
 @router.post("/tracks", response_model=TrainingTrackOut, status_code=status.HTTP_201_CREATED)
-def create_training_track(track_in: TrainingTrackCreate, db: Session = Depends(get_db)):
+def create_training_track(
+    track_in: TrainingTrackCreate,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
     """Create a new role-based training curriculum track."""
+    _require_manager(actor)
+    if track_in.min_training_hours > track_in.max_training_hours:
+        raise HTTPException(status_code=400, detail="Minimum training hours cannot exceed maximum recommended hours.")
+    existing = db.query(TrainingTrack).filter(TrainingTrack.track_code == track_in.track_code.strip()).first()
+    if existing:
+        raise HTTPException(status_code=400, detail=f"Track code '{track_in.track_code}' already exists.")
     t = TrainingTrack(
-        track_code=track_in.track_code,
-        name=track_in.name,
+        track_code=track_in.track_code.strip().upper(),
+        name=track_in.name.strip(),
         target_department=track_in.target_department,
-        target_roles=track_in.target_roles,
+        target_roles=track_in.target_roles.strip(),
         min_training_hours=track_in.min_training_hours,
         max_training_hours=track_in.max_training_hours,
         min_passing_score_pct=track_in.min_passing_score_pct,
-        description=track_in.description,
+        description=track_in.description.strip(),
         is_mandatory_for_probation=track_in.is_mandatory_for_probation,
+        is_active=track_in.is_active,
         created_at=datetime.utcnow()
     )
     db.add(t)
     db.commit()
     db.refresh(t)
-    t_out = TrainingTrackOut.model_validate(t)
-    t_out.modules_count = 0
-    return t_out
+    return _format_track_out(t, db)
+
+
+@router.patch("/tracks/{track_id}", response_model=TrainingTrackOut)
+def update_training_track(
+    track_id: int,
+    track_in: TrainingTrackUpdate,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    """Update an existing curriculum track."""
+    _require_manager(actor)
+    t = db.query(TrainingTrack).filter(TrainingTrack.id == track_id).first()
+    if not t:
+        raise HTTPException(status_code=404, detail="Curriculum track not found.")
+    data = track_in.model_dump(exclude_unset=True)
+    new_min = data.get("min_training_hours", t.min_training_hours)
+    new_max = data.get("max_training_hours", t.max_training_hours)
+    if new_min is not None and new_max is not None and new_min > new_max:
+        raise HTTPException(status_code=400, detail="Minimum training hours cannot exceed maximum recommended hours.")
+    for k, v in data.items():
+        setattr(t, k, v.strip() if isinstance(v, str) else v)
+    db.commit()
+    db.refresh(t)
+    return _format_track_out(t, db)
+
+
+@router.patch("/tracks/{track_id}/archive", response_model=TrainingTrackOut)
+def toggle_archive_track(
+    track_id: int,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    """Toggle active/archived status of a curriculum track."""
+    _require_manager(actor)
+    t = db.query(TrainingTrack).filter(TrainingTrack.id == track_id).first()
+    if not t:
+        raise HTTPException(status_code=404, detail="Curriculum track not found.")
+    t.is_active = not (True if t.is_active is None else bool(t.is_active))
+    db.commit()
+    db.refresh(t)
+    return _format_track_out(t, db, include_archived_subs=True)
+
+
+@router.get("/tracks/{track_id}/subcategories", response_model=List[TrainingSubcategoryOut])
+def list_track_subcategories(track_id: int, include_archived: bool = False, db: Session = Depends(get_db)):
+    """List subcategories belonging to a specific curriculum track."""
+    q = db.query(TrainingSubcategory).filter(TrainingSubcategory.track_id == track_id)
+    if not include_archived:
+        q = q.filter(or_(TrainingSubcategory.is_archived == False, TrainingSubcategory.is_archived.is_(None)))
+    subs = q.order_by(TrainingSubcategory.sort_order.asc(), TrainingSubcategory.id.asc()).all()
+    return [_format_subcategory_out(s, db) for s in subs]
+
+
+@router.post("/subcategories", response_model=TrainingSubcategoryOut, status_code=status.HTTP_201_CREATED)
+def create_subcategory(
+    sub_in: TrainingSubcategoryCreate,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    """Create a subcategory under a parent curriculum track."""
+    _require_manager(actor)
+    track = db.query(TrainingTrack).filter(TrainingTrack.id == sub_in.track_id).first()
+    if not track:
+        raise HTTPException(status_code=404, detail="Parent curriculum track not found.")
+    code = sub_in.code.strip().upper()
+    if db.query(TrainingSubcategory).filter(TrainingSubcategory.code == code).first():
+        raise HTTPException(status_code=400, detail=f"Subcategory code '{code}' already exists.")
+    s = TrainingSubcategory(
+        track_id=sub_in.track_id,
+        code=code,
+        name=sub_in.name.strip(),
+        description=(sub_in.description or "").strip(),
+        sort_order=sub_in.sort_order,
+        is_required=sub_in.is_required,
+        estimated_hours=sub_in.estimated_hours,
+        is_archived=False,
+        created_at=datetime.utcnow(),
+    )
+    db.add(s)
+    db.commit()
+    db.refresh(s)
+    return _format_subcategory_out(s, db)
+
+
+@router.patch("/subcategories/{sub_id}", response_model=TrainingSubcategoryOut)
+def update_subcategory(
+    sub_id: int,
+    sub_in: TrainingSubcategoryUpdate,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    """Update subcategory details."""
+    _require_manager(actor)
+    s = db.query(TrainingSubcategory).filter(TrainingSubcategory.id == sub_id).first()
+    if not s:
+        raise HTTPException(status_code=404, detail="Subcategory not found.")
+    for k, v in sub_in.model_dump(exclude_unset=True).items():
+        setattr(s, k, v.strip() if isinstance(v, str) else v)
+    db.commit()
+    db.refresh(s)
+    return _format_subcategory_out(s, db)
+
+
+@router.post("/subcategories/reorder", response_model=List[TrainingSubcategoryOut])
+def reorder_subcategories(
+    payload: SubcategoryReorderPayload,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    """Persist new sort_order for subcategories inside a track."""
+    _require_manager(actor)
+    subs = db.query(TrainingSubcategory).filter(TrainingSubcategory.track_id == payload.track_id).all()
+    sub_map = {s.id: s for s in subs}
+    for idx, sid in enumerate(payload.ordered_ids, start=1):
+        if sid in sub_map:
+            sub_map[sid].sort_order = idx
+    db.commit()
+    updated = db.query(TrainingSubcategory).filter(
+        TrainingSubcategory.track_id == payload.track_id,
+        or_(TrainingSubcategory.is_archived == False, TrainingSubcategory.is_archived.is_(None)),
+    ).order_by(TrainingSubcategory.sort_order.asc(), TrainingSubcategory.id.asc()).all()
+    return [_format_subcategory_out(s, db) for s in updated]
+
+
+@router.patch("/subcategories/{sub_id}/archive", response_model=TrainingSubcategoryOut)
+def toggle_archive_subcategory(
+    sub_id: int,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    """Archive or restore a subcategory."""
+    _require_manager(actor)
+    s = db.query(TrainingSubcategory).filter(TrainingSubcategory.id == sub_id).first()
+    if not s:
+        raise HTTPException(status_code=404, detail="Subcategory not found.")
+    s.is_archived = not bool(s.is_archived)
+    db.commit()
+    db.refresh(s)
+    return _format_subcategory_out(s, db)
 
 
 @router.get("/modules", response_model=List[TrainingModuleOut])
@@ -170,11 +454,15 @@ def list_training_modules(
     level: Optional[str] = None,
     category: Optional[str] = None,
     track_id: Optional[int] = None,
+    subcategory_id: Optional[int] = None,
     query: Optional[str] = None,
+    include_archived: bool = False,
     db: Session = Depends(get_db)
 ):
-    """List training modules filtered by department, level, track, or query."""
+    """List training modules filtered by department, level, track, subcategory, or query."""
     q = db.query(TrainingModule)
+    if not include_archived:
+        q = q.filter(or_(TrainingModule.is_archived == False, TrainingModule.is_archived.is_(None)))
     if department and department != "All":
         q = q.filter(or_(TrainingModule.department == department, TrainingModule.department == "All Company"))
     if level and level != "All":
@@ -183,23 +471,42 @@ def list_training_modules(
         q = q.filter(TrainingModule.category == category)
     if track_id:
         q = q.filter(TrainingModule.track_id == track_id)
+    if subcategory_id:
+        q = q.filter(TrainingModule.subcategory_id == subcategory_id)
     if query:
         term = f"%{query}%"
         q = q.filter(
             or_(
                 TrainingModule.title.ilike(term),
+                TrainingModule.module_code.ilike(term),
                 TrainingModule.learning_objectives.ilike(term),
                 TrainingModule.lesson_content.ilike(term),
                 TrainingModule.policy_reference.ilike(term)
             )
         )
-    modules = q.order_by(TrainingModule.is_mandatory.desc(), TrainingModule.id.asc()).all()
+    modules = q.order_by(TrainingModule.sort_order.asc(), TrainingModule.is_mandatory.desc(), TrainingModule.id.asc()).all()
     return [_format_module_out(m) for m in modules]
 
 
 @router.post("/modules", response_model=TrainingModuleOut, status_code=status.HTTP_201_CREATED)
-def create_training_module(module_in: TrainingModuleCreate, db: Session = Depends(get_db)):
-    """Create a new training module with syllabus and assessment quiz."""
+def create_training_module(
+    module_in: TrainingModuleCreate,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    """Create a new training module with parent track/subcategory validation."""
+    _require_manager(actor)
+    if module_in.subcategory_id:
+        sub = db.query(TrainingSubcategory).filter(TrainingSubcategory.id == module_in.subcategory_id).first()
+        if not sub:
+            raise HTTPException(status_code=404, detail="Selected subcategory does not exist.")
+        if module_in.track_id and sub.track_id != module_in.track_id:
+            raise HTTPException(status_code=400, detail="Subcategory does not belong to the selected curriculum track.")
+        module_in.track_id = sub.track_id
+    if module_in.track_id:
+        if not db.query(TrainingTrack).filter(TrainingTrack.id == module_in.track_id).first():
+            raise HTTPException(status_code=404, detail="Selected curriculum track does not exist.")
+
     if not module_in.module_code:
         module_in.module_code = f"TRN-2026-{uuid.uuid4().hex[:4].upper()}"
 
@@ -213,22 +520,70 @@ def create_training_module(module_in: TrainingModuleCreate, db: Session = Depend
 
     m = TrainingModule(
         track_id=module_in.track_id,
-        module_code=module_in.module_code,
-        title=module_in.title,
+        subcategory_id=module_in.subcategory_id,
+        module_code=module_in.module_code.strip().upper(),
+        title=module_in.title.strip(),
         category=module_in.category,
         department=module_in.department,
         duration_hours=module_in.duration_hours,
+        sort_order=module_in.sort_order or 1,
         level=module_in.level or "Foundational (Day 1-7)",
         is_mandatory=module_in.is_mandatory if module_in.is_mandatory is not None else True,
-        learning_objectives=module_in.learning_objectives,
+        is_archived=False,
+        learning_objectives=module_in.learning_objectives.strip(),
         syllabus_json=syllabus_json,
-        lesson_content=module_in.lesson_content,
+        lesson_content=module_in.lesson_content.strip(),
         policy_reference=module_in.policy_reference or "Asperion Governance & ISO Framework",
         quiz_json=quiz_json,
         passing_score_pct=module_in.passing_score_pct or 80.0,
         created_at=datetime.utcnow()
     )
     db.add(m)
+    db.commit()
+    db.refresh(m)
+    return _format_module_out(m)
+
+
+@router.patch("/modules/{module_id}", response_model=TrainingModuleOut)
+def update_training_module(
+    module_id: int,
+    module_in: TrainingModuleUpdate,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    """Update an existing training module."""
+    _require_manager(actor)
+    m = db.query(TrainingModule).filter(TrainingModule.id == module_id).first()
+    if not m:
+        raise HTTPException(status_code=404, detail="Training module not found")
+    data = module_in.model_dump(exclude_unset=True)
+    if "subcategory_id" in data and data["subcategory_id"]:
+        sub = db.query(TrainingSubcategory).filter(TrainingSubcategory.id == data["subcategory_id"]).first()
+        if not sub:
+            raise HTTPException(status_code=404, detail="Selected subcategory does not exist.")
+        target_track = data.get("track_id", m.track_id)
+        if target_track and sub.track_id != target_track:
+            raise HTTPException(status_code=400, detail="Subcategory does not belong to the selected curriculum track.")
+        data["track_id"] = sub.track_id
+    for k, v in data.items():
+        setattr(m, k, v.strip() if isinstance(v, str) else v)
+    db.commit()
+    db.refresh(m)
+    return _format_module_out(m)
+
+
+@router.patch("/modules/{module_id}/archive", response_model=TrainingModuleOut)
+def toggle_archive_module(
+    module_id: int,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    """Archive or restore a training module."""
+    _require_manager(actor)
+    m = db.query(TrainingModule).filter(TrainingModule.id == module_id).first()
+    if not m:
+        raise HTTPException(status_code=404, detail="Training module not found")
+    m.is_archived = not bool(m.is_archived)
     db.commit()
     db.refresh(m)
     return _format_module_out(m)
@@ -394,16 +749,25 @@ def submit_module_quiz(
 
 @router.get("/employee/summary", response_model=EmployeeTrainingSummaryOut)
 def get_employee_training_summary(
-    email: str = Query("siddharth.kulkarni@asperion.in"),
+    email: Optional[str] = Query(None),
+    actor: dict = Depends(_resolve_actor),
     db: Session = Depends(get_db)
 ):
     """Retrieve an employee's total completed training hours, min/max progress, and probation clearance status."""
+    safe_actor = actor if isinstance(actor, dict) else {"role": "DIRECTOR", "email": "director@asperion.in", "name": "Director", "title": "Director"}
+    target_email = (email or safe_actor.get("email") or "director@asperion.in").strip().lower()
+    if safe_actor.get("role") not in MANAGER_ROLES and target_email != safe_actor.get("email", "").lower():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are only authorized to view your own probation & certificate summary.",
+        )
+
     enrollments = db.query(EmployeeTrainingEnrollment).filter(
-        EmployeeTrainingEnrollment.employee_email == email
+        EmployeeTrainingEnrollment.employee_email == target_email
     ).all()
 
-    emp_name = "Employee"
-    emp_role = "Team Member"
+    emp_name = safe_actor.get("name", "Employee") if target_email == safe_actor.get("email", "").lower() else "Employee"
+    emp_role = safe_actor.get("title", "Team Member") if target_email == safe_actor.get("email", "").lower() else "Team Member"
     emp_dept = "Engineering"
     if enrollments:
         emp_name = enrollments[0].employee_name
@@ -425,11 +789,13 @@ def get_employee_training_summary(
         min_req = track.min_training_hours or 16.0
         max_rec = track.max_training_hours or 40.0
 
+    outstanding_hours = round(max(0.0, min_req - total_hours), 1)
     probation_ready = (total_hours >= min_req) and (total_completed >= 3)
     compliance_status = "Compliant (Probation Clearance Ready)" if probation_ready else f"In Progress ({round(total_hours, 1)} / {min_req} hours required)"
 
     return EmployeeTrainingSummaryOut(
         employee_name=emp_name,
+        employee_email=target_email,
         employee_role=emp_role,
         department=emp_dept,
         total_enrolled=total_enrolled,
@@ -437,6 +803,7 @@ def get_employee_training_summary(
         total_hours_completed=round(total_hours, 1),
         min_required_hours=min_req,
         max_recommended_hours=max_rec,
+        outstanding_hours=outstanding_hours,
         probation_clearance_ready=probation_ready,
         compliance_status=compliance_status,
         enrollments=[_format_enrollment_out(e) for e in enrollments]
@@ -561,9 +928,42 @@ def list_training_materials(
     return materials
 
 
+@router.post("/materials/upload")
+async def upload_training_material_file(
+    file: UploadFile = File(...),
+    actor: dict = Depends(_resolve_actor),
+):
+    """Upload a supporting PDF/DOCX/MD/TXT/XLSX/Image asset for a training material (max 10 MB)."""
+    _require_manager(actor)
+    orig_name = Path(file.filename or "material.pdf").name
+    ext = Path(orig_name).suffix.lower()
+    if ext not in ALLOWED_UPLOAD_EXTS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file type '{ext}'. Allowed: {', '.join(sorted(ALLOWED_UPLOAD_EXTS))}",
+        )
+    content = await file.read()
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=400, detail="File exceeds maximum allowed size of 10 MB.")
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    safe_name = f"{uuid.uuid4().hex[:10]}_{orig_name.replace(' ', '_')}"
+    dest = UPLOAD_DIR / safe_name
+    dest.write_bytes(content)
+    return {
+        "filename": orig_name,
+        "size_bytes": len(content),
+        "url": f"/static/uploads/training/{safe_name}",
+    }
+
+
 @router.post("/materials", response_model=TrainingMaterialOut, status_code=status.HTTP_201_CREATED)
-def create_training_material(material_in: TrainingMaterialCreate, db: Session = Depends(get_db)):
+def create_training_material(
+    material_in: TrainingMaterialCreate,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
     """Publish a new training handbook, lab walkthrough, or access guide."""
+    _require_manager(actor)
     if not material_in.material_code:
         prefix = "MAT"
         material_in.material_code = f"{prefix}-2026-{uuid.uuid4().hex[:4].upper()}"

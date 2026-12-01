@@ -24,6 +24,16 @@ class SDLCRequirementOut(SDLCRequirementCreate):
     class Config:
         from_attributes = True
 
+class SDLCRequirementUpdate(BaseModel):
+    title: Optional[str] = None
+    category: Optional[str] = None
+    priority: Optional[str] = None
+    acceptance_criteria: Optional[str] = None
+    source_stakeholder: Optional[str] = None
+    linked_wbs_code: Optional[str] = None
+    verification_method: Optional[str] = None
+    status: Optional[str] = None
+
 # 2. ADR
 class ADRCreate(BaseModel):
     adr_number: str
@@ -41,6 +51,13 @@ class ADROut(ADRCreate):
     created_at: datetime
     class Config:
         from_attributes = True
+
+class ADRUpdate(BaseModel):
+    title: Optional[str] = None
+    context: Optional[str] = None
+    decision: Optional[str] = None
+    consequences: Optional[str] = None
+    status: Optional[str] = None
 
 # 3. Code Repo & PRs
 class CodeRepositoryOut(BaseModel):
@@ -122,6 +139,15 @@ class DefectBugOut(DefectBugCreate):
     created_at: datetime
     class Config:
         from_attributes = True
+
+class DefectBugUpdate(BaseModel):
+    status: Optional[str] = None
+    severity: Optional[str] = None
+    assigned_engineer: Optional[str] = None
+    fix_commit_sha: Optional[str] = None
+    steps_to_reproduce: Optional[str] = None
+    actual_behavior: Optional[str] = None
+    expected_behavior: Optional[str] = None
 
 # 6. Release & Deployment
 class ReleaseDeploymentCreate(BaseModel):

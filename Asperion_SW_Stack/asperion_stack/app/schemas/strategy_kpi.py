@@ -19,6 +19,15 @@ class StrategicFunctionBase(BaseModel):
 class StrategicFunctionCreate(StrategicFunctionBase):
     pass
 
+class StrategicFunctionUpdate(BaseModel):
+    function_owner: Optional[str] = None
+    core_capabilities: Optional[str] = None
+    key_documents: Optional[str] = None
+    core_registers: Optional[str] = None
+    review_cadence: Optional[str] = None
+    maturity_level: Optional[str] = None
+    status: Optional[str] = None
+
 class StrategicFunctionOut(StrategicFunctionBase):
     id: int
     created_at: datetime
@@ -63,8 +72,14 @@ class EnterpriseKPICreate(EnterpriseKPIBase):
     pass
 
 class EnterpriseKPIUpdate(BaseModel):
+    category: Optional[str] = None
+    name: Optional[str] = None
+    target_value: Optional[float] = None
     actual_value: Optional[float] = None
+    unit: Optional[str] = None
+    period: Optional[str] = None
     status: Optional[str] = None
+    owner: Optional[str] = None
     notes: Optional[str] = None
 
 class EnterpriseKPIOut(EnterpriseKPIBase):
@@ -92,6 +107,11 @@ class StrategicDecisionThoughtBase(BaseModel):
 class StrategicDecisionThoughtCreate(StrategicDecisionThoughtBase):
     pass
 
+class StrategicDecisionThoughtUpdate(BaseModel):
+    status: Optional[str] = None
+    evidence_or_artifact_link: Optional[str] = None
+    options_considered: Optional[str] = None
+
 class StrategicDecisionThoughtOut(StrategicDecisionThoughtBase):
     id: int
     created_at: datetime
@@ -112,6 +132,14 @@ class ImplementationRoadmapItemBase(BaseModel):
 
 class ImplementationRoadmapItemCreate(ImplementationRoadmapItemBase):
     pass
+
+class ImplementationRoadmapItemUpdate(BaseModel):
+    priority: Optional[str] = None
+    owner: Optional[str] = None
+    due_date: Optional[date] = None
+    progress_pct: Optional[int] = None
+    status: Optional[str] = None
+    notes: Optional[str] = None
 
 class ImplementationRoadmapItemOut(ImplementationRoadmapItemBase):
     id: int

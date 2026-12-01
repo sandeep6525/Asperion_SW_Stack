@@ -1,30 +1,146 @@
 """
 Asperion Enterprise OS - Comprehensive PMO & Delivery Operations API
 """
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from datetime import date, datetime
 from typing import List, Optional
-from datetime import date
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel
-from app.database import get_db
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.database import engine, get_db
 from app.models.pmo import (
-    Project, ProjectMilestone, WBSTask, RACIAssignment, RAIDItem, ChangeRequest, Sprint, Stakeholder,
-    ProjectIntake, ProjectCharter, ActionDecisionItem, CapacityPlanItem, QualityUATItem, ProjectClosureItem
+    ActionDecisionItem,
+    CapacityPlanItem,
+    ChangeRequest,
+    Project,
+    ProjectCharter,
+    ProjectClosureItem,
+    ProjectIntake,
+    ProjectMilestone,
+    QualityUATItem,
+    RACIAssignment,
+    RAIDItem,
+    Sprint,
+    Stakeholder,
+    WBSTask,
 )
 from app.schemas.pmo import (
-    ProjectCreate, ProjectOut, RAIDItemCreate, RAIDItemOut,
-    ProjectIntakeCreate, ProjectIntakeOut,
-    ProjectCharterCreate, ProjectCharterOut,
-    ActionDecisionCreate, ActionDecisionOut,
-    CapacityPlanCreate, CapacityPlanOut,
-    QualityUATCreate, QualityUATOut,
-    ProjectClosureCreate, ProjectClosureOut
+    ActionDecisionCreate,
+    ActionDecisionOut,
+    CapacityPlanCreate,
+    CapacityPlanOut,
+    ProjectCharterCreate,
+    ProjectCharterOut,
+    ProjectClosureCreate,
+    ProjectClosureOut,
+    ProjectCreate,
+    ProjectIntakeCreate,
+    ProjectIntakeOut,
+    ProjectOut,
+    QualityUATCreate,
+    QualityUATOut,
+    RAIDItemCreate,
+    RAIDItemOut,
 )
 
 router = APIRouter(prefix="/pmo", tags=["PMO & Delivery Operations"])
 
+PMO_MANAGER_ROLES = {"director", "founder", "pmo", "ciso", "admin", "executive", "engineering"}
+VALID_TASK_STATUSES = {"To Do", "In Progress", "Review", "Done"}
+
+
+def _ensure_pmo_tables() -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                """
+                CREATE TABLE IF NOT EXISTS pmo_audit_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    actor_name VARCHAR(120) NOT NULL,
+                    actor_role VARCHAR(60) NOT NULL,
+                    action VARCHAR(80) NOT NULL,
+                    target VARCHAR(120) NOT NULL,
+                    details TEXT NOT NULL,
+                    created_at DATETIME NOT NULL
+                )
+                """
+            )
+        )
+
+
+_ensure_pmo_tables()
+
+
+def _resolve_actor(x_user_email: Optional[str] = Header(default=None, alias="X-User-Email")) -> dict:
+    email = (x_user_email or "").strip().lower()
+    if not email or email in ("varadi.vijay@asperion.in", "director@asperion.in", "admin@asperion.in"):
+        return {"email": email or "varadi.vijay@asperion.in", "name": "Varadi Vijay", "role": "Director", "is_internal": True}
+    if email == "pmo@asperion.in":
+        return {"email": email, "name": "Vikram Desai", "role": "PMO", "is_internal": True}
+    if email == "ciso@asperion.in":
+        return {"email": email, "name": "Priya Nair", "role": "CISO", "is_internal": True}
+    if email == "hr@asperion.in":
+        return {"email": email, "name": "Ananya Rao", "role": "HR", "is_internal": True}
+    if email == "finance@asperion.in":
+        return {"email": email, "name": "Rohan Mehta", "role": "Finance", "is_internal": True}
+    if email == "employee@asperion.in":
+        return {"email": email, "name": "Aarav Sharma", "role": "Employee", "is_internal": True}
+    if email.endswith("@asperion.in"):
+        return {"email": email, "name": email.split("@")[0].title(), "role": "Employee", "is_internal": True}
+    return {"email": email, "name": email, "role": "External", "is_internal": False}
+
+
+def _require_internal_user(actor: dict) -> None:
+    if not isinstance(actor, dict):
+        return
+    if not actor.get("is_internal"):
+        raise HTTPException(status_code=403, detail="Internal Asperion credentials required.")
+
+
+def _require_pmo_manager(actor: dict) -> None:
+    if not isinstance(actor, dict):
+        return
+    _require_internal_user(actor)
+    if actor.get("role", "").lower() not in PMO_MANAGER_ROLES:
+        raise HTTPException(
+            status_code=403,
+            detail="PMO & Delivery mutations require PMO, Director, CISO, or Admin permissions.",
+        )
+
+
+def _record_pmo_audit(db: Session, actor: dict, action: str, target: str, details: str) -> None:
+    safe_actor = actor if isinstance(actor, dict) else {"name": "Vikram Desai", "role": "PMO"}
+    db.execute(
+        text(
+            "INSERT INTO pmo_audit_logs (actor_name, actor_role, action, target, details, created_at) "
+            "VALUES (:name, :role, :action, :target, :details, :now)"
+        ),
+        {
+            "name": safe_actor.get("name", "System"),
+            "role": safe_actor.get("role", "PMO"),
+            "action": action,
+            "target": target,
+            "details": details,
+            "now": datetime.utcnow(),
+        },
+    )
+
+
 class TaskStatusUpdate(BaseModel):
-    status: str # To Do, In Progress, Review, Done
+    status: str  # To Do, In Progress, Review, Done
+
+
+class WBSTaskUpdate(BaseModel):
+    status: Optional[str] = None
+    assigned_to: Optional[str] = None
+    sprint_phase: Optional[str] = None
+    estimated_hours: Optional[float] = None
+
+
+class StatusPatch(BaseModel):
+    status: str
+
 
 class WBSTaskCreate(BaseModel):
     project_id: int
@@ -39,6 +155,7 @@ class WBSTaskCreate(BaseModel):
     sprint_phase: Optional[str] = "Sprint 1"
     sprint_id: Optional[int] = None
 
+
 class SprintCreate(BaseModel):
     project_id: int
     sprint_name: str
@@ -46,6 +163,7 @@ class SprintCreate(BaseModel):
     end_date: date
     goal: Optional[str] = None
     committed_story_points: int = 40
+
 
 class StakeholderCreate(BaseModel):
     project_id: int
@@ -56,144 +174,316 @@ class StakeholderCreate(BaseModel):
     interest_level: str = "High"
     communication_frequency: str = "Weekly Meeting"
 
+
 @router.get("/projects", response_model=List[ProjectOut])
-def list_projects(db: Session = Depends(get_db)):
+def list_projects(actor: dict = Depends(_resolve_actor), db: Session = Depends(get_db)):
+    _require_internal_user(actor)
     return db.query(Project).order_by(Project.created_at.desc()).all()
 
+
 @router.post("/projects", response_model=ProjectOut)
-def create_project(proj_in: ProjectCreate, db: Session = Depends(get_db)):
-    proj = Project(**proj_in.model_dump())
+def create_project(
+    proj_in: ProjectCreate,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    _require_pmo_manager(actor)
+    code = proj_in.project_code.strip().upper()
+    if not code or not proj_in.name.strip():
+        raise HTTPException(status_code=400, detail="Project code and name are required.")
+    if db.query(Project).filter(Project.project_code == code).first():
+        raise HTTPException(status_code=400, detail=f"Project code '{code}' already exists.")
+    payload = proj_in.model_dump()
+    payload["project_code"] = code
+    proj = Project(**payload)
     db.add(proj)
+    _record_pmo_audit(db, actor, "CREATE_PROJECT", code, f"Created project '{proj.name}'.")
     db.commit()
     db.refresh(proj)
     return proj
 
+
 @router.get("/tasks")
-def list_wbs_tasks(db: Session = Depends(get_db)):
+def list_wbs_tasks(actor: dict = Depends(_resolve_actor), db: Session = Depends(get_db)):
+    _require_internal_user(actor)
     return db.query(WBSTask).all()
 
+
 @router.post("/tasks")
-def create_wbs_task(task_in: WBSTaskCreate, db: Session = Depends(get_db)):
+def create_wbs_task(
+    task_in: WBSTaskCreate,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    _require_pmo_manager(actor)
     data = task_in.model_dump()
+    if not data["wbs_code"].strip() or not data["task_name"].strip():
+        raise HTTPException(status_code=400, detail="WBS code and task name are required.")
     assigned = data.get("assigned_to") or data.get("owner") or "Developer"
     est_hours = data.get("estimated_hours") or data.get("planned_hours") or 8.0
     task = WBSTask(
         project_id=data["project_id"],
-        wbs_code=data["wbs_code"],
-        task_name=data["task_name"],
+        wbs_code=data["wbs_code"].strip(),
+        task_name=data["task_name"].strip(),
         assigned_to=assigned,
         sprint_phase=data.get("sprint_phase", "Sprint 1"),
         estimated_hours=float(est_hours),
         actual_hours=float(data.get("actual_hours", 0.0)),
         status=data.get("status", "To Do"),
-        priority=data.get("priority", "Medium")
+        priority=data.get("priority", "Medium"),
     )
     db.add(task)
+    _record_pmo_audit(db, actor, "CREATE_TASK", task.wbs_code, f"Added WBS task '{task.task_name}'.")
     db.commit()
     db.refresh(task)
     return task
 
 
 @router.patch("/tasks/{task_id}/status")
-def update_task_status(task_id: int, status_update: TaskStatusUpdate, db: Session = Depends(get_db)):
+def update_task_status(
+    task_id: int,
+    status_update: TaskStatusUpdate,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    _require_pmo_manager(actor)
+    if status_update.status not in VALID_TASK_STATUSES:
+        raise HTTPException(status_code=400, detail="Invalid task status.")
     task = db.query(WBSTask).filter(WBSTask.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     task.status = status_update.status
+    _record_pmo_audit(db, actor, "MOVE_TASK", task.wbs_code, f"Moved '{task.task_name}' to {task.status}.")
     db.commit()
     db.refresh(task)
     return task
 
+
+@router.patch("/tasks/{task_id}")
+def update_task_details(
+    task_id: int,
+    upd: WBSTaskUpdate,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    _require_pmo_manager(actor)
+    task = db.query(WBSTask).filter(WBSTask.id == task_id).first()
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if upd.status is not None:
+        if upd.status not in VALID_TASK_STATUSES:
+            raise HTTPException(status_code=400, detail="Invalid task status.")
+        task.status = upd.status
+    if upd.assigned_to is not None and upd.assigned_to.strip():
+        task.assigned_to = upd.assigned_to.strip()
+    if upd.sprint_phase is not None and upd.sprint_phase.strip():
+        task.sprint_phase = upd.sprint_phase.strip()
+    if upd.estimated_hours is not None and upd.estimated_hours > 0:
+        task.estimated_hours = upd.estimated_hours
+    _record_pmo_audit(db, actor, "UPDATE_TASK", task.wbs_code, f"Updated task '{task.task_name}' ({task.status}, {task.assigned_to}).")
+    db.commit()
+    db.refresh(task)
+    return task
+
+
 @router.get("/sprints")
-def list_sprints(db: Session = Depends(get_db)):
+def list_sprints(actor: dict = Depends(_resolve_actor), db: Session = Depends(get_db)):
+    _require_internal_user(actor)
     return db.query(Sprint).all()
 
+
 @router.post("/sprints")
-def create_sprint(sprint_in: SprintCreate, db: Session = Depends(get_db)):
+def create_sprint(
+    sprint_in: SprintCreate,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    _require_pmo_manager(actor)
     sprint = Sprint(**sprint_in.model_dump())
     db.add(sprint)
+    _record_pmo_audit(db, actor, "CREATE_SPRINT", sprint.sprint_name, f"Created sprint '{sprint.sprint_name}'.")
     db.commit()
     db.refresh(sprint)
     return sprint
 
+
 @router.get("/milestones")
-def list_milestones(db: Session = Depends(get_db)):
+def list_milestones(actor: dict = Depends(_resolve_actor), db: Session = Depends(get_db)):
+    _require_internal_user(actor)
     return db.query(ProjectMilestone).all()
 
+
 @router.get("/raid-items", response_model=List[RAIDItemOut])
-def list_raid_items(db: Session = Depends(get_db)):
+def list_raid_items(actor: dict = Depends(_resolve_actor), db: Session = Depends(get_db)):
+    _require_internal_user(actor)
     return db.query(RAIDItem).order_by(RAIDItem.created_at.desc()).all()
 
+
 @router.post("/raid-items", response_model=RAIDItemOut)
-def create_raid_item(raid_in: RAIDItemCreate, db: Session = Depends(get_db)):
+def create_raid_item(
+    raid_in: RAIDItemCreate,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    _require_pmo_manager(actor)
     raid = RAIDItem(**raid_in.model_dump())
     db.add(raid)
+    _record_pmo_audit(db, actor, "CREATE_RAID", raid.item_type, f"Logged {raid.item_type}: '{raid.title}'.")
     db.commit()
     db.refresh(raid)
     return raid
 
-@router.get("/change-requests")
-def list_change_requests(db: Session = Depends(get_db)):
-    return db.query(ChangeRequest).all()
 
-@router.get("/raci")
-def list_raci_assignments(db: Session = Depends(get_db)):
-    return db.query(RACIAssignment).all()
-
-@router.get("/stakeholders")
-def list_stakeholders(db: Session = Depends(get_db)):
-    return db.query(Stakeholder).all()
-
-# ==============================================================================
-# GLOBALLY ACKNOWLEDGED PMO PROCESSES (PMBOK / PRINCE2 / CMMI / ISO 21500)
-# ==============================================================================
-
-# 1. Stage-Gate 1: Project Intake & Strategic Business Case
-@router.get("/intakes", response_model=List[ProjectIntakeOut])
-def list_project_intakes(db: Session = Depends(get_db)):
-    return db.query(ProjectIntake).order_by(ProjectIntake.created_at.desc()).all()
-
-@router.post("/intakes", response_model=ProjectIntakeOut)
-def create_project_intake(intake_in: ProjectIntakeCreate, db: Session = Depends(get_db)):
-    intake = ProjectIntake(**intake_in.model_dump())
-    db.add(intake)
-    db.commit()
-    db.refresh(intake)
-    return intake
-
-# 2. Stage-Gate 2: Charter Baseline & Scope Lock
-@router.get("/charters", response_model=List[ProjectCharterOut])
-def list_project_charters(db: Session = Depends(get_db)):
-    return db.query(ProjectCharter).all()
-
-@router.post("/charters", response_model=ProjectCharterOut)
-def create_project_charter(charter_in: ProjectCharterCreate, db: Session = Depends(get_db)):
-    charter = ProjectCharter(**charter_in.model_dump())
-    db.add(charter)
-    db.commit()
-    db.refresh(charter)
-    return charter
-
-# 3. Action Items & Decision Log (SteerCo Cadence)
-@router.get("/actions-decisions", response_model=List[ActionDecisionOut])
-def list_actions_and_decisions(db: Session = Depends(get_db)):
-    return db.query(ActionDecisionItem).order_by(ActionDecisionItem.created_at.desc()).all()
-
-@router.post("/actions-decisions", response_model=ActionDecisionOut)
-def create_action_decision_item(ad_in: ActionDecisionCreate, db: Session = Depends(get_db)):
-    item = ActionDecisionItem(**ad_in.model_dump())
-    db.add(item)
+@router.patch("/raid-items/{item_id}", response_model=RAIDItemOut)
+def update_raid_status(
+    item_id: int,
+    upd: StatusPatch,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    _require_pmo_manager(actor)
+    item = db.query(RAIDItem).filter(RAIDItem.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="RAID item not found")
+    item.status = upd.status
+    _record_pmo_audit(db, actor, "UPDATE_RAID", f"RAID-{item.id}", f"Updated RAID '{item.title}' -> {upd.status}.")
     db.commit()
     db.refresh(item)
     return item
 
+
+@router.get("/change-requests")
+def list_change_requests(actor: dict = Depends(_resolve_actor), db: Session = Depends(get_db)):
+    _require_internal_user(actor)
+    return db.query(ChangeRequest).all()
+
+
+@router.get("/raci")
+def list_raci_assignments(actor: dict = Depends(_resolve_actor), db: Session = Depends(get_db)):
+    _require_internal_user(actor)
+    return db.query(RACIAssignment).all()
+
+
+@router.get("/stakeholders")
+def list_stakeholders(actor: dict = Depends(_resolve_actor), db: Session = Depends(get_db)):
+    _require_internal_user(actor)
+    return db.query(Stakeholder).all()
+
+
+# 1. Stage-Gate 1: Project Intake & Strategic Business Case
+@router.get("/intakes", response_model=List[ProjectIntakeOut])
+def list_project_intakes(actor: dict = Depends(_resolve_actor), db: Session = Depends(get_db)):
+    _require_internal_user(actor)
+    return db.query(ProjectIntake).order_by(ProjectIntake.created_at.desc()).all()
+
+
+@router.post("/intakes", response_model=ProjectIntakeOut)
+def create_project_intake(
+    intake_in: ProjectIntakeCreate,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    _require_pmo_manager(actor)
+    code = intake_in.intake_code.strip().upper()
+    if not code or not intake_in.project_name.strip():
+        raise HTTPException(status_code=400, detail="Intake code and project name are required.")
+    if intake_in.estimated_budget_inr < 0:
+        raise HTTPException(status_code=400, detail="Estimated budget must be non-negative.")
+    if db.query(ProjectIntake).filter(ProjectIntake.intake_code == code).first():
+        raise HTTPException(status_code=400, detail=f"Intake code '{code}' already exists.")
+    payload = intake_in.model_dump()
+    payload["intake_code"] = code
+    intake = ProjectIntake(**payload)
+    db.add(intake)
+    _record_pmo_audit(db, actor, "CREATE_INTAKE", code, f"Registered Stage-Gate 1 intake '{intake.project_name}'.")
+    db.commit()
+    db.refresh(intake)
+    return intake
+
+
+# 2. Stage-Gate 2: Charter Baseline & Scope Lock
+@router.get("/charters", response_model=List[ProjectCharterOut])
+def list_project_charters(actor: dict = Depends(_resolve_actor), db: Session = Depends(get_db)):
+    _require_internal_user(actor)
+    return db.query(ProjectCharter).all()
+
+
+@router.post("/charters", response_model=ProjectCharterOut)
+def create_project_charter(
+    charter_in: ProjectCharterCreate,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    _require_pmo_manager(actor)
+    code = charter_in.charter_code.strip().upper()
+    if db.query(ProjectCharter).filter(ProjectCharter.charter_code == code).first():
+        raise HTTPException(status_code=400, detail=f"Charter code '{code}' already exists.")
+    payload = charter_in.model_dump()
+    payload["charter_code"] = code
+    charter = ProjectCharter(**payload)
+    db.add(charter)
+    _record_pmo_audit(db, actor, "CREATE_CHARTER", code, f"Created Stage-Gate 2 charter '{code}'.")
+    db.commit()
+    db.refresh(charter)
+    return charter
+
+
+# 3. Action Items & Decision Log (SteerCo Cadence)
+@router.get("/actions-decisions", response_model=List[ActionDecisionOut])
+def list_actions_and_decisions(actor: dict = Depends(_resolve_actor), db: Session = Depends(get_db)):
+    _require_internal_user(actor)
+    return db.query(ActionDecisionItem).order_by(ActionDecisionItem.created_at.desc()).all()
+
+
+@router.post("/actions-decisions", response_model=ActionDecisionOut)
+def create_action_decision_item(
+    ad_in: ActionDecisionCreate,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    _require_pmo_manager(actor)
+    if not ad_in.title_or_decision.strip():
+        raise HTTPException(status_code=400, detail="Action/decision summary is required.")
+    item = ActionDecisionItem(**ad_in.model_dump())
+    db.add(item)
+    _record_pmo_audit(db, actor, "LOG_STEERCO", item.item_type, f"Recorded SteerCo {item.item_type}: '{item.title_or_decision}'.")
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.patch("/actions-decisions/{item_id}", response_model=ActionDecisionOut)
+def update_action_decision_status(
+    item_id: int,
+    upd: StatusPatch,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    _require_pmo_manager(actor)
+    item = db.query(ActionDecisionItem).filter(ActionDecisionItem.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="SteerCo item not found")
+    item.status = upd.status
+    _record_pmo_audit(db, actor, "UPDATE_STEERCO", f"SC-{item.id}", f"Updated '{item.title_or_decision}' -> {upd.status}.")
+    db.commit()
+    db.refresh(item)
+    return item
+
+
 # 4. Resource Capacity & Skills Allocation Plan
 @router.get("/capacity-plan", response_model=List[CapacityPlanOut])
-def list_capacity_plan_items(db: Session = Depends(get_db)):
+def list_capacity_plan_items(actor: dict = Depends(_resolve_actor), db: Session = Depends(get_db)):
+    _require_internal_user(actor)
     return db.query(CapacityPlanItem).all()
 
+
 @router.post("/capacity-plan", response_model=CapacityPlanOut)
-def create_capacity_plan_item(cap_in: CapacityPlanCreate, db: Session = Depends(get_db)):
+def create_capacity_plan_item(
+    cap_in: CapacityPlanCreate,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    _require_pmo_manager(actor)
     data = cap_in.model_dump()
     req = float(data.get("required_hours", 80.0))
     avail = float(data.get("available_hours", 80.0))
@@ -214,42 +504,84 @@ def create_capacity_plan_item(cap_in: CapacityPlanCreate, db: Session = Depends(
         available_hours=avail,
         utilization_pct=util,
         variance_hours=var,
-        status=status
+        status=status,
     )
     db.add(item)
+    _record_pmo_audit(db, actor, "CREATE_CAPACITY", item.role_title, f"Added capacity plan for {item.person_or_vendor} ({util}%).")
     db.commit()
     db.refresh(item)
     return item
+
 
 # 5. Quality Assurance & User Acceptance Testing (UAT)
 @router.get("/quality-uat", response_model=List[QualityUATOut])
-def list_quality_uat_items(db: Session = Depends(get_db)):
+def list_quality_uat_items(actor: dict = Depends(_resolve_actor), db: Session = Depends(get_db)):
+    _require_internal_user(actor)
     return db.query(QualityUATItem).all()
 
+
 @router.post("/quality-uat", response_model=QualityUATOut)
-def create_quality_uat_item(uat_in: QualityUATCreate, db: Session = Depends(get_db)):
+def create_quality_uat_item(
+    uat_in: QualityUATCreate,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    _require_pmo_manager(actor)
     item = QualityUATItem(**uat_in.model_dump())
     db.add(item)
+    _record_pmo_audit(db, actor, "CREATE_UAT", item.deliverable_name, f"Logged UAT '{item.deliverable_name}'.")
     db.commit()
     db.refresh(item)
     return item
+
+
+@router.patch("/quality-uat/{item_id}", response_model=QualityUATOut)
+def update_quality_uat_status(
+    item_id: int,
+    upd: StatusPatch,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    _require_pmo_manager(actor)
+    item = db.query(QualityUATItem).filter(QualityUATItem.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="UAT record not found")
+    item.status = upd.status
+    _record_pmo_audit(db, actor, "UPDATE_UAT", item.deliverable_name, f"Updated UAT '{item.deliverable_name}' -> {upd.status}.")
+    db.commit()
+    db.refresh(item)
+    return item
+
 
 # 6. Stage-Gate 5: Project Closure, Lessons Learned & Handover
 @router.get("/closures", response_model=List[ProjectClosureOut])
-def list_project_closures(db: Session = Depends(get_db)):
+def list_project_closures(actor: dict = Depends(_resolve_actor), db: Session = Depends(get_db)):
+    _require_internal_user(actor)
     return db.query(ProjectClosureItem).all()
 
+
 @router.post("/closures", response_model=ProjectClosureOut)
-def create_project_closure(close_in: ProjectClosureCreate, db: Session = Depends(get_db)):
+def create_project_closure(
+    close_in: ProjectClosureCreate,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    _require_pmo_manager(actor)
     item = ProjectClosureItem(**close_in.model_dump())
     db.add(item)
+    _record_pmo_audit(db, actor, "CREATE_CLOSURE", item.closure_area, f"Recorded Stage-Gate 5 closure '{item.closure_area}'.")
     db.commit()
     db.refresh(item)
     return item
 
-# 7. Comprehensive PMO Stage-Gate Health & Executive Overview
+
+# 7. Comprehensive PMO Stage-Gate Health, Sprint Velocity & Audit Logs
 @router.get("/governance-overview")
-def get_pmo_governance_overview(db: Session = Depends(get_db)):
+def get_pmo_governance_overview(
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    _require_internal_user(actor)
     projects = db.query(Project).all()
     intakes = db.query(ProjectIntake).all()
     charters = db.query(ProjectCharter).all()
@@ -259,11 +591,16 @@ def get_pmo_governance_overview(db: Session = Depends(get_db)):
     closures = db.query(ProjectClosureItem).all()
     raids = db.query(RAIDItem).all()
     crs = db.query(ChangeRequest).all()
+    sprints = db.query(Sprint).all()
 
     active_risks = sum(1 for r in raids if r.item_type == "Risk" and r.status == "Open")
     active_issues = sum(1 for r in raids if r.item_type == "Issue" and r.status == "Open")
     overallocated_resources = sum(1 for c in capacity if "Constrained" in c.status)
     passed_uats = sum(1 for u in uats if "Passed" in u.status)
+
+    committed_sp = sum((s.committed_story_points or 0) for s in sprints)
+    completed_sp = sum((s.completed_story_points or 0) for s in sprints)
+    burn_up_pct = round((completed_sp / committed_sp) * 100.0, 1) if committed_sp > 0 else None
 
     return {
         "status": "success",
@@ -272,7 +609,13 @@ def get_pmo_governance_overview(db: Session = Depends(get_db)):
             "gate_2_charters_baselined": len(charters),
             "gate_3_active_projects": len(projects),
             "gate_4_uat_deliverables": len(uats),
-            "gate_5_closures_completed": len(closures)
+            "gate_5_closures_completed": len(closures),
+        },
+        "velocity": {
+            "committed_story_points": committed_sp,
+            "completed_story_points": completed_sp,
+            "burn_up_pct": burn_up_pct,
+            "sprint_count": len(sprints),
         },
         "governance_metrics": {
             "total_open_actions": sum(1 for a in actions if a.item_type == "Action" and a.status == "Open"),
@@ -280,8 +623,24 @@ def get_pmo_governance_overview(db: Session = Depends(get_db)):
             "open_risks": active_risks,
             "open_issues": active_issues,
             "resource_bottlenecks": overallocated_resources,
-            "uat_pass_rate_pct": round((passed_uats / len(uats) * 100.0), 1) if uats else 100.0,
-            "change_requests_logged": len(crs)
-        }
+            "uat_pass_rate_pct": round((passed_uats / len(uats) * 100.0), 1) if uats else None,
+            "change_requests_logged": len(crs),
+        },
     }
 
+
+@router.get("/audit-logs")
+def list_pmo_audit_logs(
+    limit: int = Query(25, ge=1, le=200),
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    _require_internal_user(actor)
+    rows = db.execute(
+        text("SELECT id, actor_name, actor_role, action, target, details, created_at FROM pmo_audit_logs ORDER BY id DESC LIMIT :limit"),
+        {"limit": limit},
+    ).fetchall()
+    return [
+        {"id": r[0], "actor_name": r[1], "actor_role": r[2], "action": r[3], "target": r[4], "details": r[5], "created_at": r[6]}
+        for r in rows
+    ]

@@ -1,7 +1,33 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import axios from 'axios';
+import { formatDate } from '../utils/formatters';
 
-export const SDLCView: React.FC = () => {
+interface SDLCViewProps {
+    persona?: string;
+}
+
+function personaToEmail(persona?: string): string {
+    switch ((persona || 'director').toLowerCase()) {
+        case 'ciso':
+            return 'ciso@asperion.in';
+        case 'pmo':
+            return 'pmo@asperion.in';
+        case 'hr':
+            return 'hr@asperion.in';
+        case 'finance':
+            return 'finance@asperion.in';
+        case 'employee':
+            return 'employee@asperion.in';
+        default:
+            return 'varadi.vijay@asperion.in';
+    }
+}
+
+export const SDLCView: React.FC<SDLCViewProps> = ({ persona = 'director' }) => {
+    const userEmail = personaToEmail(persona);
+    const canManage = persona.toLowerCase() !== 'employee';
+    const authHeaders = useMemo(() => ({ 'X-User-Email': userEmail }), [userEmail]);
+
     const [reqs, setReqs] = useState<any[]>([]);
     const [adrs, setAdrs] = useState<any[]>([]);
     const [prs, setPrs] = useState<any[]>([]);
@@ -10,11 +36,19 @@ export const SDLCView: React.FC = () => {
     const [releases, setReleases] = useState<any[]>([]);
     const [observability, setObservability] = useState<any[]>([]);
     const [overview, setOverview] = useState<any>(null);
+    const [auditLogs, setAuditLogs] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
+    // Filters
+    const [reqSearch, setReqSearch] = useState('');
+    const [reqStatusFilter, setReqStatusFilter] = useState('ALL');
+    const [adrSearch, setAdrSearch] = useState('');
+
+    // Modals
     const [reqModalOpen, setReqModalOpen] = useState(false);
+    const [editingReq, setEditingReq] = useState<any>(null);
     const [savingReq, setSavingReq] = useState(false);
     const [reqForm, setReqForm] = useState({
         req_code: '',
@@ -23,19 +57,53 @@ export const SDLCView: React.FC = () => {
         priority: 'Must Have',
         verification_method: 'Automated PyTest',
         acceptance_criteria: '',
+        linked_wbs_code: '1.1',
+        status: 'Approved',
+    });
+
+    const [adrModalOpen, setAdrModalOpen] = useState(false);
+    const [selectedAdr, setSelectedAdr] = useState<any>(null);
+    const [savingAdr, setSavingAdr] = useState(false);
+    const [adrForm, setAdrForm] = useState({
+        adr_number: '',
+        title: '',
+        context: '',
+        decision: '',
+        consequences: '',
+        author: 'Varadi Vijay (Sole Director)',
     });
 
     const [bugModalOpen, setBugModalOpen] = useState(false);
+    const [selectedBug, setSelectedBug] = useState<any>(null);
     const [savingBug, setSavingBug] = useState(false);
+    const [bugError, setBugError] = useState<string | null>(null);
     const [bugForm, setBugForm] = useState({
         bug_id: '',
         title: '',
-        severity: 'Medium - Functional',
-        module_affected: 'Core API',
-        environment: 'Staging',
+        severity: 'S3-Medium',
+        module_affected: 'Frontend UI / Navigation',
+        environment: 'Staging / Pre-Prod',
+        steps_to_reproduce: '',
+        expected_behavior: '',
+        actual_behavior: '',
+        assigned_engineer: 'Arjun Sharma',
     });
 
+    const [pipeModalOpen, setPipeModalOpen] = useState(false);
+    const [pipeBranch, setPipeBranch] = useState('main');
+    const [selectedPipe, setSelectedPipe] = useState<any>(null);
     const [triggeringPipe, setTriggeringPipe] = useState(false);
+
+    const [relModalOpen, setRelModalOpen] = useState(false);
+    const [savingRel, setSavingRel] = useState(false);
+    const [relForm, setRelForm] = useState({
+        release_tag: '',
+        environment: 'Production',
+        deployment_strategy: 'Blue-Green / Zero Downtime',
+        change_advisory_board_approval: 'Approved by CAB',
+        release_notes: '',
+        rollback_plan: 'Automated rollback within 30s',
+    });
 
     const showFeedback = (type: 'success' | 'error', message: string) => {
         setFeedback({ type, message });
@@ -46,15 +114,16 @@ export const SDLCView: React.FC = () => {
         setLoading(true);
         setError(null);
         try {
-            const [r1, r2, r3, r4, r5, r6, r7, r8] = await Promise.all([
-                axios.get('/api/v1/sdlc/requirements'),
-                axios.get('/api/v1/sdlc/adrs'),
-                axios.get('/api/v1/sdlc/pull-requests'),
-                axios.get('/api/v1/sdlc/pipelines'),
-                axios.get('/api/v1/sdlc/defects'),
-                axios.get('/api/v1/sdlc/releases'),
-                axios.get('/api/v1/sdlc/observability'),
-                axios.get('/api/v1/sdlc/overview').catch(() => ({ data: null })),
+            const [r1, r2, r3, r4, r5, r6, r7, r8, r9] = await Promise.all([
+                axios.get('/api/v1/sdlc/requirements', { headers: authHeaders }),
+                axios.get('/api/v1/sdlc/adrs', { headers: authHeaders }),
+                axios.get('/api/v1/sdlc/pull-requests', { headers: authHeaders }),
+                axios.get('/api/v1/sdlc/pipelines', { headers: authHeaders }),
+                axios.get('/api/v1/sdlc/defects', { headers: authHeaders }),
+                axios.get('/api/v1/sdlc/releases', { headers: authHeaders }),
+                axios.get('/api/v1/sdlc/observability', { headers: authHeaders }),
+                axios.get('/api/v1/sdlc/overview', { headers: authHeaders }).catch(() => ({ data: null })),
+                axios.get('/api/v1/sdlc/audit-logs?limit=15', { headers: authHeaders }).catch(() => ({ data: [] })),
             ]);
             setReqs(Array.isArray(r1.data) ? r1.data : []);
             setAdrs(Array.isArray(r2.data) ? r2.data : []);
@@ -64,79 +133,229 @@ export const SDLCView: React.FC = () => {
             setReleases(Array.isArray(r6.data) ? r6.data : []);
             setObservability(Array.isArray(r7.data) ? r7.data : []);
             setOverview(r8.data || null);
+            setAuditLogs(Array.isArray(r9.data) ? r9.data : []);
         } catch (err: any) {
             console.error('Error loading SDLC:', err);
             setError(err?.response?.data?.detail || 'Failed to load SDLC & DevSecOps data.');
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [authHeaders]);
 
     useEffect(() => {
         loadData();
     }, [loadData]);
 
-    const handleCreateRequirement = async (e: React.FormEvent) => {
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                setBugModalOpen(false);
+                setReqModalOpen(false);
+                setAdrModalOpen(false);
+                setPipeModalOpen(false);
+                setRelModalOpen(false);
+                setSelectedAdr(null);
+                setSelectedBug(null);
+                setSelectedPipe(null);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, []);
+
+    const openNewBugModal = () => {
+        setBugError(null);
+        const nextNum = String(defects.length + 1).padStart(3, '0');
+        setBugForm({
+            bug_id: `BUG-${new Date().getFullYear()}-${nextNum}`,
+            title: '',
+            severity: 'S3-Medium',
+            module_affected: 'Frontend UI / Navigation',
+            environment: 'Staging / Pre-Prod',
+            steps_to_reproduce: '',
+            expected_behavior: '',
+            actual_behavior: '',
+            assigned_engineer: 'Arjun Sharma',
+        });
+        setBugModalOpen(true);
+    };
+
+    const openNewReqModal = () => {
+        setEditingReq(null);
+        const nextNum = String(reqs.length + 1).padStart(3, '0');
+        setReqForm({
+            req_code: `ADT-REQ-${nextNum}`,
+            title: '',
+            category: 'Functional',
+            priority: 'Must Have',
+            verification_method: 'Automated PyTest Test',
+            acceptance_criteria: '',
+            linked_wbs_code: '1.1',
+            status: 'Approved',
+        });
+        setReqModalOpen(true);
+    };
+
+    const openEditReqModal = (r: any) => {
+        setEditingReq(r);
+        setReqForm({
+            req_code: r.req_code,
+            title: r.title,
+            category: r.category,
+            priority: r.priority,
+            verification_method: r.verification_method,
+            acceptance_criteria: r.acceptance_criteria,
+            linked_wbs_code: r.linked_wbs_code || '1.1',
+            status: r.status || 'Approved',
+        });
+        setReqModalOpen(true);
+    };
+
+    const handleSaveRequirement = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!canManage || savingReq) return;
         setSavingReq(true);
         try {
-            await axios.post('/api/v1/sdlc/requirements', reqForm);
+            if (editingReq) {
+                await axios.patch(
+                    `/api/v1/sdlc/requirements/${editingReq.req_code}`,
+                    {
+                        title: reqForm.title,
+                        category: reqForm.category,
+                        priority: reqForm.priority,
+                        verification_method: reqForm.verification_method,
+                        acceptance_criteria: reqForm.acceptance_criteria,
+                        linked_wbs_code: reqForm.linked_wbs_code,
+                        status: reqForm.status,
+                    },
+                    { headers: authHeaders }
+                );
+                showFeedback('success', `Updated SRS ${editingReq.req_code}.`);
+            } else {
+                await axios.post('/api/v1/sdlc/requirements', reqForm, { headers: authHeaders });
+                showFeedback('success', 'Software Requirement Specification (SRS) registered in RTM!');
+            }
             setReqModalOpen(false);
-            setReqForm({
-                req_code: '',
-                title: '',
-                category: 'Functional',
-                priority: 'Must Have',
-                verification_method: 'Automated PyTest',
-                acceptance_criteria: '',
-            });
-            showFeedback('success', 'Software Requirement Specification (SRS) registered in RTM!');
             await loadData();
         } catch (err: any) {
-            showFeedback('error', err?.response?.data?.detail || 'Failed to create SRS specification.');
+            showFeedback('error', err?.response?.data?.detail || 'Failed to save SRS specification.');
         } finally {
             setSavingReq(false);
         }
     };
 
-    const handleCreateDefect = async (e: React.FormEvent) => {
+    const handleCreateAdr = async (e: React.FormEvent) => {
         e.preventDefault();
-        setSavingBug(true);
+        if (!canManage || savingAdr) return;
+        setSavingAdr(true);
         try {
-            await axios.post('/api/v1/sdlc/defects', bugForm);
-            setBugModalOpen(false);
-            setBugForm({
-                bug_id: '',
-                title: '',
-                severity: 'Medium - Functional',
-                module_affected: 'Core API',
-                environment: 'Staging',
-            });
-            showFeedback('success', 'Defect registered under IEEE 1044 standard!');
+            await axios.post('/api/v1/sdlc/adrs', adrForm, { headers: authHeaders });
+            setAdrModalOpen(false);
+            setAdrForm({ adr_number: '', title: '', context: '', decision: '', consequences: '', author: 'Varadi Vijay (Sole Director)' });
+            showFeedback('success', 'Architecture Decision Record proposed.');
             await loadData();
         } catch (err: any) {
-            showFeedback('error', err?.response?.data?.detail || 'Failed to log defect.');
+            showFeedback('error', err?.response?.data?.detail || 'Failed to create ADR.');
+        } finally {
+            setSavingAdr(false);
+        }
+    };
+
+    const handleUpdateAdrStatus = async (adrNumber: string, status: string) => {
+        if (!canManage) return;
+        try {
+            await axios.patch(`/api/v1/sdlc/adrs/${adrNumber}`, { status }, { headers: authHeaders });
+            setSelectedAdr(null);
+            showFeedback('success', `ADR ${adrNumber} updated to ${status}.`);
+            await loadData();
+        } catch (err: any) {
+            showFeedback('error', err?.response?.data?.detail || 'Failed to update ADR.');
+        }
+    };
+
+    const handleMergePR = async (prNumber: string) => {
+        if (!canManage) return;
+        try {
+            await axios.patch(`/api/v1/sdlc/pull-requests/${encodeURIComponent(prNumber)}`, { review_status: 'Merged', security_signoff: true }, { headers: authHeaders });
+            showFeedback('success', `${prNumber} approved and merged.`);
+            await loadData();
+        } catch (err: any) {
+            showFeedback('error', err?.response?.data?.detail || 'Failed to merge PR.');
+        }
+    };
+
+    const handleCreateDefect = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!canManage || savingBug) return;
+        const trimmedId = bugForm.bug_id.trim().toUpperCase();
+        const trimmedTitle = bugForm.title.trim();
+        if (!trimmedId || !/^[A-Z0-9-]+$/.test(trimmedId)) {
+            setBugError('Bug ID is required and must use letters, numbers, or hyphens (e.g. BUG-2026-003).');
+            return;
+        }
+        if (!trimmedTitle) {
+            setBugError('Bug Title & Summary is required.');
+            return;
+        }
+        setBugError(null);
+        setSavingBug(true);
+        try {
+            const res = await axios.post(
+                '/api/v1/sdlc/defects',
+                {
+                    ...bugForm,
+                    bug_id: trimmedId,
+                    title: trimmedTitle,
+                    module_affected: bugForm.module_affected.trim() || 'Frontend UI / Navigation',
+                },
+                { headers: authHeaders }
+            );
+            setBugModalOpen(false);
+            showFeedback('success', `Defect ${res.data?.bug_id || trimmedId} registered under IEEE 1044 standard!`);
+            await loadData();
+        } catch (err: any) {
+            const msg = err?.response?.data?.detail || 'Failed to log defect.';
+            setBugError(msg);
         } finally {
             setSavingBug(false);
         }
     };
 
-    const handleTriggerPipeline = async () => {
+    const handleUpdateDefectStatus = async (bugId: string, status: string) => {
+        if (!canManage) return;
+        try {
+            await axios.patch(`/api/v1/sdlc/defects/${bugId}`, { status }, { headers: authHeaders });
+            setSelectedBug(null);
+            showFeedback('success', `Defect ${bugId} updated to ${status}.`);
+            await loadData();
+        } catch (err: any) {
+            showFeedback('error', err?.response?.data?.detail || 'Failed to update defect.');
+        }
+    };
+
+    const handleTriggerPipeline = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!canManage || triggeringPipe) return;
         setTriggeringPipe(true);
         try {
             const randSha = Math.random().toString(16).substring(2, 10);
             const randCode = 'PIPE-2026-' + Math.floor(100 + Math.random() * 900);
-            const res = await axios.post('/api/v1/sdlc/pipelines/trigger', {
-                pipeline_code: randCode,
-                commit_sha: randSha,
-                branch: 'main',
-                triggered_by: 'Varadi Vijay (Sole Director)',
-                duration_seconds: 115,
-            });
+            const res = await axios.post(
+                '/api/v1/sdlc/pipelines/trigger',
+                {
+                    pipeline_code: randCode,
+                    commit_sha: randSha,
+                    branch: pipeBranch,
+                    triggered_by: 'Varadi Vijay (Sole Director)',
+                    duration_seconds: 115,
+                },
+                { headers: authHeaders }
+            );
             const data = res.data;
+            setPipeModalOpen(false);
             showFeedback(
-                'success',
-                `CI/CD Pipeline ${data.pipeline_code} Complete! ${data.unit_tests_passed} tests passed (${data.test_coverage_pct}% coverage). Gate: ${data.quality_gate_result}`
+                data.quality_gate_result === 'PASSED' ? 'success' : 'error',
+                `CI/CD Pipeline ${data.pipeline_code} (${pipeBranch}): ${data.unit_tests_passed} tests passed (${data.test_coverage_pct}% coverage). Gate: ${data.quality_gate_result}`
             );
             await loadData();
         } catch (err: any) {
@@ -145,6 +364,48 @@ export const SDLCView: React.FC = () => {
             setTriggeringPipe(false);
         }
     };
+
+    const handleCreateRelease = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!canManage || savingRel) return;
+        setSavingRel(true);
+        try {
+            await axios.post('/api/v1/sdlc/releases', relForm, { headers: authHeaders });
+            setRelModalOpen(false);
+            setRelForm({
+                release_tag: '',
+                environment: 'Production',
+                deployment_strategy: 'Blue-Green / Zero Downtime',
+                change_advisory_board_approval: 'Approved by CAB',
+                release_notes: '',
+                rollback_plan: 'Automated rollback within 30s',
+            });
+            showFeedback('success', `Release ${relForm.release_tag} recorded!`);
+            await loadData();
+        } catch (err: any) {
+            showFeedback('error', err?.response?.data?.detail || 'Failed to record release.');
+        } finally {
+            setSavingRel(false);
+        }
+    };
+
+    const filteredReqs = useMemo(() => {
+        const q = reqSearch.trim().toLowerCase();
+        return reqs.filter((r) => {
+            if (reqStatusFilter !== 'ALL' && r.status !== reqStatusFilter) return false;
+            if (!q) return true;
+            return (
+                String(r.req_code).toLowerCase().includes(q) ||
+                String(r.title).toLowerCase().includes(q) ||
+                String(r.category).toLowerCase().includes(q)
+            );
+        });
+    }, [reqs, reqSearch, reqStatusFilter]);
+
+    const filteredAdrs = useMemo(() => {
+        const q = adrSearch.trim().toLowerCase();
+        return adrs.filter((a) => !q || String(a.adr_number).toLowerCase().includes(q) || String(a.title).toLowerCase().includes(q));
+    }, [adrs, adrSearch]);
 
     const kpis = overview?.sdlc_kpis;
     const sre = observability[0];
@@ -160,9 +421,16 @@ export const SDLCView: React.FC = () => {
                             }`}
                     >
                         <span>{feedback.message}</span>
-                        <button onClick={() => setFeedback(null)} className="text-slate-400 hover:text-slate-700">
+                        <button onClick={() => setFeedback(null)} aria-label="Dismiss notification" className="text-slate-400 hover:text-slate-700">
                             <i className="fa-solid fa-xmark" />
                         </button>
+                    </div>
+                )}
+
+                {!canManage && (
+                    <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-2.5 rounded-xl text-xs font-medium flex items-center gap-2">
+                        <i className="fa-solid fa-lock" />
+                        <span>Read-only SDLC view: Creating requirements, ADRs, defects, releases, or triggering pipelines requires Director, PMO, CISO, or Engineering permissions.</span>
                     </div>
                 )}
 
@@ -186,20 +454,22 @@ export const SDLCView: React.FC = () => {
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                         <button
-                            onClick={() => setReqModalOpen(true)}
-                            className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-lg transition shadow flex items-center gap-1.5"
+                            onClick={openNewReqModal}
+                            disabled={!canManage}
+                            className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold text-xs rounded-lg transition shadow flex items-center gap-1.5"
                         >
                             <i className="fa-solid fa-file-circle-plus" /> New Requirement (SRS)
                         </button>
                         <button
-                            onClick={() => setBugModalOpen(true)}
-                            className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-lg transition shadow flex items-center gap-1.5"
+                            onClick={openNewBugModal}
+                            disabled={!canManage}
+                            className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold text-xs rounded-lg transition shadow flex items-center gap-1.5"
                         >
                             <i className="fa-solid fa-bug" /> Log Defect (IEEE 1044)
                         </button>
                         <button
-                            onClick={handleTriggerPipeline}
-                            disabled={triggeringPipe}
+                            onClick={() => setPipeModalOpen(true)}
+                            disabled={!canManage || triggeringPipe}
                             className="px-3.5 py-2 bg-indigo-700 hover:bg-indigo-800 text-white font-bold text-xs rounded-lg transition shadow flex items-center gap-1.5 disabled:opacity-50"
                         >
                             <i className={`fa-solid ${triggeringPipe ? 'fa-spinner fa-spin' : 'fa-rocket'}`} />{' '}
@@ -224,41 +494,47 @@ export const SDLCView: React.FC = () => {
                         <div className="text-xl font-extrabold text-blue-700 mt-0.5">
                             {loading ? '...' : kpis?.total_requirements ?? reqs.length}
                         </div>
-                        <div className="text-[9px] text-slate-500">100% RTM Traceability</div>
+                        <div className="text-[9px] text-slate-500">
+                            {kpis?.rtm_verified_pct !== null && kpis?.rtm_verified_pct !== undefined ? `${kpis.rtm_verified_pct}% Verified in RTM` : 'RTM Traceability'}
+                        </div>
                     </div>
                     <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-indigo-500">
                         <div className="text-[10px] font-bold text-slate-400 uppercase">Accepted ADRs</div>
                         <div className="text-xl font-extrabold text-indigo-700 mt-0.5">
-                            {loading ? '...' : kpis?.approved_adrs ?? adrs.length}
+                            {loading ? '...' : kpis?.approved_adrs ?? adrs.filter((a) => a.status === 'Accepted').length}
                         </div>
-                        <div className="text-[9px] text-indigo-600">Architectural Decisions</div>
+                        <div className="text-[9px] text-indigo-600">of {kpis?.total_adrs ?? adrs.length} Architectural Decisions</div>
                     </div>
                     <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-emerald-500">
                         <div className="text-[10px] font-bold text-slate-400 uppercase">CI/CD Quality Gate</div>
-                        <div className="text-xl font-extrabold text-emerald-600 mt-0.5">
-                            {kpis ? (kpis.pipeline_pass_rate_pct === 100 ? 'PASSED' : 'WARNING') : 'PASSED'}
+                        <div className={`text-xl font-extrabold mt-0.5 ${kpis?.latest_gate_result === 'PASSED' ? 'text-emerald-600' : kpis?.latest_gate_result ? 'text-rose-600' : 'text-slate-400'}`}>
+                            {loading ? '...' : kpis?.latest_gate_result ?? 'Not run'}
                         </div>
-                        <div className="text-[9px] text-emerald-700 font-semibold">SAST &amp; SCA Clean (0 CVE)</div>
+                        <div className="text-[9px] text-emerald-700 font-semibold">
+                            {kpis?.pipeline_pass_rate_pct !== null && kpis?.pipeline_pass_rate_pct !== undefined ? `${kpis.pipeline_pass_rate_pct}% Pass Rate` : 'No runs'}
+                        </div>
                     </div>
                     <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-purple-500">
                         <div className="text-[10px] font-bold text-slate-400 uppercase">PyTest Test Coverage</div>
                         <div className="text-xl font-extrabold text-purple-700 mt-0.5">
-                            {kpis ? `${kpis.code_coverage_pct}% (${kpis.automated_test_count} tests)` : '94.8%'}
+                            {loading ? '...' : kpis?.code_coverage_pct !== null && kpis?.code_coverage_pct !== undefined ? `${kpis.code_coverage_pct}%` : 'Not available'}
                         </div>
-                        <div className="text-[9px] text-slate-500">Automated Verification</div>
+                        <div className="text-[9px] text-slate-500">
+                            {kpis?.automated_test_count !== null && kpis?.automated_test_count !== undefined ? `${kpis.automated_test_count} Automated Tests` : 'Awaiting run'}
+                        </div>
                     </div>
                     <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-amber-500">
                         <div className="text-[10px] font-bold text-slate-400 uppercase">Production Release</div>
-                        <div className="text-xl font-extrabold text-slate-800 mt-0.5">{kpis?.latest_release ?? 'v1.0.0'}</div>
-                        <div className="text-[9px] text-emerald-600">Zero Downtime Deploy</div>
+                        <div className="text-xl font-extrabold text-slate-800 mt-0.5">{loading ? '...' : kpis?.latest_release ?? 'None'}</div>
+                        <div className="text-[9px] text-emerald-600">{kpis?.production_releases ?? releases.length} Total Deployments</div>
                     </div>
                     <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-cyan-500">
                         <div className="text-[10px] font-bold text-slate-400 uppercase">p95 API Latency</div>
                         <div className="text-xl font-extrabold text-cyan-600 mt-0.5">
-                            {kpis ? `${kpis.p95_latency_ms} ms` : `${sre?.p95_latency_ms ?? 7.8} ms`}
+                            {loading ? '...' : kpis?.p95_latency_ms !== null && kpis?.p95_latency_ms !== undefined ? `${kpis.p95_latency_ms} ms` : 'Not available'}
                         </div>
                         <div className="text-[9px] text-cyan-700 font-semibold">
-                            SRE Error Budget: {sre?.error_budget_remaining_pct ?? 92.4}%
+                            SRE Error Budget: {sre?.error_budget_remaining_pct !== undefined ? `${sre.error_budget_remaining_pct}%` : 'Not available'}
                         </div>
                     </div>
                 </div>
@@ -266,13 +542,31 @@ export const SDLCView: React.FC = () => {
                 {/* Stage 1 & Stage 2 */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                        <div className="flex justify-between items-center mb-3">
+                        <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
                             <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
                                 <i className="fa-solid fa-list-ol text-blue-600" /> Stage 1: Software Requirements Specification &amp; RTM
                             </h3>
-                            <span className="text-[10px] font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
-                                ISO 27001 A.8.25
-                            </span>
+                            <div className="flex items-center gap-1.5 text-xs">
+                                <input
+                                    type="text"
+                                    value={reqSearch}
+                                    onChange={(e) => setReqSearch(e.target.value)}
+                                    placeholder="Search SRS..."
+                                    aria-label="Search requirements"
+                                    className="px-2 py-1 border border-slate-200 rounded w-28"
+                                />
+                                <select
+                                    value={reqStatusFilter}
+                                    onChange={(e) => setReqStatusFilter(e.target.value)}
+                                    aria-label="Filter requirements by status"
+                                    className="px-2 py-1 border border-slate-200 rounded"
+                                >
+                                    <option value="ALL">All</option>
+                                    <option value="Proposed">Proposed</option>
+                                    <option value="Approved">Approved</option>
+                                    <option value="Verified">Verified</option>
+                                </select>
+                            </div>
                         </div>
                         <div className="overflow-x-auto">
                             <table className="w-full text-left text-xs">
@@ -287,15 +581,20 @@ export const SDLCView: React.FC = () => {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
-                                    {reqs.length === 0 ? (
+                                    {filteredReqs.length === 0 ? (
                                         <tr>
                                             <td colSpan={6} className="p-6 text-center text-slate-400">
                                                 {loading ? 'Loading requirements...' : 'No requirements found.'}
                                             </td>
                                         </tr>
                                     ) : (
-                                        reqs.map((r) => (
-                                            <tr key={r.id || r.req_code} className="hover:bg-slate-50 transition">
+                                        filteredReqs.map((r) => (
+                                            <tr
+                                                key={r.id || r.req_code}
+                                                onClick={() => openEditReqModal(r)}
+                                                className="hover:bg-slate-50 transition cursor-pointer"
+                                                title="Click to inspect or edit requirement"
+                                            >
                                                 <td className="p-2.5 font-bold font-mono text-blue-700">{r.req_code}</td>
                                                 <td className="p-2.5">
                                                     <div className="font-semibold text-slate-800">{r.title}</div>
@@ -329,13 +628,27 @@ export const SDLCView: React.FC = () => {
                     </div>
 
                     <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                        <div className="flex justify-between items-center mb-3">
+                        <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
                             <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
                                 <i className="fa-solid fa-monument text-indigo-600" /> Stage 2: Architecture Decision Records (ADRs)
                             </h3>
-                            <span className="text-[10px] font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
-                                IEEE / Nygard Standard
-                            </span>
+                            <div className="flex items-center gap-1.5 text-xs">
+                                <input
+                                    type="text"
+                                    value={adrSearch}
+                                    onChange={(e) => setAdrSearch(e.target.value)}
+                                    placeholder="Search ADRs..."
+                                    aria-label="Search ADRs"
+                                    className="px-2 py-1 border border-slate-200 rounded w-28"
+                                />
+                                <button
+                                    onClick={() => setAdrModalOpen(true)}
+                                    disabled={!canManage}
+                                    className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white rounded font-semibold"
+                                >
+                                    + New ADR
+                                </button>
+                            </div>
                         </div>
                         <div className="overflow-x-auto">
                             <table className="w-full text-left text-xs">
@@ -349,15 +662,20 @@ export const SDLCView: React.FC = () => {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
-                                    {adrs.length === 0 ? (
+                                    {filteredAdrs.length === 0 ? (
                                         <tr>
                                             <td colSpan={5} className="p-6 text-center text-slate-400">
                                                 {loading ? 'Loading ADRs...' : 'No ADRs recorded.'}
                                             </td>
                                         </tr>
                                     ) : (
-                                        adrs.map((a) => (
-                                            <tr key={a.id || a.adr_number} className="hover:bg-slate-50 transition">
+                                        filteredAdrs.map((a) => (
+                                            <tr
+                                                key={a.id || a.adr_number}
+                                                onClick={() => setSelectedAdr(a)}
+                                                className="hover:bg-slate-50 transition cursor-pointer"
+                                                title="Click to inspect or review ADR"
+                                            >
                                                 <td className="p-2.5 font-bold font-mono text-indigo-700">{a.adr_number}</td>
                                                 <td className="p-2.5 font-semibold text-slate-800">{a.title}</td>
                                                 <td className="p-2.5 text-slate-600 max-w-xs truncate" title={a.context}>
@@ -365,7 +683,7 @@ export const SDLCView: React.FC = () => {
                                                 </td>
                                                 <td className="p-2.5 text-slate-500">{String(a.author || '').split(' ')[0]}</td>
                                                 <td className="p-2.5">
-                                                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${a.status === 'Accepted' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
                                                         {a.status}
                                                     </span>
                                                 </td>
@@ -430,14 +748,18 @@ export const SDLCView: React.FC = () => {
                                                     )}
                                                 </td>
                                                 <td className="p-2.5">
-                                                    <span
-                                                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${p.review_status === 'Merged'
-                                                            ? 'bg-purple-100 text-purple-800'
-                                                            : 'bg-emerald-50 text-emerald-700'
-                                                            }`}
-                                                    >
-                                                        {p.review_status}
-                                                    </span>
+                                                    {p.review_status !== 'Merged' && canManage ? (
+                                                        <button
+                                                            onClick={() => handleMergePR(p.pr_number)}
+                                                            className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-600 hover:bg-purple-700 text-white"
+                                                        >
+                                                            Approve &amp; Merge
+                                                        </button>
+                                                    ) : (
+                                                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-800">
+                                                            {p.review_status}
+                                                        </span>
+                                                    )}
                                                 </td>
                                             </tr>
                                         ))
@@ -477,16 +799,21 @@ export const SDLCView: React.FC = () => {
                                         </tr>
                                     ) : (
                                         pipelines.map((p) => (
-                                            <tr key={p.id || p.pipeline_code} className="hover:bg-slate-50 transition">
+                                            <tr
+                                                key={p.id || p.pipeline_code}
+                                                onClick={() => setSelectedPipe(p)}
+                                                className="hover:bg-slate-50 transition cursor-pointer"
+                                                title="Click to inspect pipeline logs and artifacts"
+                                            >
                                                 <td className="p-2.5 font-bold text-blue-700">{p.pipeline_code}</td>
                                                 <td className="p-2.5 text-slate-600">{String(p.commit_sha || '').substring(0, 8)}</td>
                                                 <td className="p-2.5 text-right font-bold text-emerald-600">{p.unit_tests_passed} passed</td>
                                                 <td className="p-2.5 text-right font-bold text-purple-700">{p.test_coverage_pct}%</td>
                                                 <td className="p-2.5 font-semibold text-emerald-600 text-[11px]">
-                                                    <i className="fa-solid fa-shield mr-1" />SAST/SCA Clean
+                                                    <i className="fa-solid fa-shield mr-1" />{p.sast_vulnerabilities_found === 0 && p.vulnerable_dependencies === 0 ? 'SAST/SCA Clean' : 'Findings Detected'}
                                                 </td>
                                                 <td className="p-2.5">
-                                                    <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                                    <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold border ${p.quality_gate_result === 'PASSED' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-rose-100 text-rose-800 border-rose-300'}`}>
                                                         {p.quality_gate_result}
                                                     </span>
                                                 </td>
@@ -506,7 +833,7 @@ export const SDLCView: React.FC = () => {
                             <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
                                 <i className="fa-solid fa-bug text-rose-600" /> Stage 5: Defect Tracking (IEEE 1044)
                             </h3>
-                            <span className="text-[10px] font-semibold text-rose-600">Zero Critical</span>
+                            <span className="text-[10px] font-semibold text-rose-600">{kpis?.open_defects ?? 0} Open</span>
                         </div>
                         <div className="overflow-x-auto">
                             <table className="w-full text-left text-xs">
@@ -527,7 +854,12 @@ export const SDLCView: React.FC = () => {
                                         </tr>
                                     ) : (
                                         defects.map((b) => (
-                                            <tr key={b.id || b.bug_id} className="hover:bg-slate-50 transition text-xs">
+                                            <tr
+                                                key={b.id || b.bug_id}
+                                                onClick={() => setSelectedBug(b)}
+                                                className="hover:bg-slate-50 transition text-xs cursor-pointer"
+                                                title="Click to inspect or update defect status"
+                                            >
                                                 <td className="p-2 font-mono font-bold text-rose-700">{b.bug_id}</td>
                                                 <td className="p-2 font-medium text-slate-800 truncate max-w-[140px]" title={b.title}>
                                                     {b.title}
@@ -560,7 +892,13 @@ export const SDLCView: React.FC = () => {
                             <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
                                 <i className="fa-solid fa-box-archive text-blue-600" /> Stage 6: Semantic Releases &amp; CAB
                             </h3>
-                            <span className="text-[10px] font-semibold text-emerald-600">Blue-Green Active</span>
+                            <button
+                                onClick={() => setRelModalOpen(true)}
+                                disabled={!canManage}
+                                className="px-2 py-0.5 bg-blue-50 hover:bg-blue-100 disabled:opacity-40 text-blue-700 rounded text-[10px] font-bold border border-blue-200"
+                            >
+                                + Release
+                            </button>
                         </div>
                         <div className="overflow-x-auto">
                             <table className="w-full text-left text-xs">
@@ -608,88 +946,125 @@ export const SDLCView: React.FC = () => {
                             <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
                                 <i className="fa-solid fa-gauge-high text-cyan-600" /> Stage 7: SRE Error Budgets &amp; SLO
                             </h3>
-                            <span className="text-[10px] font-semibold text-cyan-700">99.98% 30d Uptime</span>
+                            <span className="text-[10px] font-semibold text-cyan-700">
+                                {sre?.uptime_30d_pct !== undefined ? `${sre.uptime_30d_pct}% 30d Uptime` : 'No telemetry'}
+                            </span>
                         </div>
-                        <div className="space-y-2.5 text-xs">
-                            <div className="flex justify-between p-2 rounded bg-slate-50 border">
-                                <span className="text-slate-600 font-medium">p95 / p99 Latency:</span>
-                                <span className="font-mono font-bold text-cyan-700">
-                                    {sre?.p95_latency_ms ?? 7.8}ms / {sre?.p99_latency_ms ?? 13.4}ms
-                                </span>
+                        {!sre ? (
+                            <div className="p-4 text-center text-xs text-slate-400">No SRE observability telemetry recorded yet.</div>
+                        ) : (
+                            <div className="space-y-2.5 text-xs">
+                                <div className="flex justify-between p-2 rounded bg-slate-50 border">
+                                    <span className="text-slate-600 font-medium">p95 / p99 Latency:</span>
+                                    <span className="font-mono font-bold text-cyan-700">
+                                        {sre.p95_latency_ms}ms / {sre.p99_latency_ms}ms
+                                    </span>
+                                </div>
+                                <div className="flex justify-between p-2 rounded bg-slate-50 border">
+                                    <span className="text-slate-600 font-medium">HTTP 5xx Error Rate:</span>
+                                    <span className="font-mono font-bold text-emerald-600">{sre.error_rate_pct}%</span>
+                                </div>
+                                <div className="flex justify-between p-2 rounded bg-slate-50 border">
+                                    <span className="text-slate-600 font-medium">SLO Error Budget:</span>
+                                    <span className="font-mono font-bold text-emerald-600">
+                                        {sre.error_budget_remaining_pct}% remaining
+                                    </span>
+                                </div>
+                                <div className="flex justify-between p-2 rounded bg-slate-50 border">
+                                    <span className="text-slate-600 font-medium">Memory / CPU:</span>
+                                    <span className="font-mono text-slate-800">
+                                        {sre.active_memory_mb} MB / {sre.cpu_utilization_pct}%
+                                    </span>
+                                </div>
                             </div>
-                            <div className="flex justify-between p-2 rounded bg-slate-50 border">
-                                <span className="text-slate-600 font-medium">HTTP 5xx Error Rate:</span>
-                                <span className="font-mono font-bold text-emerald-600">{sre?.error_rate_pct ?? 0.01}%</span>
-                            </div>
-                            <div className="flex justify-between p-2 rounded bg-slate-50 border">
-                                <span className="text-slate-600 font-medium">SLO Error Budget:</span>
-                                <span className="font-mono font-bold text-emerald-600">
-                                    {sre?.error_budget_remaining_pct ?? 92.4}% remaining
-                                </span>
-                            </div>
-                            <div className="flex justify-between p-2 rounded bg-slate-50 border">
-                                <span className="text-slate-600 font-medium">Memory / CPU:</span>
-                                <span className="font-mono text-slate-800">
-                                    {sre?.active_memory_mb ?? 176.2} MB / {sre?.cpu_utilization_pct ?? 11.8}%
-                                </span>
-                            </div>
-                        </div>
+                        )}
                     </div>
                 </div>
+
+                {/* SDLC Audit Trail */}
+                {auditLogs.length > 0 && (
+                    <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                        <h3 className="font-bold text-slate-800 mb-3 flex items-center gap-2 text-sm">
+                            <i className="fa-solid fa-clock-rotate-left text-slate-600" /> Engineering &amp; DevSecOps Audit Trail
+                        </h3>
+                        <div className="space-y-1.5 max-h-40 overflow-y-auto text-xs">
+                            {auditLogs.map((a) => (
+                                <div key={a.id} className="flex items-center justify-between border-b border-slate-100 pb-1">
+                                    <div>
+                                        <span className="font-bold text-slate-800">{a.actor_name}</span>{' '}
+                                        <span className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[10px]">{a.action}</span>{' '}
+                                        <span className="text-slate-600">{a.details}</span>
+                                    </div>
+                                    <span className="text-slate-400 font-mono text-[11px]">{formatDate(a.created_at)}</span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
             </section>
 
-            {/* Modal: New Requirement (SRS) */}
+            {/* Modal: New / Edit Requirement (SRS) */}
             {reqModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4" role="dialog" aria-modal="true" aria-labelledby="srs-modal-title">
                     <form
-                        onSubmit={handleCreateRequirement}
+                        onSubmit={handleSaveRequirement}
                         className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden"
                     >
-                        <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
-                            <h3 className="font-bold text-sm">New Software Requirement Specification (SRS)</h3>
-                            <button type="button" onClick={() => setReqModalOpen(false)} className="text-slate-300 hover:text-white">
-                                <i className="fa-solid fa-xmark" />
+                        <div className="bg-white border-b border-slate-100 px-6 py-4 flex items-center justify-between">
+                            <h3 id="srs-modal-title" className="font-bold text-base text-slate-900 flex items-center gap-2">
+                                <i className="fa-solid fa-file-circle-plus text-blue-600" />
+                                {editingReq ? `Edit SRS ${editingReq.req_code}` : 'New SRS Specification (ISO 27001 A.8.25)'}
+                            </h3>
+                            <button type="button" onClick={() => setReqModalOpen(false)} aria-label="Close requirement modal" className="text-slate-400 hover:text-slate-700">
+                                <i className="fa-solid fa-xmark text-base" />
                             </button>
                         </div>
-                        <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                             <div>
-                                <label className="block font-bold text-slate-700 mb-1">Requirement Code *</label>
+                                <label htmlFor="srs-code-input" className="block font-semibold text-slate-700 mb-1.5">Req Code</label>
                                 <input
+                                    id="srs-code-input"
                                     required
+                                    disabled={Boolean(editingReq)}
                                     value={reqForm.req_code}
                                     onChange={(e) => setReqForm({ ...reqForm, req_code: e.target.value })}
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
-                                    placeholder="SRS-SEC-09"
+                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-800 disabled:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                    placeholder="ADT-REQ-006"
                                 />
                             </div>
                             <div>
-                                <label className="block font-bold text-slate-700 mb-1">Category</label>
+                                <label htmlFor="srs-cat-select" className="block font-semibold text-slate-700 mb-1.5">Category</label>
                                 <select
+                                    id="srs-cat-select"
                                     value={reqForm.category}
                                     onChange={(e) => setReqForm({ ...reqForm, category: e.target.value })}
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                                 >
-                                    <option value="Functional">Functional</option>
-                                    <option value="Security">Security</option>
+                                    <option value="Functional">Functional Requirement</option>
+                                    <option value="Non-Functional (NFR)">Non-Functional (NFR)</option>
+                                    <option value="Security">Security (DevSecOps)</option>
                                     <option value="Performance">Performance</option>
                                     <option value="Compliance">Compliance</option>
                                 </select>
                             </div>
                             <div className="sm:col-span-2">
-                                <label className="block font-bold text-slate-700 mb-1">Title *</label>
+                                <label htmlFor="srs-title-input" className="block font-semibold text-slate-700 mb-1.5">Specification Title</label>
                                 <input
+                                    id="srs-title-input"
                                     required
                                     value={reqForm.title}
                                     onChange={(e) => setReqForm({ ...reqForm, title: e.target.value })}
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                    placeholder="e.g. Automated Session Timeout & CSRF Token Injection"
                                 />
                             </div>
                             <div>
-                                <label className="block font-bold text-slate-700 mb-1">Priority</label>
+                                <label htmlFor="srs-prio-select" className="block font-semibold text-slate-700 mb-1.5">MoSCoW Priority</label>
                                 <select
+                                    id="srs-prio-select"
                                     value={reqForm.priority}
                                     onChange={(e) => setReqForm({ ...reqForm, priority: e.target.value })}
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                                 >
                                     <option value="Must Have">Must Have</option>
                                     <option value="Should Have">Should Have</option>
@@ -697,126 +1072,350 @@ export const SDLCView: React.FC = () => {
                                 </select>
                             </div>
                             <div>
-                                <label className="block font-bold text-slate-700 mb-1">Verification Method</label>
-                                <input
+                                <label htmlFor="srs-verif-select" className="block font-semibold text-slate-700 mb-1.5">Verification Method</label>
+                                <select
+                                    id="srs-verif-select"
                                     value={reqForm.verification_method}
                                     onChange={(e) => setReqForm({ ...reqForm, verification_method: e.target.value })}
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
-                                />
+                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                >
+                                    <option value="Automated PyTest Test">Automated PyTest Test</option>
+                                    <option value="Code Review & SAST">Code Review &amp; SAST</option>
+                                    <option value="Automated Benchmark">Automated Benchmark</option>
+                                    <option value="Manual UAT Sign-off">Manual UAT Sign-off</option>
+                                </select>
                             </div>
+                            {editingReq && (
+                                <div className="sm:col-span-2">
+                                    <label htmlFor="srs-status-select" className="block font-semibold text-slate-700 mb-1.5">Status</label>
+                                    <select
+                                        id="srs-status-select"
+                                        value={reqForm.status}
+                                        onChange={(e) => setReqForm({ ...reqForm, status: e.target.value })}
+                                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-800 bg-white"
+                                    >
+                                        <option value="Proposed">Proposed</option>
+                                        <option value="In Analysis">In Analysis</option>
+                                        <option value="Approved">Approved</option>
+                                        <option value="Implemented">Implemented</option>
+                                        <option value="Verified">Verified</option>
+                                        <option value="Deprecated">Deprecated</option>
+                                    </select>
+                                </div>
+                            )}
                             <div className="sm:col-span-2">
-                                <label className="block font-bold text-slate-700 mb-1">Acceptance Criteria *</label>
+                                <label htmlFor="srs-ac-input" className="block font-semibold text-slate-700 mb-1.5">Acceptance Criteria (Given-When-Then)</label>
                                 <textarea
+                                    id="srs-ac-input"
                                     required
                                     rows={3}
                                     value={reqForm.acceptance_criteria}
                                     onChange={(e) => setReqForm({ ...reqForm, acceptance_criteria: e.target.value })}
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                    placeholder="Given an active user session, when inactive for 15 minutes, then force re-authentication..."
                                 />
                             </div>
                         </div>
-                        <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
-                            <button
-                                type="button"
-                                onClick={() => setReqModalOpen(false)}
-                                className="px-4 py-1.5 text-slate-600 hover:bg-slate-200 rounded-lg text-xs font-bold"
-                            >
+                        <div className="px-6 py-4 bg-white border-t border-slate-100 flex justify-end gap-3">
+                            <button type="button" onClick={() => setReqModalOpen(false)} className="px-4 py-2 text-slate-600 hover:text-slate-900 rounded-lg text-xs font-semibold">
                                 Cancel
                             </button>
-                            <button
-                                type="submit"
-                                disabled={savingReq}
-                                className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold"
-                            >
-                                {savingReq ? 'Saving...' : 'Register SRS'}
+                            <button type="submit" disabled={savingReq || !canManage} className="px-5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg text-xs font-bold shadow-sm">
+                                {savingReq ? 'Saving...' : 'Save Specification'}
                             </button>
                         </div>
                     </form>
                 </div>
             )}
 
-            {/* Modal: Log Defect */}
-            {bugModalOpen && (
+            {/* Modal: New ADR */}
+            {adrModalOpen && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+                    <form onSubmit={handleCreateAdr} className="bg-white rounded-2xl shadow-2xl border max-w-lg w-full overflow-hidden">
+                        <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+                            <h3 className="font-bold text-sm">Propose Architecture Decision Record (ADR)</h3>
+                            <button type="button" onClick={() => setAdrModalOpen(false)} aria-label="Close ADR modal"><i className="fa-solid fa-xmark" /></button>
+                        </div>
+                        <div className="p-6 space-y-3 text-xs">
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block font-bold mb-1">ADR Number *</label>
+                                    <input required value={adrForm.adr_number} onChange={(e) => setAdrForm({ ...adrForm, adr_number: e.target.value })} placeholder="ADR-005" className="w-full px-3 py-2 border rounded-lg" />
+                                </div>
+                                <div>
+                                    <label className="block font-bold mb-1">Author</label>
+                                    <input value={adrForm.author} onChange={(e) => setAdrForm({ ...adrForm, author: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+                                </div>
+                            </div>
+                            <div>
+                                <label className="block font-bold mb-1">Decision Title *</label>
+                                <input required value={adrForm.title} onChange={(e) => setAdrForm({ ...adrForm, title: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+                            </div>
+                            <div>
+                                <label className="block font-bold mb-1">Context &amp; Forces *</label>
+                                <textarea required rows={2} value={adrForm.context} onChange={(e) => setAdrForm({ ...adrForm, context: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+                            </div>
+                            <div>
+                                <label className="block font-bold mb-1">Decision *</label>
+                                <textarea required rows={2} value={adrForm.decision} onChange={(e) => setAdrForm({ ...adrForm, decision: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+                            </div>
+                            <div>
+                                <label className="block font-bold mb-1">Consequences *</label>
+                                <textarea required rows={2} value={adrForm.consequences} onChange={(e) => setAdrForm({ ...adrForm, consequences: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+                            </div>
+                        </div>
+                        <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
+                            <button type="button" onClick={() => setAdrModalOpen(false)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
+                            <button type="submit" disabled={savingAdr} className="px-4 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-bold">{savingAdr ? 'Saving...' : 'Propose ADR'}</button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {/* Modal: Inspect ADR */}
+            {selectedAdr && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+                    <div className="bg-white rounded-2xl shadow-2xl border max-w-lg w-full overflow-hidden">
+                        <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+                            <h3 className="font-bold text-sm">{selectedAdr.adr_number}: {selectedAdr.title}</h3>
+                            <button onClick={() => setSelectedAdr(null)} aria-label="Close ADR detail"><i className="fa-solid fa-xmark" /></button>
+                        </div>
+                        <div className="p-6 space-y-3 text-xs">
+                            <div className="flex gap-2">
+                                <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold">{selectedAdr.status}</span>
+                                <span className="text-slate-500">Author: {selectedAdr.author}</span>
+                            </div>
+                            <div><strong>Context:</strong> <p className="text-slate-600 mt-0.5">{selectedAdr.context}</p></div>
+                            <div><strong>Decision:</strong> <p className="text-slate-600 mt-0.5">{selectedAdr.decision}</p></div>
+                            <div><strong>Consequences:</strong> <p className="text-slate-600 mt-0.5">{selectedAdr.consequences}</p></div>
+                            {canManage && (
+                                <div className="pt-2 border-t flex gap-2">
+                                    {selectedAdr.status === 'Proposed' && (
+                                        <button onClick={() => handleUpdateAdrStatus(selectedAdr.adr_number, 'Accepted')} className="px-3 py-1 bg-emerald-600 text-white rounded font-bold">
+                                            Accept ADR
+                                        </button>
+                                    )}
+                                    {selectedAdr.status === 'Accepted' && (
+                                        <button onClick={() => handleUpdateAdrStatus(selectedAdr.adr_number, 'Superseded')} className="px-3 py-1 bg-amber-600 text-white rounded font-bold">
+                                            Mark Superseded
+                                        </button>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal: Log Defect (IEEE 1044 / ISO 25010) */}
+            {bugModalOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4" role="dialog" aria-modal="true" aria-labelledby="log-defect-title">
                     <form
                         onSubmit={handleCreateDefect}
                         className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden"
                     >
-                        <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
-                            <h3 className="font-bold text-sm">Log Defect (IEEE 1044 Standard)</h3>
-                            <button type="button" onClick={() => setBugModalOpen(false)} className="text-slate-300 hover:text-white">
-                                <i className="fa-solid fa-xmark" />
+                        <div className="bg-white border-b border-slate-100 px-6 py-4 flex items-center justify-between">
+                            <h3 id="log-defect-title" className="font-bold text-base text-slate-900 flex items-center gap-2">
+                                <i className="fa-solid fa-bug text-rose-600" /> Log Defect (IEEE 1044 / ISO 25010)
+                            </h3>
+                            <button type="button" onClick={() => setBugModalOpen(false)} aria-label="Close defect modal" className="text-slate-400 hover:text-slate-700">
+                                <i className="fa-solid fa-xmark text-base" />
                             </button>
                         </div>
-                        <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                            <div>
-                                <label className="block font-bold text-slate-700 mb-1">Bug ID *</label>
-                                <input
-                                    required
-                                    value={bugForm.bug_id}
-                                    onChange={(e) => setBugForm({ ...bugForm, bug_id: e.target.value })}
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
-                                    placeholder="BUG-2026-09"
-                                />
+                        <div className="p-6 space-y-4 text-xs">
+                            {bugError && (
+                                <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 font-semibold">
+                                    {bugError}
+                                </div>
+                            )}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label htmlFor="bug-id-input" className="block font-semibold text-slate-700 mb-1.5">Bug ID</label>
+                                    <input
+                                        id="bug-id-input"
+                                        required
+                                        value={bugForm.bug_id}
+                                        onChange={(e) => setBugForm({ ...bugForm, bug_id: e.target.value })}
+                                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                                        placeholder="BUG-2026-003"
+                                    />
+                                </div>
+                                <div>
+                                    <label htmlFor="bug-severity-select" className="block font-semibold text-slate-700 mb-1.5">Severity</label>
+                                    <select
+                                        id="bug-severity-select"
+                                        value={bugForm.severity}
+                                        onChange={(e) => setBugForm({ ...bugForm, severity: e.target.value })}
+                                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                                    >
+                                        <option value="S1-Blocker">S1 - Blocker (P0)</option>
+                                        <option value="S2-Critical">S2 - Critical (P1)</option>
+                                        <option value="S3-Medium">S3 - Medium (Standard SLA)</option>
+                                        <option value="S4-Minor">S4 - Minor / Cosmetic</option>
+                                    </select>
+                                </div>
                             </div>
                             <div>
-                                <label className="block font-bold text-slate-700 mb-1">Severity</label>
-                                <select
-                                    value={bugForm.severity}
-                                    onChange={(e) => setBugForm({ ...bugForm, severity: e.target.value })}
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
-                                >
-                                    <option value="Critical - Blocker">Critical - Blocker</option>
-                                    <option value="High - Major">High - Major</option>
-                                    <option value="Medium - Functional">Medium - Functional</option>
-                                    <option value="Low - Minor">Low - Minor</option>
-                                </select>
-                            </div>
-                            <div className="sm:col-span-2">
-                                <label className="block font-bold text-slate-700 mb-1">Defect Title *</label>
+                                <label htmlFor="bug-title-input" className="block font-semibold text-slate-700 mb-1.5">Bug Title &amp; Summary</label>
                                 <input
+                                    id="bug-title-input"
                                     required
                                     value={bugForm.title}
                                     onChange={(e) => setBugForm({ ...bugForm, title: e.target.value })}
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                                    placeholder="e.g. Navigation dropdown misalignment on Safari viewport"
                                 />
                             </div>
-                            <div>
-                                <label className="block font-bold text-slate-700 mb-1">Module Affected</label>
-                                <input
-                                    value={bugForm.module_affected}
-                                    onChange={(e) => setBugForm({ ...bugForm, module_affected: e.target.value })}
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
-                                />
-                            </div>
-                            <div>
-                                <label className="block font-bold text-slate-700 mb-1">Environment</label>
-                                <select
-                                    value={bugForm.environment}
-                                    onChange={(e) => setBugForm({ ...bugForm, environment: e.target.value })}
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
-                                >
-                                    <option value="Staging">Staging</option>
-                                    <option value="Production">Production</option>
-                                    <option value="UAT">UAT</option>
-                                </select>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label htmlFor="bug-module-input" className="block font-semibold text-slate-700 mb-1.5">Module Affected</label>
+                                    <input
+                                        id="bug-module-input"
+                                        value={bugForm.module_affected}
+                                        onChange={(e) => setBugForm({ ...bugForm, module_affected: e.target.value })}
+                                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                                        placeholder="Frontend UI / Navigation"
+                                    />
+                                </div>
+                                <div>
+                                    <label htmlFor="bug-env-select" className="block font-semibold text-slate-700 mb-1.5">Target Environment</label>
+                                    <select
+                                        id="bug-env-select"
+                                        value={bugForm.environment}
+                                        onChange={(e) => setBugForm({ ...bugForm, environment: e.target.value })}
+                                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                                    >
+                                        <option value="Staging / Pre-Prod">Staging / Pre-Prod</option>
+                                        <option value="Production">Production</option>
+                                        <option value="UAT">UAT</option>
+                                        <option value="Local">Local / Dev</option>
+                                    </select>
+                                </div>
                             </div>
                         </div>
-                        <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
-                            <button
-                                type="button"
-                                onClick={() => setBugModalOpen(false)}
-                                className="px-4 py-1.5 text-slate-600 hover:bg-slate-200 rounded-lg text-xs font-bold"
-                            >
+                        <div className="px-6 py-4 bg-white border-t border-slate-100 flex justify-end gap-3">
+                            <button type="button" onClick={() => setBugModalOpen(false)} className="px-4 py-2 text-slate-600 hover:text-slate-900 rounded-lg text-xs font-semibold">
                                 Cancel
                             </button>
-                            <button
-                                type="submit"
-                                disabled={savingBug}
-                                className="px-4 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold"
-                            >
+                            <button type="submit" disabled={savingBug} className="px-5 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white rounded-lg text-xs font-bold shadow-sm">
                                 {savingBug ? 'Logging...' : 'Log Defect'}
                             </button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {/* Modal: Inspect & Update Defect */}
+            {selectedBug && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+                    <div className="bg-white rounded-2xl shadow-2xl border max-w-md w-full overflow-hidden">
+                        <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+                            <h3 className="font-bold text-sm">{selectedBug.bug_id}: {selectedBug.title}</h3>
+                            <button onClick={() => setSelectedBug(null)} aria-label="Close defect detail"><i className="fa-solid fa-xmark" /></button>
+                        </div>
+                        <div className="p-6 space-y-3 text-xs">
+                            <div><strong>Severity:</strong> {selectedBug.severity} &bull; <strong>Env:</strong> {selectedBug.environment}</div>
+                            <div><strong>Module:</strong> {selectedBug.module_affected} &bull; <strong>Assignee:</strong> {selectedBug.assigned_engineer}</div>
+                            {selectedBug.steps_to_reproduce && <div><strong>Repro:</strong> {selectedBug.steps_to_reproduce}</div>}
+                            {canManage && (
+                                <div className="pt-2 border-t flex flex-wrap gap-1.5">
+                                    {['In Progress', 'Fixed', 'Resolved & Verified', 'Closed'].map((st) => (
+                                        <button
+                                            key={st}
+                                            onClick={() => handleUpdateDefectStatus(selectedBug.bug_id, st)}
+                                            className="px-2.5 py-1 rounded bg-slate-100 hover:bg-emerald-100 text-slate-800 font-semibold"
+                                        >
+                                            {st}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal: Trigger CI/CD Pipeline */}
+            {pipeModalOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+                    <form onSubmit={handleTriggerPipeline} className="bg-white rounded-2xl shadow-2xl border max-w-md w-full overflow-hidden">
+                        <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+                            <h3 className="font-bold text-sm">Run CI/CD DevSecOps Pipeline</h3>
+                            <button type="button" onClick={() => setPipeModalOpen(false)} aria-label="Close pipeline modal"><i className="fa-solid fa-xmark" /></button>
+                        </div>
+                        <div className="p-6 space-y-3 text-xs">
+                            <div>
+                                <label className="block font-bold mb-1">Target Branch</label>
+                                <select value={pipeBranch} onChange={(e) => setPipeBranch(e.target.value)} className="w-full px-3 py-2 border rounded-lg">
+                                    <option value="main">main (Production Gate)</option>
+                                    <option value="staging">staging (Pre-Prod)</option>
+                                    <option value="develop">develop (Integration)</option>
+                                </select>
+                            </div>
+                            <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-lg text-indigo-900">
+                                Runs PyTest suite, Bandit/Semgrep SAST, OWASP Dependency-Check SCA, and blocks gate if open Critical defects exist.
+                            </div>
+                        </div>
+                        <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
+                            <button type="button" onClick={() => setPipeModalOpen(false)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
+                            <button type="submit" disabled={triggeringPipe} className="px-4 py-1.5 bg-indigo-700 text-white rounded-lg text-xs font-bold">
+                                {triggeringPipe ? 'Executing...' : 'Confirm & Run Gate'}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {/* Modal: Pipeline Run Details */}
+            {selectedPipe && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+                    <div className="bg-white rounded-2xl shadow-2xl border max-w-md w-full overflow-hidden">
+                        <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+                            <h3 className="font-bold text-sm">Pipeline {selectedPipe.pipeline_code}</h3>
+                            <button onClick={() => setSelectedPipe(null)} aria-label="Close pipeline detail"><i className="fa-solid fa-xmark" /></button>
+                        </div>
+                        <div className="p-6 space-y-2 text-xs font-mono">
+                            <div><strong>Branch:</strong> {selectedPipe.branch} ({selectedPipe.commit_sha})</div>
+                            <div><strong>Tests:</strong> {selectedPipe.unit_tests_passed} passed / {selectedPipe.unit_tests_failed} failed ({selectedPipe.test_coverage_pct}%)</div>
+                            <div><strong>SAST ({selectedPipe.sast_tool}):</strong> {selectedPipe.sast_vulnerabilities_found} findings</div>
+                            <div><strong>SCA ({selectedPipe.sca_tool}):</strong> {selectedPipe.vulnerable_dependencies} vulnerable deps</div>
+                            <div><strong>Artifact:</strong> {selectedPipe.artifacts_generated}</div>
+                            <div><strong>Gate Result:</strong> {selectedPipe.quality_gate_result}</div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal: Record Release */}
+            {relModalOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+                    <form onSubmit={handleCreateRelease} className="bg-white rounded-2xl shadow-2xl border max-w-md w-full overflow-hidden">
+                        <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+                            <h3 className="font-bold text-sm">Record Semantic Release</h3>
+                            <button type="button" onClick={() => setRelModalOpen(false)} aria-label="Close release modal"><i className="fa-solid fa-xmark" /></button>
+                        </div>
+                        <div className="p-6 space-y-3 text-xs">
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block font-bold mb-1">Release Tag *</label>
+                                    <input required value={relForm.release_tag} onChange={(e) => setRelForm({ ...relForm, release_tag: e.target.value })} placeholder="v1.1.0" className="w-full px-3 py-2 border rounded-lg" />
+                                </div>
+                                <div>
+                                    <label className="block font-bold mb-1">Environment</label>
+                                    <select value={relForm.environment} onChange={(e) => setRelForm({ ...relForm, environment: e.target.value })} className="w-full px-3 py-2 border rounded-lg">
+                                        <option value="Production">Production</option>
+                                        <option value="Staging">Staging</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div>
+                                <label className="block font-bold mb-1">Release Notes *</label>
+                                <textarea required rows={2} value={relForm.release_notes} onChange={(e) => setRelForm({ ...relForm, release_notes: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+                            </div>
+                        </div>
+                        <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
+                            <button type="button" onClick={() => setRelModalOpen(false)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
+                            <button type="submit" disabled={savingRel} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold">{savingRel ? 'Deploying...' : 'Record Release'}</button>
                         </div>
                     </form>
                 </div>

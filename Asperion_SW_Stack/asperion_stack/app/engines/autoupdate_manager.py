@@ -44,6 +44,7 @@ class AsperionAutoUpdateManager:
 
     def _worker_loop(self):
         while self.is_running:
+            db = None
             try:
                 db = SessionLocal()
                 # 1. Run Automated Alert Scan
@@ -56,10 +57,19 @@ class AsperionAutoUpdateManager:
                 self.total_runs_count += 1
                 self.total_healed_count += report.get("anomalies_auto_fixed", 0)
                 self.last_report = report
-
-                db.close()
             except Exception as e:
+                if db is not None:
+                    try:
+                        db.rollback()
+                    except Exception:
+                        pass
                 print(f"[AutoUpdateManager Error] {e}")
+            finally:
+                if db is not None:
+                    try:
+                        db.close()
+                    except Exception:
+                        pass
 
             # Sleep in small slices to allow graceful shutdown
             for _ in range(self.interval_seconds):

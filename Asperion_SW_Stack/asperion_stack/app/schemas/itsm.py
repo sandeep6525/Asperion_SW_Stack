@@ -33,6 +33,20 @@ class ConfigurationItemBase(BaseModel):
 class ConfigurationItemCreate(ConfigurationItemBase):
     pass
 
+class ConfigurationItemUpdate(BaseModel):
+    ci_name: Optional[str] = None
+    ci_type: Optional[str] = None
+    category: Optional[str] = None
+    environment: Optional[str] = None
+    tier: Optional[str] = None
+    ip_address: Optional[str] = None
+    fqdn: Optional[str] = None
+    cloud_provider: Optional[str] = None
+    status: Optional[str] = None
+    health_score: Optional[float] = None
+    upstream_dependencies_json: Optional[str] = None
+    technical_custodian: Optional[str] = None
+
 class ConfigurationItemOut(ConfigurationItemBase):
     id: int
     last_heartbeat: Optional[datetime] = None
@@ -60,6 +74,18 @@ class ITSMProblemBase(BaseModel):
 
 class ITSMProblemCreate(ITSMProblemBase):
     pass
+
+class ITSMProblemUpdate(BaseModel):
+    title: Optional[str] = None
+    category: Optional[str] = None
+    priority: Optional[str] = None
+    status: Optional[str] = None
+    impacted_ci_code: Optional[str] = None
+    root_cause_analysis: Optional[str] = None
+    temporary_workaround: Optional[str] = None
+    permanent_fix_plan: Optional[str] = None
+    kedb_published: Optional[bool] = None
+    assigned_engineer: Optional[str] = None
 
 class ITSMProblemOut(ITSMProblemBase):
     id: int
@@ -168,6 +194,21 @@ class ITSMProcurementLOIBase(BaseModel):
 class ITSMProcurementLOICreate(ITSMProcurementLOIBase):
     pass
 
+class ITSMProcurementLOIUpdate(BaseModel):
+    vendor_name: Optional[str] = None
+    vendor_address: Optional[str] = None
+    vendor_contact_person: Optional[str] = None
+    vendor_email: Optional[str] = None
+    asset_category: Optional[str] = None
+    scope_of_procurement: Optional[str] = None
+    equipment_specifications: Optional[str] = None
+    estimated_contract_value_inr: Optional[float] = None
+    delivery_sla_weeks: Optional[int] = None
+    valid_until_date: Optional[date] = None
+
+class ITSMProcurementLOIStatusUpdate(BaseModel):
+    status: str
+
 class ITSMProcurementLOIOut(ITSMProcurementLOIBase):
     id: int
     generated_html: Optional[str] = None
@@ -201,3 +242,13 @@ class ITSMSLAContractOut(ITSMSLAContractBase):
     created_at: Optional[datetime] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+class ITSMAuditLogOut(BaseModel):
+    id: int
+    actor_name: str
+    actor_role: str
+    action: str
+    entity_type: str
+    entity_code: str
+    details: str
+    created_at: datetime
