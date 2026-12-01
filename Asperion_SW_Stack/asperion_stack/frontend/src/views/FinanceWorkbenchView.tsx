@@ -1,39 +1,141 @@
-import React, { useMemo } from 'react';
+import React, { Suspense, lazy, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { UIProvider } from '../finance_workbench/store/UIContext';
 import { AuthProvider, useAuth } from '../finance_workbench/features/auth/context/AuthContext';
 import { NAV_CATEGORIES } from '../finance_workbench/config/navigation';
 
-// All 25 Finance Workbench Pages imported directly from asperion_finance
-import { DashboardPage } from '../finance_workbench/pages/dashboard/DashboardPage';
-import { FinanceRegistersPage } from '../finance_workbench/pages/registers/FinanceRegistersPage';
-import { LedgerJournalsPage } from '../finance_workbench/pages/ledger/LedgerJournalsPage';
-import { ThreeStatementFinancialsPage } from '../finance_workbench/pages/statements/ThreeStatementFinancialsPage';
-import { CfoWorkspacePage } from '../finance_workbench/pages/cfo/CfoWorkspacePage';
-import { EnterpriseStructurePage } from '../finance_workbench/pages/modules/AllModulePages';
+// Lazy-loaded Finance Workbench pages (migrated from asperion_finance/frontend)
+const DashboardPage = lazy(() =>
+  import('../finance_workbench/pages/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage }))
+);
+const FinanceRegistersPage = lazy(() =>
+  import('../finance_workbench/pages/registers/FinanceRegistersPage').then((m) => ({ default: m.FinanceRegistersPage }))
+);
+const LedgerJournalsPage = lazy(() =>
+  import('../finance_workbench/pages/ledger/LedgerJournalsPage').then((m) => ({ default: m.LedgerJournalsPage }))
+);
+const ThreeStatementFinancialsPage = lazy(() =>
+  import('../finance_workbench/pages/statements/ThreeStatementFinancialsPage').then((m) => ({
+    default: m.ThreeStatementFinancialsPage,
+  }))
+);
+const CfoWorkspacePage = lazy(() =>
+  import('../finance_workbench/pages/cfo/CfoWorkspacePage').then((m) => ({ default: m.CfoWorkspacePage }))
+);
+const EnterpriseStructurePage = lazy(() =>
+  import('../finance_workbench/pages/modules/AllModulePages').then((m) => ({ default: m.EnterpriseStructurePage }))
+);
 
-import { BusinessTechIntegrationPage } from '../finance_workbench/features/business-tech';
-import { ArchitecturesStrategiesPage } from '../finance_workbench/features/architectures';
-import { BankingDashboardPage } from '../finance_workbench/features/banking';
-import { ArApAgingPage } from '../finance_workbench/features/receivables-payables';
-import { TaxCompliancePage } from '../finance_workbench/features/tax-compliance';
-import { GatewaySettlementPage } from '../finance_workbench/features/gateway-settlement';
-import { CapTablePage } from '../finance_workbench/features/cap-table';
-import { AiEconomicsPage } from '../finance_workbench/features/ai-economics';
-import { BatchOperationsPage } from '../finance_workbench/features/batch-operations';
-import { InvestorsPage } from '../finance_workbench/features/investors';
-import { CfaMetricsPage } from '../finance_workbench/features/financial-health';
-import { PlanningPage } from '../finance_workbench/features/planning';
-import { BoardReportPage } from '../finance_workbench/features/board-reports';
-import { ControlsClosePage } from '../finance_workbench/features/controls-close';
-import { ConnectorsPage } from '../finance_workbench/features/administration';
-import { SecurityGuardrailsPage } from '../finance_workbench/features/audit';
-import { FinancialHealthRatiosPage } from '../finance_workbench/features/financial-health/pages/FinancialHealthRatiosPage';
-import { ScenarioTestingPage } from '../finance_workbench/features/scenario-testing/pages/ScenarioTestingPage';
-import { FinancialReportsPdfPage } from '../finance_workbench/features/board-reports/pages/FinancialReportsPdfPage';
+const BusinessTechIntegrationPage = lazy(() =>
+  import('../finance_workbench/features/business-tech').then((m) => ({ default: m.BusinessTechIntegrationPage }))
+);
+const ArchitecturesStrategiesPage = lazy(() =>
+  import('../finance_workbench/features/architectures').then((m) => ({ default: m.ArchitecturesStrategiesPage }))
+);
+const BankingDashboardPage = lazy(() =>
+  import('../finance_workbench/features/banking').then((m) => ({ default: m.BankingDashboardPage }))
+);
+const ArApAgingPage = lazy(() =>
+  import('../finance_workbench/features/receivables-payables').then((m) => ({ default: m.ArApAgingPage }))
+);
+const TaxCompliancePage = lazy(() =>
+  import('../finance_workbench/features/tax-compliance').then((m) => ({ default: m.TaxCompliancePage }))
+);
+const GatewaySettlementPage = lazy(() =>
+  import('../finance_workbench/features/gateway-settlement').then((m) => ({ default: m.GatewaySettlementPage }))
+);
+const CapTablePage = lazy(() =>
+  import('../finance_workbench/features/cap-table').then((m) => ({ default: m.CapTablePage }))
+);
+const AiEconomicsPage = lazy(() =>
+  import('../finance_workbench/features/ai-economics').then((m) => ({ default: m.AiEconomicsPage }))
+);
+const BatchOperationsPage = lazy(() =>
+  import('../finance_workbench/features/batch-operations').then((m) => ({ default: m.BatchOperationsPage }))
+);
+const InvestorsPage = lazy(() =>
+  import('../finance_workbench/features/investors').then((m) => ({ default: m.InvestorsPage }))
+);
+const CfaMetricsPage = lazy(() =>
+  import('../finance_workbench/features/financial-health').then((m) => ({ default: m.CfaMetricsPage }))
+);
+const PlanningPage = lazy(() =>
+  import('../finance_workbench/features/planning').then((m) => ({ default: m.PlanningPage }))
+);
+const BoardReportPage = lazy(() =>
+  import('../finance_workbench/features/board-reports').then((m) => ({ default: m.BoardReportPage }))
+);
+const ControlsClosePage = lazy(() =>
+  import('../finance_workbench/features/controls-close').then((m) => ({ default: m.ControlsClosePage }))
+);
+const ConnectorsPage = lazy(() =>
+  import('../finance_workbench/features/administration').then((m) => ({ default: m.ConnectorsPage }))
+);
+const SecurityGuardrailsPage = lazy(() =>
+  import('../finance_workbench/features/audit').then((m) => ({ default: m.SecurityGuardrailsPage }))
+);
+const FinancialHealthRatiosPage = lazy(() =>
+  import('../finance_workbench/features/financial-health/pages/FinancialHealthRatiosPage').then((m) => ({
+    default: m.FinancialHealthRatiosPage,
+  }))
+);
+const ScenarioTestingPage = lazy(() =>
+  import('../finance_workbench/features/scenario-testing/pages/ScenarioTestingPage').then((m) => ({
+    default: m.ScenarioTestingPage,
+  }))
+);
+const FinancialReportsPdfPage = lazy(() =>
+  import('../finance_workbench/features/board-reports/pages/FinancialReportsPdfPage').then((m) => ({
+    default: m.FinancialReportsPdfPage,
+  }))
+);
 
 interface FinanceWorkbenchViewProps {
   persona?: string;
+}
+
+class FinancePageErrorBoundary extends React.Component<
+  { subPath: string; children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { subPath: string; children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || 'Unexpected render error' };
+  }
+
+  componentDidUpdate(prevProps: { subPath: string }) {
+    if (prevProps.subPath !== this.props.subPath && this.state.hasError) {
+      this.setState({ hasError: false, message: '' });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="bg-rose-50 border border-rose-200 rounded-2xl p-6 text-rose-900 space-y-3">
+          <div className="font-bold text-sm flex items-center gap-2">
+            <i className="fa-solid fa-triangle-exclamation text-rose-600" />
+            Finance Page Render Error
+          </div>
+          <div className="text-xs font-mono bg-white p-3 rounded-lg border border-rose-200">
+            {this.state.message}
+          </div>
+          <button
+            type="button"
+            onClick={() => this.setState({ hasError: false, message: '' })}
+            className="px-3.5 py-2 bg-rose-700 hover:bg-rose-600 text-white rounded-lg text-xs font-semibold"
+          >
+            Retry Page
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 function renderFinancePage(subPath: string): React.ReactNode {
@@ -214,9 +316,6 @@ const FinanceWorkbenchShell: React.FC = () => {
               <p className="text-xs text-rose-800">
                 {error || 'Could not connect to /api/v1/finance-workbench/state.'}
               </p>
-              <p className="text-xs text-rose-700">
-                If <code>run_server.py</code> was already running before this update, restart it so the new Finance Workbench API routes and migrated <code>finance.db</code> are loaded.
-              </p>
               <button
                 type="button"
                 onClick={refetchState}
@@ -227,7 +326,18 @@ const FinanceWorkbenchShell: React.FC = () => {
               </button>
             </div>
           ) : (
-            renderFinancePage(activeSubPath)
+            <FinancePageErrorBoundary subPath={activeSubPath}>
+              <Suspense
+                fallback={
+                  <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-500 text-sm">
+                    <i className="fa-solid fa-spinner fa-spin mr-2" />
+                    Loading Finance module...
+                  </div>
+                }
+              >
+                {renderFinancePage(activeSubPath)}
+              </Suspense>
+            </FinancePageErrorBoundary>
           )}
         </section>
       </div>
