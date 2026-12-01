@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Asperion Finance — Institutional Operating Workbench &amp; CFA Analytics Hub</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="app-layout">
+  <!-- Mobile drawer backdrop -->
+  <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+  <!-- Global Command Palette / Search Modal (Ctrl + K) -->
+  <div id="cmd-palette-backdrop" class="cmd-backdrop" style="display:none;" aria-hidden="true">
+    <div class="cmd-modal" role="dialog" aria-modal="true" aria-label="Global Search">
+      <div class="cmd-input-row">
+        <svg class="cmd-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"/>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <input type="text" id="cmd-input" placeholder="Search modules, journals, registers, investors, reports... (Esc to close)" autocomplete="off" spellcheck="false">
+        <kbd class="cmd-kbd-esc">ESC</kbd>
+      </div>
+      <div class="cmd-filter-tabs">
+        <button type="button" class="cmd-tab active" data-filter="all">All</button>
+        <button type="button" class="cmd-tab" data-filter="views">Views &amp; Modules</button>
+        <button type="button" class="cmd-tab" data-filter="journals">Journals</button>
+        <button type="button" class="cmd-tab" data-filter="records">Registers</button>
+        <button type="button" class="cmd-tab" data-filter="accounts">Accounts</button>
+      </div>
+      <div id="cmd-results" class="cmd-results-list"></div>
+      <div class="cmd-footer">
+        <span><kbd>↑</kbd> <kbd>↓</kbd> to navigate</span>
+        <span><kbd>↵</kbd> to select</span>
+        <span><kbd>ESC</kbd> to dismiss</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal Dialog -->
+  <div id="confirm-modal-backdrop" class="confirm-backdrop" style="display:none;" aria-hidden="true">
+    <div class="confirm-dialog" role="alertdialog" aria-modal="true">
+      <div class="confirm-icon-box" id="confirm-icon">⚠️</div>
+      <h3 id="confirm-title" class="confirm-title">Confirm Action</h3>
+      <p id="confirm-message" class="confirm-message">Are you sure you want to proceed?</p>
+      <div class="confirm-actions">
+        <button type="button" id="confirm-btn-cancel" class="btn-secondary">Cancel</button>
+        <button type="button" id="confirm-btn-ok" class="btn-danger">Proceed</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Stack -->
+  <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+  <!-- Enterprise Vertical Navigation Sidebar -->
+  <aside id="sidebar" class="sidebar" aria-label="Main Navigation">
+    <div class="sidebar-header">
+      <div class="sidebar-brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+            <path d="M2 17l10 5 10-5"/>
+            <path d="M2 12l10 5 10-5"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">ASPERION</span>
+          <span class="brand-subtitle">Finance Workbench</span>
+        </div>
+      </div>
+      <button id="sidebar-pin-btn" class="sidebar-pin-btn" type="button" title="Pin / Unpin Sidebar" aria-label="Pin sidebar">
+        <svg class="pin-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="17" x2="12" y2="22"/>
+          <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.89A4 4 0 0 1 14 9V5a2 2 0 0 0-2-2h0a2 2 0 0 0-2 2v4a4 4 0 0 1-2.11 3.56l-1.78.89A2 2 0 0 0 5 15.24V17z"/>
+        </svg>
+      </button>
+      <button id="sidebar-close-mobile-btn" class="sidebar-close-mobile-btn" type="button" title="Close Menu" aria-label="Close mobile sidebar">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"/>
+          <line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Quick Search inside Sidebar -->
+    <div class="sidebar-search-box">
+      <div class="search-input-wrapper">
+        <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"/>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <input type="text" id="nav-search" placeholder="Search modules..." aria-label="Search views and modules">
+        <button id="nav-search-clear" type="button" class="search-clear-btn" style="display:none;" title="Clear search">×</button>
+      </div>
+    </div>
+
+    <!-- Category filter pills (optional fast switcher) -->
+    <div id="nav-categories" class="sidebar-category-filter"></div>
+
+    <!-- Grouped Sidebar Navigation Menu -->
+    <nav id="nav" class="sidebar-nav" role="navigation" aria-label="Workbench Modules"></nav>
+
+    <!-- Sidebar Footer / System Badge -->
+    <div class="sidebar-footer">
+      <div class="sidebar-footer-info">
+        <span class="status-indicator">●</span>
+        <span class="footer-label">Ind AS Core · v1.1 CFO</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main View Area (Header + Content + Footer) -->
+  <div class="app-main-wrapper">
+    <header class="app-header">
+      <div class="header-left">
+        <button id="mobile-menu-toggle" class="mobile-menu-toggle" type="button" title="Toggle Navigation Menu" aria-label="Open mobile navigation">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="3" y1="12" x2="21" y2="12"/>
+            <line x1="3" y1="6" x2="21" y2="6"/>
+            <line x1="3" y1="18" x2="21" y2="18"/>
+          </svg>
+        </button>
+        <div>
+          <div class="company-badge-strip">
+            <span class="company-badge">ASPERION DIGITAL TECHNOLOGIES PVT LTD</span>
+            <span class="statutory-pill">CIN: U72900MH2026PTC123456</span>
+            <span class="system-status-pill">● System Live · Ind AS Core</span>
+          </div>
+          <h1>Corporate Finance &amp; Operations Workbench</h1>
+          <p class="header-subtitle">27 Enterprise Registers · 50 Analytical Engines · 8-Pillar Business &amp; Tech Matrix · CFA Institute Suite</p>
+        </div>
+      </div>
+      <div class="auth-bar">
+        <!-- Global Search Quick Launcher Button (Ctrl + K) -->
+        <button id="btn-global-search" class="btn-global-search" type="button" title="Global Search (Ctrl + K)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <span class="search-btn-label">Quick Search...</span>
+          <kbd class="search-btn-kbd">Ctrl K</kbd>
+        </button>
+
+        <!-- Dark / Light Theme Toggle -->
+        <button id="btn-theme-toggle" class="btn-icon theme-toggle-btn" type="button" title="Toggle Light / Dark Mode" aria-label="Toggle theme">
+          <span class="theme-icon-light">☀️</span>
+          <span class="theme-icon-dark" style="display:none;">🌙</span>
+        </button>
+
+        <select id="user-switcher" title="Select Local Role" style="display:none;"></select>
+        <input id="token" type="password" placeholder="Paste bearer token" aria-label="Access token">
+        <button id="connect">Connect</button>
+        <button id="btn-seed" class="btn-secondary" style="display:none;" title="Seed complete demonstration data for Asperion &amp; YuktiPrep">🌱 Seed Demo Data</button>
+        <button id="btn-print-view" class="btn-icon" title="Print Current View or Save as PDF" onclick="window.print()">🖨️ Print / PDF</button>
+      </div>
+    </header>
+
+    <main id="main-content">
+      <p id="notice" role="status">Connect with the local token printed by the server. Unknown assumptions must be completed before calculation.</p>
+      <section id="content"></section>
+    </main>
+
+    <footer>
+      <div class="footer-left">
+        <strong>Asperion Digital Technologies Pvt Ltd</strong> · CIN: U72900MH2026PTC123456 · Currency: INR (₹)<br>
+        YuktiPrep (EdTech B2C), YuktiEnterprise (B2B Higher-Ed), Asperion AI Studio &amp; Services
+      </div>
+      <div class="footer-right">
+        Dual Maker-Checker SoD (&gt;₹25k Dual Token) · HMAC-SHA256 Merkle-Chained Ledger · Companies Act Sec 134(5)(e) ICFR Compliant
+      </div>
+    </footer>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

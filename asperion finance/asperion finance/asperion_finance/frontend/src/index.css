@@ -1,0 +1,421 @@
+@import "tailwindcss";
+@import "./styles/theme.css";
+
+/* ==========================================================================
+   ASPERION FINANCE INSTITUTIONAL DESIGN SYSTEM OVERRIDES
+   Transforms the entire UI into a crisp, high-contrast, institutional light theme:
+   - Primary Navy: #10243A
+   - Deep Navy: #0B1728
+   - Secondary Blue: #1D4ED8
+   - Professional Teal: #0D9488
+   - Light Teal: #CCFBF1
+   - Main Background: #F4F7FB
+   - Card Background: #FFFFFF
+   - Border: #E2E8F0
+   - Primary Text: #172B4D
+   - Secondary Text: #64748B
+   ========================================================================== */
+
+:root {
+  --primary: #0D9488;
+  --primary-hover: #0F766E;
+  --primary-light: #CCFBF1;
+  --dark: #10243A;
+  --text: #172B4D;
+  --text-secondary: #52647A;
+  --text-muted: #718096;
+  --bg: #F4F7FB;
+  --card-bg: #FFFFFF;
+  --border: #DCE4EE;
+  --border-light: #F1F5F9;
+  --sidebar-bg: #10243A;
+  --sidebar-border: #243B53;
+  --table-header: #334155;
+  --table-row-hover: #F0F7FF;
+}
+
+body {
+  margin: 0;
+  background-color: var(--color-main-bg);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+}
+
+/* 1. Global Page Headers: Institutional Navy Hero Banners */
+.bg-gradient-to-r.from-\[\#071324\],
+.bg-gradient-to-r.from-\[\#050e1d\],
+.bg-gradient-to-r.from-\[\#09172c\] {
+  background: #10243A !important;
+  border-color: #1E3A5F !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 4px 6px -1px rgba(16, 36, 58, 0.08) !important;
+}
+
+/* Fixed Sidebar & Independent Right Content Scroll Architecture */
+:root {
+  --sidebar-width: 280px;
+  --header-height: 68px;
+}
+
+.app-shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  position: relative;
+  overflow-x: hidden;
+  background-color: var(--color-main-bg);
+}
+
+.app-sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: var(--sidebar-width);
+  height: 100vh;
+  height: 100dvh;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background-color: #10243A;
+  border-right: 1px solid #243B53;
+}
+
+.sidebar-navigation {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.app-main {
+  margin-left: var(--sidebar-width);
+  width: calc(100% - var(--sidebar-width));
+  height: 100vh;
+  height: 100dvh;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+@media (max-width: 1023px) {
+  .app-sidebar {
+    position: fixed;
+    z-index: 1000;
+  }
+
+  .app-main {
+    margin-left: 0 !important;
+    width: 100% !important;
+  }
+}
+
+.app-header {
+  position: sticky;
+  top: 0;
+  height: var(--header-height);
+  min-height: var(--header-height);
+  z-index: 900;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.page-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: auto;
+  padding: 24px 28px;
+}
+
+/* 2. Global Content Cards & Containers: Crisp White Institutional Surfaces */
+main .bg-\[\#09172c\],
+main .bg-\[\#071324\],
+main .bg-\[\#0b172a\],
+main .bg-\[\#0b1528\],
+main .bg-\[\#081224\] {
+  background-color: #FFFFFF !important;
+  border-color: #E2E8F0 !important;
+  color: #172B4D !important;
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px 0 rgba(0, 0, 0, 0.03) !important;
+}
+
+/* Nested sub-card / wells inside main cards */
+main .bg-slate-900,
+main .bg-slate-950,
+main .bg-\[\#050e1d\] {
+  background-color: #F8FAFC !important;
+  border-color: #E2E8F0 !important;
+  color: #172B4D !important;
+}
+
+/* 3. Typography Corrections inside White Cards */
+main .bg-\[\#09172c\] .text-white,
+main .bg-\[\#09172c\] h1,
+main .bg-\[\#09172c\] h2,
+main .bg-\[\#09172c\] h3,
+main .bg-\[\#09172c\] h4,
+main .bg-\[\#071324\] .text-white,
+main .bg-\[\#0b172a\] .text-white,
+main .bg-white .text-white,
+main .bg-slate-900 .text-white {
+  color: #10243A !important;
+}
+
+/* Exception: text-white on primary teal or blue buttons/badges */
+main .bg-teal-500 .text-white,
+main .bg-teal-600 .text-white,
+main .bg-\[\#0D9488\] .text-white,
+main .bg-blue-600 .text-white,
+main .bg-emerald-600 .text-white,
+main .bg-rose-600 .text-white,
+main .bg-\[\#10243A\] .text-white,
+main .bg-\[\#0B1728\] .text-white {
+  color: #FFFFFF !important;
+}
+
+/* Secondary muted text */
+main .text-slate-400,
+main .text-slate-500 {
+  color: #64748B !important;
+}
+
+main .text-slate-300 {
+  color: #334155 !important;
+}
+
+main .text-slate-200 {
+  color: #1E293B !important;
+}
+
+/* 4. Global Data Tables: Light Theme Financial Ledger */
+main table {
+  background-color: #FFFFFF !important;
+  color: #172B4D !important;
+}
+
+main thead,
+main thead.bg-\[\#0b172a\],
+main thead.bg-slate-900,
+main thead.bg-slate-950 {
+  background-color: #F8FAFC !important;
+  color: #334155 !important;
+  border-bottom: 2px solid #DCE4EE !important;
+}
+
+main thead th {
+  color: #334155 !important;
+  font-weight: 700 !important;
+  font-size: 11px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+}
+
+main tbody tr {
+  border-bottom: 1px solid #F1F5F9 !important;
+  transition: background-color 0.15s ease !important;
+}
+
+main tbody tr:hover {
+  background-color: #F0F7FF !important;
+}
+
+main tbody td {
+  color: #172B4D !important;
+}
+
+main .divide-slate-800,
+main .divide-slate-800\/60,
+main .divide-slate-700 {
+  border-color: #F1F5F9 !important;
+}
+
+/* 5. Inputs, Selects, & Textareas */
+main input[type="text"],
+main input[type="number"],
+main input[type="date"],
+main input[type="email"],
+main input[type="search"],
+main select,
+main textarea {
+  background-color: #FFFFFF !important;
+  border: 1px solid #CBD5E1 !important;
+  color: #10243A !important;
+  border-radius: 10px !important;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
+}
+
+main input:focus,
+main select:focus,
+main textarea:focus {
+  border-color: #0D9488 !important;
+  outline: 2px solid rgba(13, 148, 136, 0.2) !important;
+}
+
+/* 6. Modals & Dialogs */
+.fixed.inset-0.z-50>div>div.bg-\[\#09172c\],
+.fixed.inset-0.z-50 .bg-\[\#09172c\],
+.fixed.inset-0.z-50 .bg-\[\#071324\] {
+  background-color: #FFFFFF !important;
+  border: 1px solid #E2E8F0 !important;
+  color: #172B4D !important;
+  box-shadow: 0 25px 50px -12px rgba(16, 36, 58, 0.25) !important;
+}
+
+.fixed.inset-0.z-50 h3,
+.fixed.inset-0.z-50 .text-white {
+  color: #10243A !important;
+}
+
+/* 7. Recharts Grid & Tooltip Overrides */
+.recharts-cartesian-grid line {
+  stroke: #E2E8F0 !important;
+}
+
+.recharts-default-tooltip {
+  background-color: #10243A !important;
+  border: 1px solid #1E3A5F !important;
+  border-radius: 8px !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1) !important;
+}
+
+.recharts-tooltip-item {
+  color: #CCFBF1 !important;
+}
+
+/* 8. Neutral & Status Borders */
+main .border-slate-800,
+main .border-slate-800\/80,
+main .border-slate-700,
+main .border-slate-900 {
+  border-color: #E2E8F0 !important;
+}
+
+/* 9. Light-Background Text Contrast Overrides for KPI Values & Accents */
+main .text-teal-300,
+main .text-teal-400 {
+  color: #0F766E !important;
+}
+
+main .text-cyan-300,
+main .text-cyan-400 {
+  color: #0E7490 !important;
+}
+
+main .text-emerald-300,
+main .text-emerald-400 {
+  color: #15803D !important;
+}
+
+main .text-blue-300,
+main .text-blue-400 {
+  color: #1D4ED8 !important;
+}
+
+main .text-amber-300,
+main .text-amber-400 {
+  color: #B45309 !important;
+}
+
+main .text-purple-300,
+main .text-purple-400 {
+  color: #7E22CE !important;
+}
+
+main .text-rose-300,
+main .text-rose-400 {
+  color: #BE123C !important;
+}
+
+/* 10. Secondary Navigation Pills, Filter Bars & Badges on Light Surfaces */
+main .bg-slate-800,
+main .bg-slate-800\/80,
+main .bg-slate-800\/60,
+main .bg-slate-700,
+main .bg-slate-900 {
+  background-color: #F1F5F9 !important;
+  color: #334155 !important;
+  border-color: #CBD5E1 !important;
+}
+
+main .bg-slate-800:hover,
+main .bg-slate-700:hover {
+  background-color: #E2E8F0 !important;
+  color: #0F172A !important;
+}
+
+main .bg-slate-950 {
+  background-color: #E2E8F0 !important;
+  color: #0F172A !important;
+}
+
+/* Status Badges on Light Backgrounds */
+main .bg-blue-500\/15,
+main .bg-blue-500\/20 {
+  background-color: #DBEAFE !important;
+  color: #1E40AF !important;
+  border-color: #93C5FD !important;
+}
+
+main .bg-emerald-500\/15,
+main .bg-emerald-500\/20 {
+  background-color: #DCFCE7 !important;
+  color: #15803D !important;
+  border-color: #86EFAC !important;
+}
+
+main .bg-rose-500\/15,
+main .bg-rose-500\/20 {
+  background-color: #FEE2E2 !important;
+  color: #DC2626 !important;
+  border-color: #FCA5A5 !important;
+}
+
+main .bg-amber-500\/15,
+main .bg-amber-500\/20 {
+  background-color: #FEF3C7 !important;
+  color: #D97706 !important;
+  border-color: #FCD34D !important;
+}
+
+/* Category & Action Buttons */
+main button.bg-slate-800,
+main button.bg-slate-900 {
+  background-color: #F1F5F9 !important;
+  color: #334155 !important;
+  border: 1px solid #CBD5E1 !important;
+}
+
+main button.bg-slate-800:hover,
+main button.bg-slate-900:hover {
+  background-color: #E2E8F0 !important;
+  color: #0F172A !important;
+}
+
+/* Active Category Tabs */
+main button.bg-teal-500,
+main button.bg-cyan-500 {
+  background-color: #0D9488 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 1px 3px 0 rgba(13, 148, 136, 0.3) !important;
+}
+
+main button.bg-teal-500:hover,
+main button.bg-cyan-500:hover {
+  background-color: #0F766E !important;
+}
+
+/* 11. Preserve Primary Topbar and Sidebar Dark Navy Branding */
+header.bg-\[\#10243A\],
+header.bg-\[\#10243A\] * {
+  /* Retain dark header contrast */
+}
+
+aside.app-sidebar,
+aside.app-sidebar * {
+  /* Retain dark navy sidebar */
+}
