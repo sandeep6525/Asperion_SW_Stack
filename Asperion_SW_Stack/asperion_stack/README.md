@@ -298,13 +298,23 @@ asperion_stack/
 │   │   ├── governance.py
 │   │   ├── crm_legal.py
 │   │   ├── finance.py
+│   │   ├── finance_workbench.py       # RBAC proxy for Finance Workbench (CFO v1.1)
 │   │   ├── hrms.py
 │   │   ├── pmo.py
 │   │   ├── procurement.py
 │   │   ├── infrastructure.py
 │   │   └── cybersecurity.py
-│   └── static/                        # Frontend Single-Page Application
-│       ├── index.html                 # Executive dashboard UI
-│       ├── css/style.css              # Custom styling
-│       └── js/app.js                  # Frontend client logic
+│   ├── finance_engine/                # Embedded Finance Workbench (CFO v1.1) Python core
+│   ├── finance_data/data/             # Finance defaults & CFO model examples
+│   └── static/                        # Legacy static assets & templates vault
+├── frontend/src/                      # React 19 + TypeScript + Vite 8 Application
+│   ├── components/                    # Shared shell (Header, Sidebar, MainContentShell)
+│   ├── views/                         # Operating module & portal views (incl. FinanceWorkbenchView)
+│   ├── finance_workbench/             # 25 Finance Workbench pages, components, services & store
+│   ├── types/                         # Navigation & module metadata
+│   └── utils/                         # Shared formatters & loaders
+├── scripts/archive/                   # Archived one-off HTML-to-React migration scripts
+└── tests/                             # Backend & Finance Workbench integration test suites
 ```
+
+See [PROJECT_STRUCTURE.txt](PROJECT_STRUCTURE.txt) for the complete generated directory tree.

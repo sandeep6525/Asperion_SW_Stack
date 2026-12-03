@@ -1,8 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Header from './components/Header.tsx';
+import ModuleErrorBoundary from './components/ModuleErrorBoundary.tsx';
 import Sidebar from './components/Sidebar.tsx';
 import MainContentShell from './components/MainContentShell.tsx';
+import LoginPage from './components/LoginPage.tsx';
+import UnauthorizedPage from './components/UnauthorizedPage.tsx';
+import { useAuth } from './context/AuthContext.tsx';
+import UserManagementView from './views/UserManagementView.tsx';
 
 // 24 Operating Modules Views
 import DashboardView from './views/DashboardView.tsx';
@@ -39,87 +44,23 @@ import VendorPortalView from './views/VendorPortalView.tsx';
 import GenericModuleView from './views/GenericModuleView.tsx';
 import { ALL_NAV_ITEMS } from './types/modules.ts';
 
-class ViewErrorBoundary extends React.Component<
-  { moduleKey: string; children: React.ReactNode },
-  { hasError: boolean; message: string }
-> {
-  constructor(props: { moduleKey: string; children: React.ReactNode }) {
-    super(props);
-    this.state = { hasError: false, message: '' };
-  }
-
-  static getDerivedStateFromError(error: Error) {
-    return { hasError: true, message: error?.message || 'Unexpected render error' };
-  }
-
-  componentDidUpdate(prevProps: { moduleKey: string }) {
-    if (prevProps.moduleKey !== this.props.moduleKey && this.state.hasError) {
-      this.setState({ hasError: false, message: '' });
-    }
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div className="bg-rose-50 border border-rose-200 rounded-xl p-6 text-rose-900 space-y-3">
-          <div className="font-bold text-sm flex items-center gap-2">
-            <i className="fa-solid fa-triangle-exclamation text-rose-600" />
-            Module Render Error
-          </div>
-          <div className="text-xs font-mono bg-white/80 p-3 rounded border border-rose-200">
-            {this.state.message}
-          </div>
-          <button
-            type="button"
-            onClick={() => this.setState({ hasError: false, message: '' })}
-            className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold"
-          >
-            Retry Module
-          </button>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
-
 export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user, loading, isAuthenticated, canAccessModule } = useAuth();
 
   const pathModule = location.pathname.replace(/^\//, '').split('/')[0];
   const [activeModule, setActiveModule] = useState(pathModule || 'dashboard');
   const [isOpenMobile, setIsOpenMobile] = useState(false);
-  const [persona, setPersona] = useState<string>(() => {
-    try {
-      return localStorage.getItem('asperion_active_persona') || 'director@asperion.in';
-    } catch {
-      return 'director@asperion.in';
-    }
-  });
-
-  const handleSwitchPersona = (nextPersona: string) => {
-    setPersona(nextPersona);
-    try {
-      localStorage.setItem('asperion_active_persona', nextPersona);
-    } catch {
-      // Ignore storage errors
-    }
-  };
-
-  const PERSONA_META: Record<string, { name: string; role: string }> = {
-    'director@asperion.in': { name: 'Director Varadi Vijay', role: 'Sole Member • OPC' },
-    'finance@asperion.in': { name: 'Finance Head', role: 'Treasury & Approver' },
-    'hr@asperion.in': { name: 'People Operations Lead', role: 'HR & CTC Admin' },
-    'delivery@asperion.in': { name: 'PMO Delivery Lead', role: 'Delivery & Analyst' },
-    'soc@asperion.in': { name: 'CISO / SOC Lead', role: 'Security & CERT-In' },
-    'employee@asperion.in': { name: 'Arjun Sharma', role: 'Employee (ESS)' },
-    'client@zenith.com': { name: 'Vikram Seth (Zenith)', role: 'Client SLA Portal' },
-    'vendor@nexuscables.in': { name: 'Nexus Cables', role: 'Vendor Portal' },
-  };
+  const persona = user?.email || '';
   const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
   const [shellToast, setShellToast] = useState<string | null>(null);
+
+  const permittedNavItems = useMemo(
+    () => ALL_NAV_ITEMS.filter((item) => canAccessModule(item.target)),
+    [canAccessModule]
+  );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -133,19 +74,51 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (pathModule && pathModule !== activeModule) {
-      setActiveModule(pathModule);
+    if (!isAuthenticated || !user) return;
+    if (pathModule) {
+      if (pathModule !== activeModule) {
+        setActiveModule(pathModule);
+      }
+    } else {
+      const defMod = user.default_module || 'dashboard';
+      setActiveModule(defMod);
+      navigate(`/${defMod === 'dashboard' ? '' : defMod}`, { replace: true });
     }
-  }, [pathModule]);
+  }, [pathModule, isAuthenticated, user]);
 
   const handleSelectModule = (target: string) => {
     setActiveModule(target);
     navigate(`/${target === 'dashboard' ? '' : target}`);
   };
 
-  const currentMeta = ALL_NAV_ITEMS.find((m) => m.target === activeModule) || ALL_NAV_ITEMS[0];
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-cyan-300 text-sm font-semibold gap-3">
+        <i className="fa-solid fa-spinner fa-spin text-lg" />
+        <span>Verifying Asperion OS Session &amp; Permissions...</span>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated || !user) {
+    return <LoginPage />;
+  }
+
+  const currentMeta = ALL_NAV_ITEMS.find((m) => m.target === activeModule) || permittedNavItems[0] || ALL_NAV_ITEMS[0];
+  const isAuthorizedForActive = canAccessModule(activeModule);
 
   const renderActiveView = () => {
+    if (!isAuthorizedForActive) {
+      return (
+        <UnauthorizedPage
+          requestedModule={activeModule}
+          userRole={user.role}
+          defaultModule={user.default_module || 'dashboard'}
+          onReturnToDashboard={(mod) => handleSelectModule(mod)}
+        />
+      );
+    }
+
     switch (activeModule) {
       // 24 Operating Modules
       case 'dashboard':
@@ -199,6 +172,8 @@ export default function App() {
         return <SharePointView />;
       case 'training':
         return <TrainingView persona={persona} />;
+      case 'admin-users':
+        return <UserManagementView onImpersonated={(mod) => handleSelectModule(mod)} />;
 
       // 3 Dedicated Portals
       case 'portal-employee':
@@ -217,18 +192,16 @@ export default function App() {
     <div className="flex flex-col h-screen overflow-hidden bg-slate-50 font-sans">
       <Header
         onToggleMobileSidebar={() => setIsOpenMobile(!isOpenMobile)}
-        persona={persona}
-        onSwitchPersona={handleSwitchPersona}
         onNavigate={handleSelectModule}
       />
       <div className="flex flex-1 overflow-hidden relative">
         <Sidebar
-          navItems={ALL_NAV_ITEMS}
+          navItems={permittedNavItems}
           activeModule={activeModule}
           onSelectModule={handleSelectModule}
           isOpenMobile={isOpenMobile}
           onCloseMobile={() => setIsOpenMobile(false)}
-          user={PERSONA_META[persona] || { name: persona, role: 'Enterprise User' }}
+          user={{ name: user.name, role: `${user.role} • ${user.title}` }}
         />
         <MainContentShell
           category={currentMeta.category}
@@ -255,9 +228,9 @@ export default function App() {
               <button onClick={() => setShellToast(null)} className="text-slate-400 hover:text-white"><i className="fa-solid fa-xmark" /></button>
             </div>
           )}
-          <ViewErrorBoundary moduleKey={activeModule}>
+          <ModuleErrorBoundary resetKey={activeModule}>
             {renderActiveView()}
-          </ViewErrorBoundary>
+          </ModuleErrorBoundary>
         </MainContentShell>
       </div>
 
@@ -276,7 +249,7 @@ export default function App() {
               <button onClick={() => setCmdPaletteOpen(false)} className="text-xs px-2 py-0.5 bg-slate-100 rounded text-slate-500">ESC</button>
             </div>
             <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
-              {ALL_NAV_ITEMS.filter((m) => m.label.toLowerCase().includes(cmdQuery.toLowerCase()) || m.target.toLowerCase().includes(cmdQuery.toLowerCase())).map((m) => (
+              {permittedNavItems.filter((m) => m.label.toLowerCase().includes(cmdQuery.toLowerCase()) || m.target.toLowerCase().includes(cmdQuery.toLowerCase())).map((m) => (
                 <button
                   key={m.target}
                   onClick={() => {
@@ -297,6 +270,7 @@ export default function App() {
         </div>
       )}
       {/* Floating Autonomous Agent Copilot Quick Trigger */}
+      {canAccessModule('agentic-ai') && (
       <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-2">
         <button
           type="button"
@@ -314,6 +288,7 @@ export default function App() {
           </span>
         </button>
       </div>
+      )}
     </div>
   );
 }

@@ -1,1 +1,0 @@
-"""Asperion finance workbench."""

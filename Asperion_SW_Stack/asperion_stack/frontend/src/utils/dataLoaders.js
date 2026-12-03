@@ -46,6 +46,11 @@ export function initNavigation() {
 }
 
 export function switchModule(moduleName) {
+    const DEEP_LINK_ALIASES = { notifs: 'internal-support', notifications: 'internal-support' };
+    moduleName = DEEP_LINK_ALIASES[moduleName] || moduleName;
+    if (!document.getElementById(`view-${moduleName}`)) {
+        moduleName = document.getElementById('view-internal-support') ? 'internal-support' : 'dashboard';
+    }
     currentModule = moduleName;
     if (typeof updateBreadcrumbs === 'function') {
         updateBreadcrumbs(moduleName);

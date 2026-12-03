@@ -28,9 +28,16 @@ export const apiClient = axios.create({
   },
 });
 
-// Attach Asperion Enterprise OS actor header (Bearer token is kept strictly on the server proxy)
+// Attach verified Asperion Enterprise OS Bearer token
 apiClient.interceptors.request.use((config) => {
-  config.headers['X-User-Email'] = getFinanceWorkbenchPersona();
+  try {
+    const token = localStorage.getItem('asperion_access_token');
+    if (token && config.headers) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+  } catch {
+    // Ignore storage errors
+  }
   return config;
 });
 

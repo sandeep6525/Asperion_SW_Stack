@@ -24,3 +24,6 @@ __pycache__/
 # Frontend Build & TypeScript Incremental Artifacts
 dist/
 tsconfig.tsbuildinfo
+
+# Archived Legacy Folders
+archive/

@@ -75,7 +75,10 @@ interface Contract {
   effective_date: string;
 }
 
+type CRMTab = 'opportunities' | 'accounts' | 'tickets' | 'risks' | 'prospects' | 'contracts';
+
 export const CRMView: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<CRMTab>('opportunities');
   const [summary, setSummary] = useState({
     total_pipeline_value_inr: 0,
     weighted_pipeline_value_inr: 0,
@@ -412,7 +415,35 @@ export const CRMView: React.FC = () => {
           </div>
         </div>
 
+        {/* CRM & Contracting Menu Bar */}
+        <div className="bg-white p-2 rounded-xl border border-slate-200 shadow-sm">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: 'opportunities' as CRMTab, label: `1. Opportunities (${opportunities.length})`, icon: 'fa-briefcase' },
+              { id: 'accounts' as CRMTab, label: `2. Client Accounts (${accounts.length})`, icon: 'fa-users-viewfinder' },
+              { id: 'tickets' as CRMTab, label: `3. SLA Tickets (${tickets.length})`, icon: 'fa-headset' },
+              { id: 'risks' as CRMTab, label: `4. Enterprise Risks (${risks.length})`, icon: 'fa-triangle-exclamation' },
+              { id: 'prospects' as CRMTab, label: `5. Prospects (${prospects.length})`, icon: 'fa-address-book' },
+              { id: 'contracts' as CRMTab, label: `6. Client Contracts (${contracts.length})`, icon: 'fa-file-contract' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-2 ${
+                  activeTab === tab.id
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                }`}
+              >
+                <i className={`fa-solid ${tab.icon}`} /> {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* 1. Enterprise Opportunities & Deal Desk */}
+        {activeTab === 'opportunities' && (
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
           <div className="p-4 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
@@ -499,10 +530,10 @@ export const CRMView: React.FC = () => {
             </table>
           </div>
         </div>
+        )}
 
-        {/* 2-Column: Customer Accounts & SLA Service Desk */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Customer Accounts & CS Health */}
+        {/* Customer Accounts & CS Health */}
+        {activeTab === 'accounts' && (
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm flex flex-col justify-between">
             <div>
               <div className="p-4 border-b flex items-center justify-between">
@@ -557,8 +588,10 @@ export const CRMView: React.FC = () => {
               </div>
             </div>
           </div>
+        )}
 
-          {/* SLA Service Desk & Support Tickets */}
+        {/* SLA Service Desk & Support Tickets */}
+        {activeTab === 'tickets' && (
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm flex flex-col justify-between">
             <div>
               <div className="p-4 border-b flex items-center justify-between">
@@ -652,9 +685,10 @@ export const CRMView: React.FC = () => {
               </div>
             </div>
           </div>
-        </div>
+        )}
 
         {/* 3. Enterprise Risk Management (ERM) ISO 31000 */}
+        {activeTab === 'risks' && (
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
           <div className="p-4 border-b flex items-center justify-between">
             <div>
@@ -721,10 +755,10 @@ export const CRMView: React.FC = () => {
             </table>
           </div>
         </div>
+        )}
 
-        {/* 4. Prospects & Client Contracts Register */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Prospects Pipeline */}
+        {/* Prospects Pipeline */}
+        {activeTab === 'prospects' && (
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
             <div className="p-4 border-b flex items-center justify-between">
               <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
@@ -764,8 +798,10 @@ export const CRMView: React.FC = () => {
               </table>
             </div>
           </div>
+        )}
 
-          {/* Client Contracts Register */}
+        {/* Client Contracts Register */}
+        {activeTab === 'contracts' && (
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
             <div className="p-4 border-b flex items-center justify-between">
               <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
@@ -804,7 +840,7 @@ export const CRMView: React.FC = () => {
               </table>
             </div>
           </div>
-        </div>
+        )}
       </section>
 
       {/* MODAL: Register Opportunity */}

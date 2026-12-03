@@ -446,8 +446,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             client_ip = self.client_address[0] if self.client_address else '127.0.0.1'
             check_rate_limit(client_ip, is_write=write)
-            # Serve production React application if built, fallback to legacy web
+            # Serve production React application if built, fallback to legacy web or unified frontend/dist
             react_dist = ROOT / 'web_dist'
+            if not (react_dist.exists() and (react_dist / 'index.html').exists()):
+                unified_dist = Path(__file__).resolve().parents[2] / 'frontend' / 'dist'
+                if unified_dist.exists() and (unified_dist / 'index.html').exists():
+                    react_dist = unified_dist
             use_react = react_dist.exists() and (react_dist / 'index.html').exists()
             base_web = react_dist if use_react else (ROOT / 'web')
 

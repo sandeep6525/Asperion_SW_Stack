@@ -38,6 +38,7 @@ export const ALL_NAV_ITEMS: NavItem[] = [
   { target: 'teams', label: 'Asperion Teams & Chat', icon: 'fa-solid fa-comments text-indigo-400', category: 'Operating Modules', badge: { id: 'teams-sidebar-badge', text: 'LIVE', className: 'bg-indigo-500/30 text-indigo-300 border-indigo-500/40' }, endpoint: '/api/v1/communications/channels' },
   { target: 'sharepoint', label: 'Asperion SharePoint & SOPs', icon: 'fa-solid fa-shapes text-teal-400', category: 'Operating Modules', badge: { id: 'sharepoint-sidebar-badge', text: 'HUB', className: 'bg-teal-500/30 text-teal-300 border-teal-500/40' }, endpoint: '/api/v1/sharepoint/articles' },
   { target: 'training', label: 'Training & Joinee Academy', icon: 'fa-solid fa-graduation-cap text-amber-400', category: 'Operating Modules', badge: { id: 'training-sidebar-badge', text: 'LMS', className: 'bg-amber-500/30 text-amber-300 border-amber-500/40' }, endpoint: '/api/v1/training/tracks' },
+  { target: 'admin-users', label: 'User & Role Governance', icon: 'fa-solid fa-users-cog text-rose-400', category: 'Operating Modules', badge: { id: 'admin-users-sidebar-badge', text: 'ADMIN', className: 'bg-rose-500/30 text-rose-300 border-rose-500/40' }, endpoint: '/api/v1/admin/users' },
 
   // 3 Dedicated Portals
   { target: 'portal-employee', label: 'Employee Portal (ESS)', icon: 'fa-solid fa-user-tie text-blue-400', category: 'Dedicated Portals', endpoint: '/api/v1/portals/employee/dashboard-data?emp_code=EMP001' },

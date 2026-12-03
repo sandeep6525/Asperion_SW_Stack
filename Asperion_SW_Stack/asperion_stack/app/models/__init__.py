@@ -4,6 +4,7 @@ Asperion Enterprise OS - Comprehensive Model Registry
 from app.models.governance import (
     EntityMaster, BoardResolution, ComplianceCalendarItem, PolicyRecord, AuthorityMatrixItem, AuditLog
 )
+from app.models.auth import UserAccount, RevokedToken
 from app.models.crm_legal import (
     Prospect, ClientContract, ClientOnboardingRecord, LegalRiskObligation
 )
@@ -112,5 +113,6 @@ __all__ = [
     "ConfigurationItem", "ITSMProblem", "ITSMChangeRequest", "ITSMRunbookFix",
     "ITSMProcurementLOI", "ITSMSLAContract",
     "EnterpriseAgent", "AgenticMission", "AgentExecutionTrace",
-    "EnterpriseEventLedger", "DisasterRecoverySnapshot", "DPDPConsentRecord", "SystemDiagnosticTelemetry"
+    "EnterpriseEventLedger", "DisasterRecoverySnapshot", "DPDPConsentRecord", "SystemDiagnosticTelemetry",
+    "UserAccount", "RevokedToken"
 ]

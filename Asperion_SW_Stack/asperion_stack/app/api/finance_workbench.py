@@ -8,10 +8,11 @@ from typing import Any, Dict, Optional, Tuple
 import uuid
 
 import httpx
-from fastapi import APIRouter, Body, Header, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request, Response, status
 
-from app.api.auth import CORPORATE_USERS
+from app.api.auth import resolve_user_from_token
 from app.config import settings
+from app.database import SessionLocal
 from app.engines.finance_sidecar import finance_sidecar_manager
 
 router = APIRouter(prefix="/finance-workbench", tags=["Finance Workbench (CFO)"])
@@ -33,16 +34,17 @@ def _resolve_actor(
     authorization: Optional[str] = Header(None),
     x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
 ) -> dict:
-    if authorization and authorization.startswith("Bearer "):
-        token = authorization.replace("Bearer ", "").strip()
-        for user in CORPORATE_USERS.values():
-            if user["id"] in token:
-                return user
-    if x_user_email:
-        user = CORPORATE_USERS.get(x_user_email.lower().strip())
-        if user:
-            return user
-    return CORPORATE_USERS["director@asperion.in"]
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required for Finance Workbench.",
+        )
+    token = authorization[len("Bearer "):].strip()
+    db = SessionLocal()
+    try:
+        return resolve_user_from_token(token, db)
+    finally:
+        db.close()
 
 
 def _resolve_finance_credentials(actor: dict) -> Tuple[str, str]:

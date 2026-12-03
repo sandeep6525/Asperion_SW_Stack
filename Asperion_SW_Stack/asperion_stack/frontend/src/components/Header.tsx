@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import { useAuth } from '../context/AuthContext';
 
 interface HeaderProps {
   onToggleMobileSidebar: () => void;
-  persona: string;
-  onSwitchPersona: (p: string) => void;
   onNavigate?: (module: string) => void;
 }
 
@@ -15,6 +14,82 @@ interface CommandItem {
   icon: string;
   badge?: string;
 }
+
+interface StakeholderAccount {
+  email: string;
+  selectLabel: string;
+  title: string;
+  subtitle: string;
+  targetModule: string;
+  badge: string;
+}
+
+const STAKEHOLDER_ACCOUNTS: StakeholderAccount[] = [
+  {
+    email: 'director@asperion.in',
+    selectLabel: 'Varadi Vijay (Director / SuperAdmin)',
+    title: 'Sole Director',
+    subtitle: 'Varadi Vijay',
+    targetModule: 'dashboard',
+    badge: 'SuperAdmin',
+  },
+  {
+    email: 'finance@asperion.in',
+    selectLabel: 'Finance Head',
+    title: 'Finance Head',
+    subtitle: 'Treasury & CFO',
+    targetModule: 'finance-workbench',
+    badge: 'Finance',
+  },
+  {
+    email: 'hr@asperion.in',
+    selectLabel: 'People & HR Lead',
+    title: 'People & HR Lead',
+    subtitle: 'HR & CTC Engine',
+    targetModule: 'hrms',
+    badge: 'HR Admin',
+  },
+  {
+    email: 'delivery@asperion.in',
+    selectLabel: 'PMO Delivery Lead',
+    title: 'PMO Delivery Lead',
+    subtitle: 'PMO & Delivery',
+    targetModule: 'pmo',
+    badge: 'PMO Lead',
+  },
+  {
+    email: 'soc@asperion.in',
+    selectLabel: 'CISO / SOC Lead',
+    title: 'CISO / SOC Lead',
+    subtitle: 'SecOps & CERT-In',
+    targetModule: 'secops',
+    badge: 'Security',
+  },
+  {
+    email: 'employee@asperion.in',
+    selectLabel: 'Arjun Sharma (Employee Self-Service)',
+    title: 'Employee Portal',
+    subtitle: 'Arjun Sharma',
+    targetModule: 'portal-employee',
+    badge: 'ESS',
+  },
+  {
+    email: 'client@zenith.com',
+    selectLabel: 'Zenith Global (Client Portal)',
+    title: 'Client SLA Portal',
+    subtitle: 'Zenith Global',
+    targetModule: 'portal-client',
+    badge: 'Client',
+  },
+  {
+    email: 'vendor@nexuscables.in',
+    selectLabel: 'Nexus Micro (Vendor Sourcing Portal)',
+    title: 'Vendor Sourcing',
+    subtitle: 'Nexus Micro',
+    targetModule: 'portal-vendor',
+    badge: 'Vendor',
+  },
+];
 
 const COMMAND_LIST: CommandItem[] = [
   // Primary Operating Modules
@@ -51,16 +126,18 @@ const COMMAND_LIST: CommandItem[] = [
 
 export const Header: React.FC<HeaderProps> = ({
   onToggleMobileSidebar,
-  persona,
-  onSwitchPersona,
   onNavigate,
 }) => {
+  const { user, isSuperAdmin, logout, impersonate, canAccessModule } = useAuth();
   const [istTime, setIstTime] = useState('--:--:-- IST');
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
   const [notifDropdownOpen, setNotifDropdownOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isStakeholderModalOpen, setIsStakeholderModalOpen] = useState(false);
+  const [impersonateList, setImpersonateList] = useState<any[]>([]);
+  const [impersonateReason, setImpersonateReason] = useState('Administrative RBAC verification');
+  const [impersonateError, setImpersonateError] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<any[]>([
     {
       id: 1,
@@ -144,9 +221,10 @@ export const Header: React.FC<HeaderProps> = ({
 
   const filteredCommands = COMMAND_LIST.filter(
     (c) =>
-      c.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      c.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (c.badge && c.badge.toLowerCase().includes(searchQuery.toLowerCase()))
+      canAccessModule(c.target) &&
+      (c.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        c.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (c.badge && c.badge.toLowerCase().includes(searchQuery.toLowerCase())))
   );
 
   const handleCommandSelect = (target: string) => {
@@ -157,11 +235,29 @@ export const Header: React.FC<HeaderProps> = ({
     }
   };
 
-  const handleStakeholderQuickLogin = (email: string, targetModule?: string) => {
-    onSwitchPersona(email);
-    setIsStakeholderModalOpen(false);
-    if (targetModule && onNavigate) {
-      onNavigate(targetModule);
+  const openAdminImpersonationModal = async () => {
+    if (!isSuperAdmin) return;
+    setImpersonateError(null);
+    setIsStakeholderModalOpen(true);
+    try {
+      const res = await axios.get('/api/v1/auth/personas');
+      setImpersonateList(Array.isArray(res.data) ? res.data : []);
+    } catch (err: any) {
+      setImpersonateError(err?.response?.data?.detail || 'Failed to load accounts.');
+    }
+  };
+
+  const handleStakeholderQuickLogin = async (email: string, targetModule?: string) => {
+    if (!isSuperAdmin) return;
+    setImpersonateError(null);
+    try {
+      const nextUser = await impersonate(email, impersonateReason);
+      setIsStakeholderModalOpen(false);
+      if (onNavigate) {
+        onNavigate(targetModule || nextUser.default_module);
+      }
+    } catch (err: any) {
+      setImpersonateError(err?.response?.data?.detail || 'Impersonation failed.');
     }
   };
 
@@ -223,12 +319,12 @@ export const Header: React.FC<HeaderProps> = ({
             </span>
             <span className="text-slate-600">|</span>
             <span id="role-badge" className="text-slate-300 font-medium">
-              Director Role
+              {user?.role || 'AUTHENTICATED'}
             </span>
           </div>
         </div>
 
-        {/* Right Section: Persona Selector, Stakeholder Login, Notifications & Admin Menu */}
+        {/* Right Section: Authenticated User Profile, SuperAdmin Impersonation, Notifications & Sign Out */}
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <button
             onClick={() => setIsSearchOpen(true)}
@@ -238,31 +334,56 @@ export const Header: React.FC<HeaderProps> = ({
             <i className="fa-solid fa-magnifying-glass text-sm"></i>
           </button>
 
-          <div className="hidden md:flex items-center gap-2">
-            <select
-              value={persona}
-              onChange={(e) => onSwitchPersona(e.target.value)}
-              className="text-xs bg-slate-800 text-white font-medium px-2.5 py-1.5 rounded-lg border border-slate-700 focus:outline-none focus:ring-1 focus:ring-cyan-500 max-w-[200px]"
-            >
-              <option value="director@asperion.in">Varadi Vijay (Director / SuperAdmin)</option>
-              <option value="finance@asperion.in">Finance Head</option>
-              <option value="hr@asperion.in">People &amp; HR Lead</option>
-              <option value="delivery@asperion.in">PMO Delivery Lead</option>
-              <option value="soc@asperion.in">CISO / SOC Lead</option>
-              <option value="employee@asperion.in">Arjun Sharma (Employee Self-Service)</option>
-              <option value="client@zenith.com">Zenith Global (Client Portal)</option>
-              <option value="vendor@nexuscables.in">Nexus Micro (Vendor Sourcing Portal)</option>
-            </select>
+          {/* Authenticated User Identity Badge (Backend-verified) */}
+          <div className="hidden md:flex items-center gap-2.5 bg-slate-800/90 px-3 py-1.5 rounded-lg border border-slate-700/80">
+            <div className="text-right leading-tight">
+              <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                <span>{user?.name || 'Authenticated User'}</span>
+                {user?.impersonated_by && (
+                  <span className="px-1.5 py-0.5 rounded text-[9px] bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono">
+                    IMPERSONATED
+                  </span>
+                )}
+              </div>
+              <div className="text-[10px] text-cyan-300 font-mono truncate max-w-[200px]">
+                {user?.title || user?.role} &bull; {user?.email}
+              </div>
+            </div>
           </div>
 
-          {/* Stakeholder Secure Login Action Button */}
+          {/* SuperAdmin-only Controls */}
+          {isSuperAdmin && (
+            <>
+              <button
+                type="button"
+                onClick={() => onNavigate?.('admin-users')}
+                className="px-2.5 py-1.5 bg-rose-600/90 hover:bg-rose-500 text-white rounded-lg text-xs font-semibold transition flex items-center gap-1.5 shadow-sm"
+                title="SuperAdmin User & Role Management"
+              >
+                <i className="fa-solid fa-users-cog" />
+                <span className="hidden lg:inline">Users</span>
+              </button>
+              <button
+                type="button"
+                onClick={openAdminImpersonationModal}
+                className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white border border-blue-500/80 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 shadow-sm"
+                title="SuperAdmin Audited Impersonation"
+              >
+                <i className="fa-solid fa-user-secret text-blue-100" />
+                <span className="hidden sm:inline">Impersonate</span>
+              </button>
+            </>
+          )}
+
+          {/* Sign Out Button */}
           <button
-            onClick={() => setIsStakeholderModalOpen(true)}
-            className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white border border-blue-500/80 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 shadow-sm"
-            title="Sign In as Dedicated Stakeholder (Employee, Client, Vendor)"
+            type="button"
+            onClick={() => logout()}
+            className="px-2.5 py-1.5 bg-slate-800 hover:bg-rose-700 text-slate-200 hover:text-white border border-slate-700 rounded-lg text-xs font-semibold transition flex items-center gap-1.5"
+            title="Sign Out"
           >
-            <i className="fa-solid fa-lock text-blue-100"></i>
-            <span className="hidden sm:inline">Stakeholder Login</span>
+            <i className="fa-solid fa-right-from-bracket" />
+            <span className="hidden sm:inline">Sign Out</span>
           </button>
 
           {/* Omni-Channel Notification Center Bell */}
@@ -515,10 +636,10 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       )}
 
-      {/* 4. Stakeholder Secure Authentication Modal */}
-      {isStakeholderModalOpen && (
+      {/* 4. SuperAdmin-Only Audited Impersonation Modal */}
+      {isStakeholderModalOpen && isSuperAdmin && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-md border border-slate-100 space-y-4">
+          <div className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-lg border border-slate-100 space-y-4">
             <div className="flex justify-between items-center border-b pb-3">
               <div className="flex items-center gap-2.5">
                 <img
@@ -527,8 +648,8 @@ export const Header: React.FC<HeaderProps> = ({
                   className="w-10 h-10 rounded-full border border-cyan-500/30 shadow-md object-contain p-0.5 bg-slate-900 shrink-0"
                 />
                 <div>
-                  <h3 className="font-bold text-sm text-slate-900">Stakeholder Secure Authentication</h3>
-                  <p className="text-[11px] text-slate-500">Official Portal Access &bull; Asperion OS 2.0</p>
+                  <h3 className="font-bold text-sm text-slate-900">SuperAdmin Audited Impersonation</h3>
+                  <p className="text-[11px] text-slate-500">Every impersonation switch is logged in the immutable audit trail</p>
                 </div>
               </div>
               <button
@@ -539,43 +660,62 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             </div>
 
+            {impersonateError && (
+              <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                {impersonateError}
+              </div>
+            )}
+
             <div>
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
-                Quick-Select Stakeholder Role
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                Audit Reason
               </label>
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <button
-                  type="button"
-                  onClick={() => handleStakeholderQuickLogin('director@asperion.in', 'dashboard')}
-                  className="p-3 rounded-xl border border-slate-200 hover:border-blue-500 hover:bg-blue-50 text-left transition"
-                >
-                  <div className="font-bold text-slate-800">Sole Director</div>
-                  <div className="text-[10px] text-slate-400 font-mono">Varadi Vijay</div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleStakeholderQuickLogin('employee@asperion.in', 'portal-employee')}
-                  className="p-3 rounded-xl border border-slate-200 hover:border-blue-500 hover:bg-blue-50 text-left transition"
-                >
-                  <div className="font-bold text-slate-800">Employee Portal</div>
-                  <div className="text-[10px] text-slate-400 font-mono">Arjun Sharma</div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleStakeholderQuickLogin('client@zenith.com', 'portal-client')}
-                  className="p-3 rounded-xl border border-slate-200 hover:border-blue-500 hover:bg-blue-50 text-left transition"
-                >
-                  <div className="font-bold text-slate-800">Client SLA Portal</div>
-                  <div className="text-[10px] text-slate-400 font-mono">Zenith Global</div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleStakeholderQuickLogin('vendor@nexuscables.in', 'portal-vendor')}
-                  className="p-3 rounded-xl border border-slate-200 hover:border-blue-500 hover:bg-blue-50 text-left transition"
-                >
-                  <div className="font-bold text-slate-800">Vendor Sourcing</div>
-                  <div className="text-[10px] text-slate-400 font-mono">Nexus Micro</div>
-                </button>
+              <input
+                type="text"
+                value={impersonateReason}
+                onChange={(e) => setImpersonateReason(e.target.value)}
+                className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
+                placeholder="Reason for impersonating this account"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Active Accounts ({impersonateList.length})
+                </label>
+                <span className="text-[10px] font-mono text-slate-500">{user?.email}</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs max-h-72 overflow-y-auto pr-0.5">
+                {impersonateList.map((acc) => {
+                  const isActive = user?.email === acc.email;
+                  return (
+                    <button
+                      key={acc.email}
+                      type="button"
+                      onClick={() => handleStakeholderQuickLogin(acc.email, acc.default_module)}
+                      className={`p-3 rounded-xl border text-left transition ${
+                        isActive
+                          ? 'border-blue-600 bg-blue-50/80 ring-1 ring-blue-500/30'
+                          : 'border-slate-200 hover:border-blue-500 hover:bg-blue-50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <div className="font-bold text-slate-800 truncate">{acc.name}</div>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                            isActive ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {isActive ? 'Active' : acc.role}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-slate-500 font-mono mt-0.5 truncate">
+                        {acc.title} &bull; {acc.email}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

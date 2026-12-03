@@ -6,6 +6,8 @@ interface SDLCViewProps {
     persona?: string;
 }
 
+type SDLCTab = 'stage1' | 'stage2' | 'stage3' | 'stage4' | 'stage5' | 'stage6' | 'stage7';
+
 function personaToEmail(persona?: string): string {
     switch ((persona || 'director').toLowerCase()) {
         case 'ciso':
@@ -28,6 +30,7 @@ export const SDLCView: React.FC<SDLCViewProps> = ({ persona = 'director' }) => {
     const canManage = persona.toLowerCase() !== 'employee';
     const authHeaders = useMemo(() => ({ 'X-User-Email': userEmail }), [userEmail]);
 
+    const [activeTab, setActiveTab] = useState<SDLCTab>('stage1');
     const [reqs, setReqs] = useState<any[]>([]);
     const [adrs, setAdrs] = useState<any[]>([]);
     const [prs, setPrs] = useState<any[]>([]);
@@ -489,7 +492,7 @@ export const SDLCView: React.FC<SDLCViewProps> = ({ persona = 'director' }) => {
 
                 {/* SDLC & DevSecOps 7-Stage Telemetry KPI Cards */}
                 <div className="grid grid-cols-2 md:grid-cols-6 gap-3 text-center">
-                    <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-blue-500">
+                    <button type="button" onClick={() => setActiveTab('stage1')} className={`bg-white p-3.5 rounded-xl border shadow-sm border-t-4 border-t-blue-500 hover:border-blue-300 transition ${activeTab === 'stage1' ? 'ring-2 ring-blue-500/30 border-blue-400' : 'border-slate-200'}`}>
                         <div className="text-[10px] font-bold text-slate-400 uppercase">SRS Requirements</div>
                         <div className="text-xl font-extrabold text-blue-700 mt-0.5">
                             {loading ? '...' : kpis?.total_requirements ?? reqs.length}
@@ -497,15 +500,15 @@ export const SDLCView: React.FC<SDLCViewProps> = ({ persona = 'director' }) => {
                         <div className="text-[9px] text-slate-500">
                             {kpis?.rtm_verified_pct !== null && kpis?.rtm_verified_pct !== undefined ? `${kpis.rtm_verified_pct}% Verified in RTM` : 'RTM Traceability'}
                         </div>
-                    </div>
-                    <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-indigo-500">
+                    </button>
+                    <button type="button" onClick={() => setActiveTab('stage2')} className={`bg-white p-3.5 rounded-xl border shadow-sm border-t-4 border-t-indigo-500 hover:border-indigo-300 transition ${activeTab === 'stage2' ? 'ring-2 ring-indigo-500/30 border-indigo-400' : 'border-slate-200'}`}>
                         <div className="text-[10px] font-bold text-slate-400 uppercase">Accepted ADRs</div>
                         <div className="text-xl font-extrabold text-indigo-700 mt-0.5">
                             {loading ? '...' : kpis?.approved_adrs ?? adrs.filter((a) => a.status === 'Accepted').length}
                         </div>
                         <div className="text-[9px] text-indigo-600">of {kpis?.total_adrs ?? adrs.length} Architectural Decisions</div>
-                    </div>
-                    <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-emerald-500">
+                    </button>
+                    <button type="button" onClick={() => setActiveTab('stage4')} className={`bg-white p-3.5 rounded-xl border shadow-sm border-t-4 border-t-emerald-500 hover:border-emerald-300 transition ${activeTab === 'stage4' ? 'ring-2 ring-emerald-500/30 border-emerald-400' : 'border-slate-200'}`}>
                         <div className="text-[10px] font-bold text-slate-400 uppercase">CI/CD Quality Gate</div>
                         <div className={`text-xl font-extrabold mt-0.5 ${kpis?.latest_gate_result === 'PASSED' ? 'text-emerald-600' : kpis?.latest_gate_result ? 'text-rose-600' : 'text-slate-400'}`}>
                             {loading ? '...' : kpis?.latest_gate_result ?? 'Not run'}
@@ -513,8 +516,8 @@ export const SDLCView: React.FC<SDLCViewProps> = ({ persona = 'director' }) => {
                         <div className="text-[9px] text-emerald-700 font-semibold">
                             {kpis?.pipeline_pass_rate_pct !== null && kpis?.pipeline_pass_rate_pct !== undefined ? `${kpis.pipeline_pass_rate_pct}% Pass Rate` : 'No runs'}
                         </div>
-                    </div>
-                    <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-purple-500">
+                    </button>
+                    <button type="button" onClick={() => setActiveTab('stage4')} className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-purple-500 hover:border-purple-300 transition">
                         <div className="text-[10px] font-bold text-slate-400 uppercase">PyTest Test Coverage</div>
                         <div className="text-xl font-extrabold text-purple-700 mt-0.5">
                             {loading ? '...' : kpis?.code_coverage_pct !== null && kpis?.code_coverage_pct !== undefined ? `${kpis.code_coverage_pct}%` : 'Not available'}
@@ -522,13 +525,13 @@ export const SDLCView: React.FC<SDLCViewProps> = ({ persona = 'director' }) => {
                         <div className="text-[9px] text-slate-500">
                             {kpis?.automated_test_count !== null && kpis?.automated_test_count !== undefined ? `${kpis.automated_test_count} Automated Tests` : 'Awaiting run'}
                         </div>
-                    </div>
-                    <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-amber-500">
+                    </button>
+                    <button type="button" onClick={() => setActiveTab('stage6')} className={`bg-white p-3.5 rounded-xl border shadow-sm border-t-4 border-t-amber-500 hover:border-amber-300 transition ${activeTab === 'stage6' ? 'ring-2 ring-amber-500/30 border-amber-400' : 'border-slate-200'}`}>
                         <div className="text-[10px] font-bold text-slate-400 uppercase">Production Release</div>
                         <div className="text-xl font-extrabold text-slate-800 mt-0.5">{loading ? '...' : kpis?.latest_release ?? 'None'}</div>
                         <div className="text-[9px] text-emerald-600">{kpis?.production_releases ?? releases.length} Total Deployments</div>
-                    </div>
-                    <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-cyan-500">
+                    </button>
+                    <button type="button" onClick={() => setActiveTab('stage7')} className={`bg-white p-3.5 rounded-xl border shadow-sm border-t-4 border-t-cyan-500 hover:border-cyan-300 transition ${activeTab === 'stage7' ? 'ring-2 ring-cyan-500/30 border-cyan-400' : 'border-slate-200'}`}>
                         <div className="text-[10px] font-bold text-slate-400 uppercase">p95 API Latency</div>
                         <div className="text-xl font-extrabold text-cyan-600 mt-0.5">
                             {loading ? '...' : kpis?.p95_latency_ms !== null && kpis?.p95_latency_ms !== undefined ? `${kpis.p95_latency_ms} ms` : 'Not available'}
@@ -536,11 +539,40 @@ export const SDLCView: React.FC<SDLCViewProps> = ({ persona = 'director' }) => {
                         <div className="text-[9px] text-cyan-700 font-semibold">
                             SRE Error Budget: {sre?.error_budget_remaining_pct !== undefined ? `${sre.error_budget_remaining_pct}%` : 'Not available'}
                         </div>
+                    </button>
+                </div>
+
+                {/* 7-Stage SDLC & DevSecOps Menu Bar */}
+                <div className="bg-white p-2 rounded-xl border border-slate-200 shadow-sm">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        {[
+                            { id: 'stage1' as SDLCTab, label: `1. Stage 1: SRS & RTM (${reqs.length})`, icon: 'fa-list-ol' },
+                            { id: 'stage2' as SDLCTab, label: `2. Stage 2: ADRs (${adrs.length})`, icon: 'fa-monument' },
+                            { id: 'stage3' as SDLCTab, label: `3. Stage 3: Pull Requests (${prs.length})`, icon: 'fa-code-pull-request' },
+                            { id: 'stage4' as SDLCTab, label: `4. Stage 4: CI/CD Gates (${pipelines.length})`, icon: 'fa-shield-halved' },
+                            { id: 'stage5' as SDLCTab, label: `5. Stage 5: Defects (${defects.length})`, icon: 'fa-bug' },
+                            { id: 'stage6' as SDLCTab, label: `6. Stage 6: Releases & CAB (${releases.length})`, icon: 'fa-box-archive' },
+                            { id: 'stage7' as SDLCTab, label: '7. Stage 7: SRE & SLO', icon: 'fa-gauge-high' },
+                        ].map((tab) => (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setActiveTab(tab.id)}
+                                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-2 ${
+                                    activeTab === tab.id
+                                        ? 'bg-blue-600 text-white shadow-sm'
+                                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                                }`}
+                            >
+                                <i className={`fa-solid ${tab.icon}`} /> {tab.label}
+                            </button>
+                        ))}
                     </div>
                 </div>
 
                 {/* Stage 1 & Stage 2 */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div>
+                    {activeTab === 'stage1' && (
                     <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                         <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
                             <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
@@ -626,7 +658,9 @@ export const SDLCView: React.FC<SDLCViewProps> = ({ persona = 'director' }) => {
                             </table>
                         </div>
                     </div>
+                    )}
 
+                    {activeTab === 'stage2' && (
                     <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                         <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
                             <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
@@ -694,10 +728,9 @@ export const SDLCView: React.FC<SDLCViewProps> = ({ persona = 'director' }) => {
                             </table>
                         </div>
                     </div>
-                </div>
+                    )}
 
-                {/* Stage 3 & Stage 4 */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    {activeTab === 'stage3' && (
                     <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                         <div className="flex justify-between items-center mb-3">
                             <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
@@ -768,7 +801,9 @@ export const SDLCView: React.FC<SDLCViewProps> = ({ persona = 'director' }) => {
                             </table>
                         </div>
                     </div>
+                    )}
 
+                    {activeTab === 'stage4' && (
                     <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                         <div className="flex justify-between items-center mb-3">
                             <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
@@ -824,10 +859,9 @@ export const SDLCView: React.FC<SDLCViewProps> = ({ persona = 'director' }) => {
                             </table>
                         </div>
                     </div>
-                </div>
+                    )}
 
-                {/* Stage 5, 6 & 7 */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    {activeTab === 'stage5' && (
                     <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                         <div className="flex justify-between items-center mb-3">
                             <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
@@ -886,7 +920,9 @@ export const SDLCView: React.FC<SDLCViewProps> = ({ persona = 'director' }) => {
                             </table>
                         </div>
                     </div>
+                    )}
 
+                    {activeTab === 'stage6' && (
                     <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                         <div className="flex justify-between items-center mb-3">
                             <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
@@ -940,7 +976,9 @@ export const SDLCView: React.FC<SDLCViewProps> = ({ persona = 'director' }) => {
                             </table>
                         </div>
                     </div>
+                    )}
 
+                    {activeTab === 'stage7' && (
                     <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                         <div className="flex justify-between items-center mb-3">
                             <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
@@ -979,6 +1017,7 @@ export const SDLCView: React.FC<SDLCViewProps> = ({ persona = 'director' }) => {
                             </div>
                         )}
                     </div>
+                    )}
                 </div>
 
                 {/* SDLC Audit Trail */}

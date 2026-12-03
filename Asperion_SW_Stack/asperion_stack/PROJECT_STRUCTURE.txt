@@ -416,6 +416,111 @@ asperion_stack/
 │   ├── main.py
 │   └── seed_data.py
 ├── docs/
+│   ├── finance_workbench/
+│   │   ├── ACCOUNTING_DATA_FLOW_MAP.md
+│   │   ├── ACCOUNTING_RECONCILIATION_REPORT.md
+│   │   ├── AI_COMPUTE_ECONOMICS_REPORT.md
+│   │   ├── API.md
+│   │   ├── API_INVENTORY.md
+│   │   ├── AR_AP_IMPLEMENTATION_REPORT.md
+│   │   ├── ARCHITECTURE.md
+│   │   ├── AUTO_EXPANDING_HOVER_SIDEBAR_REPORT.md
+│   │   ├── BACKUP_RESTORE_TEST_REPORT.md
+│   │   ├── BANKING_CASH_HUB_IMPLEMENTATION.md
+│   │   ├── BATCH_OPERATIONS_TEST_REPORT.md
+│   │   ├── CAP_TABLE_WATERFALL_IMPLEMENTATION.md
+│   │   ├── CFO_MODELS.md
+│   │   ├── CFO_WORKSPACE_API_REFERENCE.md
+│   │   ├── CFO_WORKSPACE_IMPLEMENTATION_REPORT.md
+│   │   ├── COLOR_CONTRAST_AUDIT.md
+│   │   ├── COMPLETE_ENTERPRISE_INTEGRATION_REPORT.md
+│   │   ├── COMPLETE_MODULE_AUDIT.md
+│   │   ├── COMPLETE_RBAC_SUMMARY.md
+│   │   ├── COMPLETE_SYSTEM_DATA_FLOW.md
+│   │   ├── COMPONENT_ARCHITECTURE.md
+│   │   ├── CORE_ACCOUNTING_IMPLEMENTATION.md
+│   │   ├── CORE_ACCOUNTING_RBAC_MATRIX.md
+│   │   ├── CORE_ACCOUNTING_TEST_REPORT.md
+│   │   ├── CROSS_MODULE_TEST_REPORT.md
+│   │   ├── DASHBOARD_CFO_TEST_REPORT.md
+│   │   ├── DASHBOARD_IMPLEMENTATION_REPORT.md
+│   │   ├── DATA_FLOW_VERIFICATION_MATRIX.md
+│   │   ├── DATA_INTEGRITY_REPORT.md
+│   │   ├── DATABASE_ARCHITECTURE.md
+│   │   ├── DATABASE_BACKUP_RESTORE_GUIDE.md
+│   │   ├── DEPLOYMENT_GUIDE.md
+│   │   ├── DESIGN_SYSTEM_DOCUMENTATION.md
+│   │   ├── ENTERPRISE_UI_UX_REPORT.md
+│   │   ├── EXISTING_MODULE_INVENTORY.md
+│   │   ├── FEATURE_MIGRATION_CHECKLIST.md
+│   │   ├── FINAL_PRODUCTION_AUDIT.md
+│   │   ├── FINAL_PRODUCTION_BUILD_REPORT.md
+│   │   ├── FINANCE_REGISTERS_INVENTORY.md
+│   │   ├── FINANCIAL_CALCULATION_VALIDATION.md
+│   │   ├── FINANCIAL_DATA_LINEAGE.md
+│   │   ├── FINANCIAL_HEALTH_CALCULATION_REFERENCE.md
+│   │   ├── FINANCIAL_INTEGRITY_REPORT.md
+│   │   ├── FINANCIAL_WORKFLOW_TEST_REPORT.md
+│   │   ├── FIRST_FOUR_DATA_FLOW_AUDIT.md
+│   │   ├── FIRST_FOUR_INTEGRATION_TEST_REPORT.md
+│   │   ├── FIRST_FOUR_MODULES_API_REFERENCE.md
+│   │   ├── FIRST_FOUR_MODULES_AUDIT.md
+│   │   ├── FIRST_FOUR_MODULES_DATABASE_SCHEMA.md
+│   │   ├── FIRST_FOUR_MODULES_IMPLEMENTATION.md
+│   │   ├── FIRST_FOUR_MODULES_TEST_REPORT.md
+│   │   ├── FIXED_SIDEBAR_INDEPENDENT_SCROLL_REPORT.md
+│   │   ├── FRONTEND_FUNCTIONAL_TEST_REPORT.md
+│   │   ├── GATEWAY_SETTLEMENT_API_REFERENCE.md
+│   │   ├── GATEWAY_SETTLEMENT_DATABASE_SCHEMA.md
+│   │   ├── GATEWAY_SETTLEMENT_IMPLEMENTATION.md
+│   │   ├── GATEWAY_SETTLEMENT_RECONCILIATION_REPORT.md
+│   │   ├── GATEWAY_SETTLEMENT_TEST_REPORT.md
+│   │   ├── GLOBAL_UI_REDESIGN_REPORT.md
+│   │   ├── integratefile.md
+│   │   ├── INVESTOR_STAKEHOLDER_IMPLEMENTATION.md
+│   │   ├── LEDGER_JOURNAL_API_REFERENCE.md
+│   │   ├── MIGRATION_TEST_REPORT.md
+│   │   ├── MODEL_DICTIONARY.md
+│   │   ├── MODULE_INTEGRATION_REPORT.md
+│   │   ├── OPERATING_MODEL.md
+│   │   ├── OPERATIONS_CFO_IMPLEMENTATION.md
+│   │   ├── OPERATIONS_CFO_RBAC_MATRIX.md
+│   │   ├── PERFORMANCE_AUDIT.md
+│   │   ├── PLANNING_CALCULATORS_REFERENCE.md
+│   │   ├── PRODUCTION.md
+│   │   ├── PRODUCTION_READINESS_CHECKLIST.md
+│   │   ├── PRODUCTION_READINESS_REPORT.md
+│   │   ├── PRODUCTION_RELEASE_CHECKLIST.md
+│   │   ├── PROJECT_ARCHITECTURE.md
+│   │   ├── RBAC_ACCESS_VERIFICATION.md
+│   │   ├── RBAC_IMPLEMENTATION_REPORT.md
+│   │   ├── RBAC_TEST_REPORT.md
+│   │   ├── REACT_MIGRATION_PLAN.md
+│   │   ├── REMAINING_MODULES_API_REFERENCE.md
+│   │   ├── REMAINING_MODULES_DATABASE_SCHEMA.md
+│   │   ├── REMAINING_MODULES_IMPLEMENTATION.md
+│   │   ├── REMAINING_MODULES_RBAC_MATRIX.md
+│   │   ├── REMAINING_MODULES_TEST_REPORT.md
+│   │   ├── REMAINING_WORK.md
+│   │   ├── RESPONSIVE_TEST_REPORT.md
+│   │   ├── ROLE_PERMISSION_MATRIX.md
+│   │   ├── SECURITY_AUDIT_REPORT.md
+│   │   ├── SEGMENT_PERFORMANCE_OPTIMIZATION_REPORT.md
+│   │   ├── SIDEBAR_LAYOUT_FIX_REPORT.md
+│   │   ├── SOURCES.md
+│   │   ├── THEME_REDESIGN_REPORT.md
+│   │   ├── TREASURY_CAPITAL_DATA_FLOW.md
+│   │   ├── TREASURY_CAPITAL_RBAC_MATRIX.md
+│   │   ├── TREASURY_CAPITAL_TEST_REPORT.md
+│   │   ├── TYPOGRAPHY_STANDARDIZATION_REPORT.md
+│   │   ├── UI_ACCESSIBILITY_REPORT.md
+│   │   ├── UI_COLOR_CONTRAST_AUDIT.md
+│   │   ├── UI_DESIGN_SYSTEM.md
+│   │   ├── UI_REDESIGN_IMPLEMENTATION.md
+│   │   ├── UI_REGRESSION_TEST_REPORT.md
+│   │   ├── UI_RESPONSIVE_TEST_REPORT.md
+│   │   ├── UI_THEME_AUDIT.md
+│   │   └── UI_UX_REDESIGN_REPORT.md
 │   ├── AGENTIC_AI_ARCHITECTURE.md
 │   ├── CRYPTOGRAPHY_PKI_ARCHITECTURE.md
 │   └── OPERATIONS_BCP_DR_ARCHITECTURE.md
@@ -437,11 +542,11 @@ asperion_stack/
 │   │   └── icons.svg
 │   ├── src/
 │   │   ├── assets/
-│   │   │   ├── asperion_logo.png
 │   │   │   └── logo.png
 │   │   ├── components/
 │   │   │   ├── Header.tsx
 │   │   │   ├── MainContentShell.tsx
+│   │   │   ├── ModuleErrorBoundary.tsx
 │   │   │   └── Sidebar.tsx
 │   │   ├── finance_workbench/
 │   │   │   ├── components/
@@ -457,6 +562,7 @@ asperion_stack/
 │   │   │   │   │   └── KPICard.tsx
 │   │   │   │   ├── layout/
 │   │   │   │   │   ├── AppLayout.tsx
+│   │   │   │   │   ├── FinanceWorkbenchSidebar.tsx
 │   │   │   │   │   ├── Sidebar.tsx
 │   │   │   │   │   └── Topbar.tsx
 │   │   │   │   └── ui/
@@ -477,6 +583,7 @@ asperion_stack/
 │   │   │   │       └── Modal.tsx
 │   │   │   ├── config/
 │   │   │   │   ├── navigation.ts
+│   │   │   │   ├── pageRegistry.ts
 │   │   │   │   ├── permissions.ts
 │   │   │   │   └── rolePermissions.ts
 │   │   │   ├── features/
@@ -777,7 +884,8 @@ asperion_stack/
 │   │   ├── App.css
 │   │   ├── App.tsx
 │   │   ├── index.css
-│   │   └── main.tsx
+│   │   ├── main.tsx
+│   │   └── vite-env.d.ts
 │   ├── .gitignore
 │   ├── .oxlintrc.json
 │   ├── index.html
@@ -820,8 +928,23 @@ asperion_stack/
 │   │   │   ├── view-teams.html
 │   │   │   ├── view-training.html
 │   │   │   └── view-vault.html
+│   │   ├── audit_all_empty.py
+│   │   ├── audit_empty_tbodies.py
+│   │   ├── audit_grid_displays.py
 │   │   ├── audit_views.py
+│   │   ├── batch_convert_all_views.py
+│   │   ├── build_all_views_v2.py
+│   │   ├── build_data_loaders.py
+│   │   ├── build_full_views.py
+│   │   ├── check_all_grids.py
+│   │   ├── check_flex_grids.py
+│   │   ├── check_loaders_endpoints.py
+│   │   ├── check_main.py
+│   │   ├── clean_data_loaders.py
+│   │   ├── clean_hidden_tabs.py
+│   │   ├── convert_view_to_react.py
 │   │   ├── extract_ai_cloud.py
+│   │   ├── extract_all_loaders_complete.py
 │   │   ├── extract_all_views_html.py
 │   │   ├── extract_dashboard_js.py
 │   │   ├── extract_each_loader.py
@@ -832,103 +955,92 @@ asperion_stack/
 │   │   ├── extracted_ai_cloud.html
 │   │   ├── extracted_dashboard.html
 │   │   ├── extracted_sidebar.html
+│   │   ├── find_all_events.py
 │   │   ├── find_all_module_views.py
 │   │   ├── find_all_views.py
 │   │   ├── find_analytics_tabs.py
 │   │   ├── find_ess_tabs.py
+│   │   ├── find_missing_funcs.py
 │   │   ├── find_modals.py
 │   │   ├── find_routers.py
 │   │   ├── find_secops_btns.py
 │   │   ├── find_shell.py
 │   │   ├── find_terms.py
+│   │   ├── fix_vendor_div.py
+│   │   ├── generate_all_complete_views.py
+│   │   ├── generate_full_dataloaders.py
 │   │   ├── get_combined_views.py
+│   │   ├── html_to_jsx_lib.py
+│   │   ├── html_to_jsx_lib_v2.py
+│   │   ├── inspect_agentic_head.py
+│   │   ├── inspect_agentic_js.py
+│   │   ├── inspect_agentic_render.py
+│   │   ├── inspect_agentic_tabs_html.py
+│   │   ├── inspect_all_tbodies.py
+│   │   ├── inspect_all_views.py
+│   │   ├── inspect_analytics_end.py
+│   │   ├── inspect_analytics_head.py
+│   │   ├── inspect_analytics_tabs.py
 │   │   ├── inspect_app.py
+│   │   ├── inspect_bot.py
+│   │   ├── inspect_comm_handlers.py
+│   │   ├── inspect_comm_routes.py
 │   │   ├── inspect_crm.py
+│   │   ├── inspect_crm_modals.py
+│   │   ├── inspect_crypto.py
+│   │   ├── inspect_crypto_lines.py
 │   │   ├── inspect_dashboard_charts.py
+│   │   ├── inspect_dom_content.py
 │   │   ├── inspect_finance.py
+│   │   ├── inspect_finance_full.py
 │   │   ├── inspect_hrms_all_subviews.py
 │   │   ├── inspect_hrms_subviews.py
 │   │   ├── inspect_hrms_tabs.py
+│   │   ├── inspect_iso_controls.py
+│   │   ├── inspect_iso_funcs.py
+│   │   ├── inspect_iso_html_head.py
+│   │   ├── inspect_iso_ids.py
+│   │   ├── inspect_iso_templates.py
+│   │   ├── inspect_loader_ids.py
+│   │   ├── inspect_loaders.py
 │   │   ├── inspect_pmo.py
 │   │   ├── inspect_secops.py
+│   │   ├── inspect_stakeholder_modal.py
+│   │   ├── inspect_switch_tabs.py
+│   │   ├── inspect_tab_bodies.py
+│   │   ├── inspect_tab_full.py
+│   │   ├── inspect_tab_funcs.py
+│   │   ├── inspect_vendor_line.py
+│   │   ├── inspect_vendor_line58.py
+│   │   ├── inspect_vendor_pos.py
+│   │   ├── inspect_vendor_raw.py
+│   │   ├── inspect_vendor_raw50.py
 │   │   ├── inspect_view_features.py
+│   │   ├── inspect_view_tabs_detail.py
+│   │   ├── list_all_js_funcs.py
+│   │   ├── list_all_routes.py
+│   │   ├── list_gov_endpoints.py
 │   │   ├── loaders_summary.json
 │   │   ├── orig_crypto.html
 │   │   ├── read_head.py
-│   │   └── test_dash_route.py
-│   ├── maintenance/
-│   │   ├── update_app_js_hrms.py
-│   │   └── update_index_hrms.py
-│   ├── audit_all_empty.py
-│   ├── audit_empty_tbodies.py
-│   ├── audit_grid_displays.py
-│   ├── batch_convert_all_views.py
-│   ├── build_all_views_v2.py
-│   ├── build_data_loaders.py
-│   ├── build_full_views.py
-│   ├── check_all_grids.py
-│   ├── check_flex_grids.py
-│   ├── check_loaders_endpoints.py
-│   ├── check_main.py
-│   ├── clean_data_loaders.py
-│   ├── clean_hidden_tabs.py
-│   ├── convert_view_to_react.py
-│   ├── extract_all_loaders_complete.py
-│   ├── find_all_events.py
-│   ├── find_missing_funcs.py
-│   ├── find_modals.py
-│   ├── fix_vendor_div.py
-│   ├── generate_all_complete_views.py
-│   ├── generate_full_dataloaders.py
-│   ├── html_to_jsx_lib.py
-│   ├── html_to_jsx_lib_v2.py
-│   ├── inspect_agentic_head.py
-│   ├── inspect_agentic_js.py
-│   ├── inspect_agentic_render.py
-│   ├── inspect_agentic_tabs_html.py
-│   ├── inspect_all_tbodies.py
-│   ├── inspect_all_views.py
-│   ├── inspect_analytics_end.py
-│   ├── inspect_analytics_head.py
-│   ├── inspect_analytics_tabs.py
-│   ├── inspect_bot.py
-│   ├── inspect_comm_handlers.py
-│   ├── inspect_comm_routes.py
-│   ├── inspect_crm_modals.py
-│   ├── inspect_crypto.py
-│   ├── inspect_crypto_lines.py
-│   ├── inspect_dom_content.py
-│   ├── inspect_finance_full.py
-│   ├── inspect_iso_controls.py
-│   ├── inspect_iso_funcs.py
-│   ├── inspect_iso_html_head.py
-│   ├── inspect_iso_ids.py
-│   ├── inspect_iso_templates.py
-│   ├── inspect_loader_ids.py
-│   ├── inspect_loaders.py
-│   ├── inspect_stakeholder_modal.py
-│   ├── inspect_switch_tabs.py
-│   ├── inspect_tab_bodies.py
-│   ├── inspect_tab_full.py
-│   ├── inspect_tab_funcs.py
-│   ├── inspect_vendor_line.py
-│   ├── inspect_vendor_line58.py
-│   ├── inspect_vendor_pos.py
-│   ├── inspect_vendor_raw.py
-│   ├── inspect_vendor_raw50.py
-│   ├── inspect_view_tabs_detail.py
-│   ├── list_all_js_funcs.py
-│   ├── list_all_routes.py
-│   ├── list_gov_endpoints.py
-│   ├── test_analytics_v2.py
-│   ├── test_crm_v2.py
-│   ├── test_endpoints.py
-│   ├── test_loaders_output.mjs
-│   ├── test_onclick_fix.py
-│   ├── test_verified_endpoints.py
-│   ├── wire_loaders_into_views.py
-│   └── wire_tab_switchers.py
+│   │   ├── test_analytics_v2.py
+│   │   ├── test_crm_v2.py
+│   │   ├── test_dash_route.py
+│   │   ├── test_endpoints.py
+│   │   ├── test_loaders_output.mjs
+│   │   ├── test_onclick_fix.py
+│   │   ├── test_verified_endpoints.py
+│   │   ├── wire_loaders_into_views.py
+│   │   └── wire_tab_switchers.py
+│   └── maintenance/
+│       ├── update_app_js_hrms.py
+│       └── update_index_hrms.py
 ├── tests/
+│   ├── finance_workbench/
+│   │   ├── __init__.py
+│   │   ├── test_cfo.py
+│   │   ├── test_finance.py
+│   │   └── test_http.py
 │   ├── test_agentic_ai.py
 │   ├── test_ai_cloud_infrastructure.py
 │   ├── test_analytics.py
@@ -969,8 +1081,6 @@ asperion_stack/
 ├── asperion.db-wal
 ├── asperion_cli.py
 ├── finance.db
-├── finance.db-shm
-├── finance.db-wal
 ├── PROJECT_STRUCTURE.txt
 ├── pytest.ini
 ├── README.md

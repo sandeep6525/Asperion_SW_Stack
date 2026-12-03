@@ -36,7 +36,7 @@ def dispatch_executive_alert_to_head(
         target_role=target_role,
         is_read=False,
         is_dismissed=False,
-        action_url="#view-notifs",
+        action_url="#view-internal-support",
         action_label="Review & Acknowledge",
         created_at=datetime.utcnow()
     )

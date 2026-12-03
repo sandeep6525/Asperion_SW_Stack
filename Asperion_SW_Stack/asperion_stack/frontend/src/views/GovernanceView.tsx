@@ -40,7 +40,10 @@ interface AuditLog {
   actor: string;
 }
 
+type GovernanceTab = 'resolutions' | 'compliance' | 'policies' | 'audit';
+
 export const GovernanceView: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<GovernanceTab>('resolutions');
   const [resolutions, setResolutions] = useState<Resolution[]>([]);
   const [compliance, setCompliance] = useState<ComplianceItem[]>([]);
   const [policies, setPolicies] = useState<CorporatePolicy[]>([]);
@@ -105,7 +108,33 @@ export const GovernanceView: React.FC = () => {
           </div>
         )}
 
+        {/* Governance & OPC Menu Bar */}
+        <div className="bg-white p-2 rounded-xl border border-slate-200 shadow-sm">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: 'resolutions' as GovernanceTab, label: `1. Board Resolutions (${resolutions.length})`, icon: 'fa-gavel' },
+              { id: 'compliance' as GovernanceTab, label: `2. Compliance Calendar (${compliance.length})`, icon: 'fa-calendar-days' },
+              { id: 'policies' as GovernanceTab, label: `3. Corporate Policies (${policies.length})`, icon: 'fa-shield-halved' },
+              { id: 'audit' as GovernanceTab, label: `4. Audit Trail (${auditLogs.length})`, icon: 'fa-clock-rotate-left' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-2 ${
+                  activeTab === tab.id
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                }`}
+              >
+                <i className={`fa-solid ${tab.icon}`} /> {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 gap-6">
+          {activeTab === 'resolutions' && (
           <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
             <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
               <i className="fa-solid fa-gavel text-blue-600" /> Board / Sole Director Resolutions
@@ -141,7 +170,9 @@ export const GovernanceView: React.FC = () => {
               </table>
             </div>
           </div>
+          )}
 
+          {activeTab === 'compliance' && (
           <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
             <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
               <i className="fa-solid fa-calendar-days text-amber-600" /> Statutory Compliance Calendar (MCA / GST / TDS / PT)
@@ -183,7 +214,9 @@ export const GovernanceView: React.FC = () => {
               </table>
             </div>
           </div>
+          )}
 
+          {activeTab === 'policies' && (
           <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
             <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
               <i className="fa-solid fa-shield-halved text-purple-600" /> Corporate Policy Catalog
@@ -219,7 +252,9 @@ export const GovernanceView: React.FC = () => {
               </table>
             </div>
           </div>
+          )}
 
+          {activeTab === 'audit' && (
           <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
             <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
               <i className="fa-solid fa-clock-rotate-left text-indigo-600" /> Enterprise Audit Trail (Immutable Activity Records)
@@ -261,6 +296,7 @@ export const GovernanceView: React.FC = () => {
               </table>
             </div>
           </div>
+          )}
         </div>
       </section>
     </div>

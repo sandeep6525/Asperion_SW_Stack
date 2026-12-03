@@ -3,7 +3,6 @@ End-to-end integration tests for the Finance Workbench (CFO Edition) module
 integrated into Asperion Enterprise OS via FastAPI proxy -> isolated Finance HTTP service.
 """
 import json
-import sys
 import tempfile
 import threading
 from http.server import HTTPServer
@@ -15,28 +14,20 @@ from fastapi.testclient import TestClient
 from app.config import settings
 from app.main import app
 
-FINANCE_ROOT = (
-    Path(__file__).resolve().parents[3]
-    / "asperion finance"
-    / "asperion finance"
-    / "asperion_finance"
-)
-
 
 @pytest.fixture(scope="module")
 def finance_sidecar():
-    if str(FINANCE_ROOT) not in sys.path:
-        sys.path.insert(0, str(FINANCE_ROOT))
-
-    import finance.server as fin_server
-    from finance.store import initialize
+    import app.finance_engine.server as fin_server
+    from app.finance_engine.store import initialize
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
         db_path = str(Path(tmpdir) / "test_finance_workbench.db")
         orig_db = fin_server.DB
+        orig_root = fin_server.ROOT
         orig_url = settings.FINANCE_SERVICE_URL
 
         fin_server.DB = db_path
+        fin_server.ROOT = Path(__file__).resolve().parents[1] / "app" / "finance_data"
         initialize(db_path)
 
         server = HTTPServer(("127.0.0.1", 0), fin_server.Handler)
@@ -58,6 +49,7 @@ def finance_sidecar():
             server.shutdown()
             server.server_close()
             fin_server.DB = orig_db
+            fin_server.ROOT = orig_root
             settings.FINANCE_SERVICE_URL = orig_url
 
 
@@ -66,33 +58,37 @@ def client(finance_sidecar):
     return TestClient(app)
 
 
+def _auth_header(client, email: str) -> dict:
+    resp = client.post("/api/v1/auth/login", json={"email": email, "password": "Password123!"})
+    assert resp.status_code == 200, resp.text
+    return {"Authorization": f"Bearer {resp.json()['access_token']}"}
+
+
 def test_rbac_and_token_isolation(client):
     # Director -> admin
-    r_dir = client.get("/api/v1/finance-workbench/actor", headers={"X-User-Email": "director@asperion.in"})
+    r_dir = client.get("/api/v1/finance-workbench/actor", headers=_auth_header(client, "director@asperion.in"))
     assert r_dir.status_code == 200
     assert r_dir.json()["finance_role"] == "admin"
 
     # Finance Head -> approver
-    r_fin = client.get("/api/v1/finance-workbench/actor", headers={"X-User-Email": "finance@asperion.in"})
+    r_fin = client.get("/api/v1/finance-workbench/actor", headers=_auth_header(client, "finance@asperion.in"))
     assert r_fin.status_code == 200
     assert r_fin.json()["finance_role"] == "approver"
 
-    # Delivery Head -> analyst
-    r_del = client.get("/api/v1/finance-workbench/actor", headers={"X-User-Email": "delivery@asperion.in"})
-    assert r_del.status_code == 200
-    assert r_del.json()["finance_role"] == "analyst"
+    # Delivery Head -> 403 on finance-workbench (RBAC enforced)
+    r_del = client.get("/api/v1/finance-workbench/actor", headers=_auth_header(client, "delivery@asperion.in"))
+    assert r_del.status_code == 403
 
-    # Employee -> viewer
-    r_emp = client.get("/api/v1/finance-workbench/actor", headers={"X-User-Email": "employee@asperion.in"})
-    assert r_emp.status_code == 200
-    assert r_emp.json()["finance_role"] == "viewer"
+    # Employee -> 403 on finance-workbench (RBAC enforced)
+    r_emp = client.get("/api/v1/finance-workbench/actor", headers=_auth_header(client, "employee@asperion.in"))
+    assert r_emp.status_code == 403
 
     # External client -> 403 Forbidden
-    r_ext = client.get("/api/v1/finance-workbench/state", headers={"X-User-Email": "client@zenith.com"})
+    r_ext = client.get("/api/v1/finance-workbench/state", headers=_auth_header(client, "client@zenith.com"))
     assert r_ext.status_code == 403
 
     # State endpoint must NEVER leak Bearer tokens or demo passwords
-    r_state = client.get("/api/v1/finance-workbench/state", headers={"X-User-Email": "director@asperion.in"})
+    r_state = client.get("/api/v1/finance-workbench/state", headers=_auth_header(client, "director@asperion.in"))
     assert r_state.status_code == 200
     raw_text = json.dumps(r_state.json())
     assert settings.FINANCE_ADMIN_TOKEN not in raw_text
@@ -104,7 +100,7 @@ def test_double_entry_and_idempotency(client):
     # Unbalanced journal must fail with 400
     bad = client.post(
         "/api/v1/finance-workbench/journals",
-        headers={"X-User-Email": "director@asperion.in"},
+        headers=_auth_header(client, "director@asperion.in"),
         json={
             "reference": "TEST-UNBAL-001",
             "day": "2026-12-01",
@@ -134,7 +130,7 @@ def test_double_entry_and_idempotency(client):
     }
     ok = client.post(
         "/api/v1/finance-workbench/journals",
-        headers={"X-User-Email": "director@asperion.in"},
+        headers=_auth_header(client, "director@asperion.in"),
         json=payload,
     )
     assert ok.status_code == 200
@@ -142,44 +138,44 @@ def test_double_entry_and_idempotency(client):
     # Duplicate idempotent reference must be rejected
     dup = client.post(
         "/api/v1/finance-workbench/journals",
-        headers={"X-User-Email": "director@asperion.in"},
+        headers=_auth_header(client, "director@asperion.in"),
         json=payload,
     )
     assert dup.status_code == 400
 
 
 def test_maker_checker_workflow(client):
-    # Analyst creates a draft bill record
+    # Finance Head creates a draft bill record
     created = client.post(
         "/api/v1/finance-workbench/records/bill",
-        headers={"X-User-Email": "delivery@asperion.in"},
-        json={"title": "Cloud Hosting Dec", "owner": "PMO Delivery Lead", "party": "AWS India", "amount": 45000, "day": "2026-12-01"},
+        headers=_auth_header(client, "finance@asperion.in"),
+        json={"title": "Cloud Hosting Dec", "owner": "Finance Head", "party": "AWS India", "amount": 45000, "day": "2026-12-01"},
     )
     assert created.status_code == 200
     rec = created.json()
     rec_id = rec["id"]
 
-    # Analyst submits draft
+    # Finance Head submits draft
     sub = client.post(
         f"/api/v1/finance-workbench/transition/{rec_id}",
-        headers={"X-User-Email": "delivery@asperion.in"},
+        headers=_auth_header(client, "finance@asperion.in"),
         json={"version": rec.get("version", 1), "status": "submitted"},
     )
     assert sub.status_code == 200
     sub_rec = sub.json()
 
-    # Analyst cannot approve (403)
+    # Delivery Head cannot access Finance Workbench (403)
     bad_app = client.post(
         f"/api/v1/finance-workbench/transition/{rec_id}",
-        headers={"X-User-Email": "delivery@asperion.in"},
+        headers=_auth_header(client, "delivery@asperion.in"),
         json={"version": sub_rec.get("version", 2), "status": "approved"},
     )
     assert bad_app.status_code == 403
 
-    # Finance Head (approver) approves (maker != checker)
+    # Director (admin) approves (maker != checker)
     app_res = client.post(
         f"/api/v1/finance-workbench/transition/{rec_id}",
-        headers={"X-User-Email": "finance@asperion.in"},
+        headers=_auth_header(client, "director@asperion.in"),
         json={"version": sub_rec.get("version", 2), "status": "approved"},
     )
     assert app_res.status_code == 200
@@ -190,7 +186,7 @@ def test_cfo_engine_period_lock_audit_and_exports(client):
     # Viewer cannot close period
     v_close = client.post(
         "/api/v1/finance-workbench/close",
-        headers={"X-User-Email": "employee@asperion.in"},
+        headers=_auth_header(client, "employee@asperion.in"),
         json={"period": "2026-11"},
     )
     assert v_close.status_code == 403
@@ -198,7 +194,7 @@ def test_cfo_engine_period_lock_audit_and_exports(client):
     # Director can close period
     d_close = client.post(
         "/api/v1/finance-workbench/close",
-        headers={"X-User-Email": "director@asperion.in"},
+        headers=_auth_header(client, "director@asperion.in"),
         json={"period": "2026-11"},
     )
     assert d_close.status_code == 200
@@ -206,7 +202,7 @@ def test_cfo_engine_period_lock_audit_and_exports(client):
     # Posting into closed period fails
     closed_post = client.post(
         "/api/v1/finance-workbench/journals",
-        headers={"X-User-Email": "director@asperion.in"},
+        headers=_auth_header(client, "director@asperion.in"),
         json={
             "reference": "TEST-CLOSED-001",
             "day": "2026-11-15",
@@ -224,14 +220,14 @@ def test_cfo_engine_period_lock_audit_and_exports(client):
     # CFO calculation engine (using cfo_examples['cfo-treasury'])
     state_res = client.get(
         "/api/v1/finance-workbench/state",
-        headers={"X-User-Email": "finance@asperion.in"},
+        headers=_auth_header(client, "finance@asperion.in"),
     )
     assert state_res.status_code == 200
     treasury_input = state_res.json()["cfo_examples"]["cfo-treasury"]
 
     calc = client.post(
         "/api/v1/finance-workbench/calculate/cfo-treasury",
-        headers={"X-User-Email": "finance@asperion.in"},
+        headers=_auth_header(client, "finance@asperion.in"),
         json=treasury_input,
     )
     assert calc.status_code == 200
@@ -240,7 +236,7 @@ def test_cfo_engine_period_lock_audit_and_exports(client):
     # Audit chain verification
     verify = client.get(
         "/api/v1/finance-workbench/audit/verify",
-        headers={"X-User-Email": "director@asperion.in"},
+        headers=_auth_header(client, "director@asperion.in"),
     )
     assert verify.status_code == 200
     assert verify.json()["verified"] is True
@@ -248,7 +244,7 @@ def test_cfo_engine_period_lock_audit_and_exports(client):
     # Trial balance CSV export
     csv_res = client.get(
         "/api/v1/finance-workbench/export",
-        headers={"X-User-Email": "director@asperion.in"},
+        headers=_auth_header(client, "director@asperion.in"),
     )
     assert csv_res.status_code == 200
     assert "Account" in csv_res.text or "1000" in csv_res.text
@@ -256,7 +252,7 @@ def test_cfo_engine_period_lock_audit_and_exports(client):
 
 def test_all_25_menu_endpoints_work(client):
     """Verify every backend endpoint used across the 25 Finance Workbench menus."""
-    headers = {"X-User-Email": "director@asperion.in"}
+    headers = _auth_header(client, "director@asperion.in")
     get_routes = [
         "/api/v1/finance-workbench/health",
         "/api/v1/finance-workbench/state",

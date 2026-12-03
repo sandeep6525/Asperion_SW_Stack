@@ -5,7 +5,7 @@ Dedicated secure backends for:
 2. Client Project & SLA Portal: Active deliverables, sprint progress, milestone invoices, support tickets.
 3. Vendor Sourcing & Procurement Portal: POs, Goods Receipt Notes (GRN), invoice submissions, MSME status.
 """
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 from typing import Dict, Any, List, Optional
@@ -82,6 +82,64 @@ class PortalRaiseTicketRequest(BaseModel):
 
 router = APIRouter(prefix="/portals", tags=["Stakeholder Dedicated Portals"])
 
+
+def _get_request_user(request: Optional[Request]) -> Optional[Dict[str, Any]]:
+    if request is None:
+        return None
+    return getattr(request.state, "user", None)
+
+
+def _enforce_employee_scope(request: Optional[Request], requested_emp_code: Optional[str]) -> Optional[str]:
+    user = _get_request_user(request)
+    if not user:
+        return requested_emp_code
+    if str(user.get("role", "")).upper() == "EMPLOYEE":
+        scope = (user.get("tenant_scope") or "").strip()
+        if scope:
+            if requested_emp_code and requested_emp_code.strip().upper() != scope.upper():
+                raise HTTPException(status_code=403, detail="Employee isolation: access to another employee's data is denied.")
+            return scope
+    return requested_emp_code
+
+
+def _enforce_client_scope(request: Optional[Request], requested_client_name: Optional[str]) -> Optional[str]:
+    user = _get_request_user(request)
+    if not user:
+        return requested_client_name
+    if str(user.get("role", "")).upper() == "CLIENT":
+        scope = (user.get("tenant_scope") or "").strip()
+        if scope:
+            if requested_client_name and scope.lower() not in requested_client_name.strip().lower():
+                raise HTTPException(status_code=403, detail="Client isolation: access to another client's data is denied.")
+            return scope
+    return requested_client_name
+
+
+def _enforce_vendor_scope(
+    request: Optional[Request],
+    vendor_id: Optional[int],
+    vendor_name: Optional[str],
+    db: Session,
+) -> tuple[Optional[int], Optional[str], bool]:
+    user = _get_request_user(request)
+    if not user or str(user.get("role", "")).upper() != "VENDOR":
+        return vendor_id, vendor_name, False
+    scope = (user.get("tenant_scope") or "").strip()
+    if not scope:
+        return vendor_id, vendor_name, True
+    own_vendor = (
+        db.query(Vendor)
+        .filter((Vendor.vendor_code.ilike(f"%{scope}%")) | (Vendor.vendor_name.ilike(f"%{scope}%")))
+        .first()
+    )
+    if not own_vendor:
+        raise HTTPException(status_code=403, detail="Vendor profile not mapped to this account.")
+    if vendor_id is not None and int(vendor_id) != int(own_vendor.id):
+        raise HTTPException(status_code=403, detail="Vendor isolation: access to another vendor's data is denied.")
+    if vendor_name and scope.lower() not in vendor_name.lower() and own_vendor.vendor_name.lower() not in vendor_name.lower():
+        raise HTTPException(status_code=403, detail="Vendor isolation: access to another vendor's data is denied.")
+    return own_vendor.id, own_vendor.vendor_name, True
+
 # ==============================================================================
 # ==============================================================================
 # 1. EMPLOYEE SELF-SERVICE (ESS) & DIGITAL WORKPLACE PORTAL
@@ -100,11 +158,19 @@ def _haversine_distance_m(lat1: float, lon1: float, lat2: float, lon2: float) ->
     return round(R * c, 1)
 
 @router.get("/employee/dashboard-data")
-def get_employee_portal_data(emp_code: str = "ADT-EMP-001", db: Session = Depends(get_db)) -> Dict[str, Any]:
-    all_emps = db.query(Employee).filter(Employee.employment_status == "Active").all()
+def get_employee_portal_data(emp_code: str = "ADT-EMP-001", request: Request = None, db: Session = Depends(get_db)) -> Dict[str, Any]:
+    emp_code = _enforce_employee_scope(request, emp_code) or emp_code
+    req_user = _get_request_user(request)
+    is_emp_restricted = bool(req_user and str(req_user.get("role", "")).upper() == "EMPLOYEE")
     emp = db.query(Employee).filter(Employee.emp_code == emp_code).first()
-    if not emp:
-        emp = all_emps[0] if all_emps else db.query(Employee).first()
+    if is_emp_restricted:
+        if not emp:
+            raise HTTPException(status_code=404, detail="Employee profile not found")
+        all_emps = [emp]
+    else:
+        all_emps = db.query(Employee).filter(Employee.employment_status == "Active").all()
+        if not emp:
+            emp = all_emps[0] if all_emps else db.query(Employee).first()
     if not emp:
         raise HTTPException(status_code=404, detail="Employee not found")
 
@@ -373,8 +439,9 @@ def get_employee_portal_data(emp_code: str = "ADT-EMP-001", db: Session = Depend
 
 
 @router.post("/employee/apply-leave")
-def portal_apply_leave(req: PortalLeaveApplyRequest, db: Session = Depends(get_db)):
-    emp = db.query(Employee).filter(Employee.emp_code == req.emp_code).first()
+def portal_apply_leave(req: PortalLeaveApplyRequest, request: Request = None, db: Session = Depends(get_db)):
+    scoped_code = _enforce_employee_scope(request, req.emp_code) or req.emp_code
+    emp = db.query(Employee).filter(Employee.emp_code == scoped_code).first()
     if not emp:
         raise HTTPException(status_code=404, detail="Employee not found")
 
@@ -406,8 +473,9 @@ def portal_apply_leave(req: PortalLeaveApplyRequest, db: Session = Depends(get_d
 
 
 @router.post("/employee/quick-clock-in")
-def portal_quick_clock_in(req: PortalQuickClockInRequest, db: Session = Depends(get_db)):
-    emp = db.query(Employee).filter(Employee.emp_code == req.emp_code).first()
+def portal_quick_clock_in(req: PortalQuickClockInRequest, request: Request = None, db: Session = Depends(get_db)):
+    scoped_code = _enforce_employee_scope(request, req.emp_code) or req.emp_code
+    emp = db.query(Employee).filter(Employee.emp_code == scoped_code).first()
     if not emp:
         raise HTTPException(status_code=404, detail="Employee not found")
 
@@ -455,8 +523,9 @@ def portal_quick_clock_in(req: PortalQuickClockInRequest, db: Session = Depends(
 
 
 @router.post("/employee/raise-ticket")
-def portal_raise_ticket(req: PortalRaiseTicketRequest, db: Session = Depends(get_db)):
-    emp = db.query(Employee).filter(Employee.emp_code == req.emp_code).first()
+def portal_raise_ticket(req: PortalRaiseTicketRequest, request: Request = None, db: Session = Depends(get_db)):
+    scoped_code = _enforce_employee_scope(request, req.emp_code) or req.emp_code
+    emp = db.query(Employee).filter(Employee.emp_code == scoped_code).first()
     if not emp:
         raise HTTPException(status_code=404, detail="Employee not found")
 
@@ -601,7 +670,7 @@ def get_employee_id_card_html(emp_code: str = "ADT-EMP-001", db: Session = Depen
 # ==============================================================================
 
 @router.get("/client/dashboard-data")
-def get_client_portal_data(client_name: str = "Zenith Global Corp", db: Session = Depends(get_db)) -> Dict[str, Any]:
+def get_client_portal_data(client_name: str = "Zenith Global Corp", request: Request = None, db: Session = Depends(get_db)) -> Dict[str, Any]:
     """
     Returns comprehensive Client Portal telemetry across:
     1. Contracted Service Level Agreement (SLA) Health
@@ -612,12 +681,15 @@ def get_client_portal_data(client_name: str = "Zenith Global Corp", db: Session 
     6. Scope Change Requests (CRs)
     7. Executed Legal Agreements (MSA, SOWs, NDAs)
     """
+    client_name = _enforce_client_scope(request, client_name) or client_name
+    req_user = _get_request_user(request)
+    is_client_restricted = bool(req_user and str(req_user.get("role", "")).upper() == "CLIENT")
     clean_name = client_name.strip()
     search_prefix = clean_name[:6]
 
     # Projects
     projects = db.query(Project).filter(Project.client_name.ilike(f"%{search_prefix}%")).all()
-    if not projects:
+    if not projects and not is_client_restricted:
         projects = db.query(Project).all()
     proj_ids = [p.id for p in projects]
 
@@ -1493,8 +1565,10 @@ def get_client_statement_of_account_html(client_name: str = "Zenith Global Corp"
 def get_vendor_portal_data(
     vendor_id: Optional[int] = None,
     vendor_name: Optional[str] = None,
+    request: Request = None,
     db: Session = Depends(get_db)
 ) -> Dict[str, Any]:
+    vendor_id, vendor_name, is_vendor_restricted = _enforce_vendor_scope(request, vendor_id, vendor_name, db)
     # 1. Resolve selected vendor or default to first/Nexus
     query = db.query(Vendor)
     if vendor_id:
@@ -1504,7 +1578,10 @@ def get_vendor_portal_data(
     else:
         v = query.filter(Vendor.vendor_code == "ADT-VEN-002").first() or query.first()
 
-    all_vendors = db.query(Vendor).filter(Vendor.is_active == True).order_by(Vendor.vendor_code.asc()).all()
+    if is_vendor_restricted:
+        all_vendors = [v] if v else []
+    else:
+        all_vendors = db.query(Vendor).filter(Vendor.is_active == True).order_by(Vendor.vendor_code.asc()).all()
     vendors_list = [
         {
             "id": item.id,

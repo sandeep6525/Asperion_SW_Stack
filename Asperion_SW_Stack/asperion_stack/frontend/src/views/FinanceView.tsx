@@ -50,7 +50,10 @@ interface ChartOfAccount {
   cost_center: string;
 }
 
+type FinanceTab = 'cashflow' | 'ar_invoices' | 'ap_bills' | 'coa';
+
 export const FinanceView: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<FinanceTab>('cashflow');
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [apBills, setApBills] = useState<APBill[]>([]);
   const [coa, setCoa] = useState<ChartOfAccount[]>([]);
@@ -115,7 +118,33 @@ export const FinanceView: React.FC = () => {
           </div>
         )}
 
+        {/* Finance, Tax & AP/AR Menu Bar */}
+        <div className="bg-white p-2 rounded-xl border border-slate-200 shadow-sm">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: 'cashflow' as FinanceTab, label: '1. 13-Week Cash Flow', icon: 'fa-chart-line' },
+              { id: 'ar_invoices' as FinanceTab, label: `2. Invoices / AR (${invoices.length})`, icon: 'fa-receipt' },
+              { id: 'ap_bills' as FinanceTab, label: `3. Vendor Bills & TDS (${apBills.length})`, icon: 'fa-file-invoice' },
+              { id: 'coa' as FinanceTab, label: `4. Chart of Accounts (${coa.length})`, icon: 'fa-list-ol' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-2 ${
+                  activeTab === tab.id
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                }`}
+              >
+                <i className={`fa-solid ${tab.icon}`} /> {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* 13-Week Cashflow Forecast Widget */}
+        {activeTab === 'cashflow' && (
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-4">
             <h3 className="font-bold text-slate-800 flex items-center gap-2">
@@ -179,9 +208,11 @@ export const FinanceView: React.FC = () => {
             </table>
           </div>
         </div>
+        )}
 
         <div className="grid grid-cols-1 gap-6">
           {/* Invoices Register */}
+          {activeTab === 'ar_invoices' && (
           <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
             <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
               <i className="fa-solid fa-receipt text-emerald-600" /> Invoices Register (Accounts Receivable - AR)
@@ -236,8 +267,10 @@ export const FinanceView: React.FC = () => {
               </table>
             </div>
           </div>
+          )}
 
           {/* Vendor Bills & TDS Control */}
+          {activeTab === 'ap_bills' && (
           <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
             <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
               <i className="fa-solid fa-file-invoice text-rose-600" /> Vendor Bills &amp; TDS Control (Accounts Payable - AP)
@@ -295,8 +328,10 @@ export const FinanceView: React.FC = () => {
               </table>
             </div>
           </div>
+          )}
 
           {/* Chart of Accounts */}
+          {activeTab === 'coa' && (
           <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
             <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
               <i className="fa-solid fa-list-ol text-blue-600" /> Chart of Accounts (COA)
@@ -342,6 +377,7 @@ export const FinanceView: React.FC = () => {
               </table>
             </div>
           </div>
+          )}
         </div>
       </section>
     </div>

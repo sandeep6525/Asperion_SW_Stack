@@ -134,6 +134,8 @@ def seed_database():
     Base.metadata.create_all(bind=engine)
     _migrate_procurement_tables()
     db = SessionLocal()
+    from app.core.security import seed_default_users
+    seed_default_users(db)
     
     # Check if already seeded
     if db.query(EntityMaster).first():

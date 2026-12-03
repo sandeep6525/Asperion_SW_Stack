@@ -2,18 +2,20 @@
 Asperion Enterprise OS - FastAPI Application Entrypoint
 Unified Backend Server orchestrating all 8 enterprise operational pillars
 """
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pathlib import Path
 
 from app.config import settings
-from app.database import engine, Base
+from app.core.security import API_PREFIX_MODULE_MAP, is_module_allowed
+from app.database import SessionLocal, engine, Base
 from app.seed_data import seed_database
 
 # Import routers
-from app.api.auth import router as auth_router
+from app.api.auth import resolve_user_from_token, router as auth_router
+from app.api.admin_users import router as admin_users_router
 from app.api.dashboard import router as dashboard_router
 from app.api.governance import router as governance_router
 from app.api.crm_legal import router as crm_legal_router
@@ -64,9 +66,48 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+PUBLIC_API_PATHS = {
+    f"{settings.API_V1_STR}/auth/login",
+    f"{settings.API_V1_STR}/auth/logout",
+}
+
+
+@app.middleware("http")
+async def rbac_auth_middleware(request: Request, call_next):
+    path = request.url.path
+    if request.method == "OPTIONS" or not path.startswith(settings.API_V1_STR) or path in PUBLIC_API_PATHS:
+        return await call_next(request)
+
+    auth_header = request.headers.get("authorization") or ""
+    if not auth_header.startswith("Bearer "):
+        return JSONResponse(status_code=401, content={"detail": "Authentication required."})
+
+    token = auth_header[len("Bearer "):].strip()
+    db = SessionLocal()
+    try:
+        user = resolve_user_from_token(token, db)
+    except HTTPException as exc:
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+    finally:
+        db.close()
+
+    request.state.user = user
+    modules = user.get("modules", [])
+    for prefix, required in API_PREFIX_MODULE_MAP:
+        if path.startswith(prefix):
+            if not is_module_allowed(modules, required):
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": f"Role '{user.get('role')}' is not authorized to access {prefix}."},
+                )
+            break
+
+    return await call_next(request)
+
 # Include API Routers
 v1_prefix = settings.API_V1_STR
 app.include_router(auth_router, prefix=v1_prefix)
+app.include_router(admin_users_router, prefix=v1_prefix)
 app.include_router(dashboard_router, prefix=v1_prefix)
 app.include_router(governance_router, prefix=v1_prefix)
 app.include_router(crm_legal_router, prefix=v1_prefix)

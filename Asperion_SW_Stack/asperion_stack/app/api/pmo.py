@@ -401,6 +401,102 @@ def create_project_intake(
     return intake
 
 
+@router.patch("/intakes/{intake_id}/status", response_model=ProjectIntakeOut)
+def update_intake_status(
+    intake_id: int,
+    upd: StatusPatch,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    _require_pmo_manager(actor)
+    intake = db.query(ProjectIntake).filter(ProjectIntake.id == intake_id).first()
+    if not intake:
+        raise HTTPException(status_code=404, detail="Project intake not found")
+    intake.intake_status = upd.status
+    if "approved" in upd.status.lower():
+        intake.approval_date = date.today()
+        intake.approved_by = actor.get("name", "Varadi Vijay")
+    _record_pmo_audit(db, actor, "UPDATE_INTAKE", intake.intake_code, f"Updated intake '{intake.project_name}' -> {upd.status}.")
+    db.commit()
+    db.refresh(intake)
+    return intake
+
+
+@router.post("/intakes/{intake_id}/promote")
+def promote_intake_to_charter(
+    intake_id: int,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    """Promote Stage-Gate 1 Intake -> Active Project + Stage-Gate 2 Draft Charter."""
+    _require_pmo_manager(actor)
+    from datetime import timedelta
+
+    intake = db.query(ProjectIntake).filter(ProjectIntake.id == intake_id).first()
+    if not intake:
+        raise HTTPException(status_code=404, detail="Project intake not found")
+
+    intake.intake_status = "Approved to Charter"
+    intake.approval_date = date.today()
+    intake.approved_by = actor.get("name", "Varadi Vijay")
+
+    base_code = intake.intake_code.replace("INTK", "PRJ")
+    if base_code == intake.intake_code:
+        base_code = f"PRJ-{intake.intake_code}"
+    proj = db.query(Project).filter(Project.project_code == base_code).first()
+    if not proj:
+        start_dt = intake.target_start_date or date.today()
+        proj = Project(
+            project_code=base_code,
+            name=intake.project_name,
+            client_name=intake.client_or_internal or "Enterprise Client",
+            project_type="Internal R&D" if "internal" in (intake.client_or_internal or "").lower() else "Client Delivery",
+            sponsor=intake.sponsor or "Varadi Vijay",
+            project_manager=actor.get("name", "PMO Lead"),
+            start_date=start_dt,
+            target_end_date=start_dt + timedelta(days=90),
+            status="Planning",
+            priority="High" if intake.strategic_fit in ("Critical", "High") else "Medium",
+            budget_inr=float(intake.estimated_budget_inr or 0.0),
+            estimated_effort_days=60.0,
+        )
+        db.add(proj)
+        db.flush()
+
+    charter = db.query(ProjectCharter).filter(ProjectCharter.project_id == proj.id).first()
+    if not charter:
+        charter_code = base_code.replace("PRJ", "CHTR")
+        if charter_code == base_code:
+            charter_code = f"CHTR-{proj.id}"
+        if db.query(ProjectCharter).filter(ProjectCharter.charter_code == charter_code).first():
+            charter_code = f"{charter_code}-{proj.id}"
+        charter = ProjectCharter(
+            project_id=proj.id,
+            charter_code=charter_code,
+            problem_statement=f"Business case from {intake.intake_code}: {intake.expected_value}",
+            business_case=intake.expected_value,
+            measurable_success_criteria="On-time Stage-Gate 3 sprint delivery, 100% UAT pass rate, budget variance <= 5%.",
+            scope_included=f"Full delivery scope for {intake.project_name}.",
+            scope_excluded="Unapproved Phase-2 enhancements outside baselined SOW.",
+            signoff_status="In Review",
+            signed_off_by=actor.get("name", "Varadi Vijay"),
+        )
+        db.add(charter)
+
+    _record_pmo_audit(
+        db,
+        actor,
+        "PROMOTE_INTAKE",
+        intake.intake_code,
+        f"Promoted '{intake.project_name}' to Project {proj.project_code} & Charter {charter.charter_code}.",
+    )
+    db.commit()
+    db.refresh(intake)
+    db.refresh(proj)
+    db.refresh(charter)
+    return {"status": "promoted", "intake": intake, "project_id": proj.id, "project_code": proj.project_code, "charter_code": charter.charter_code}
+
+
 # 2. Stage-Gate 2: Charter Baseline & Scope Lock
 @router.get("/charters", response_model=List[ProjectCharterOut])
 def list_project_charters(actor: dict = Depends(_resolve_actor), db: Session = Depends(get_db)):
@@ -416,6 +512,8 @@ def create_project_charter(
 ):
     _require_pmo_manager(actor)
     code = charter_in.charter_code.strip().upper()
+    if db.query(ProjectCharter).filter(ProjectCharter.project_id == charter_in.project_id).first():
+        raise HTTPException(status_code=400, detail="Selected project already has a Charter. Baseline or view it in Stage-Gate 2.")
     if db.query(ProjectCharter).filter(ProjectCharter.charter_code == code).first():
         raise HTTPException(status_code=400, detail=f"Charter code '{code}' already exists.")
     payload = charter_in.model_dump()
@@ -423,6 +521,42 @@ def create_project_charter(
     charter = ProjectCharter(**payload)
     db.add(charter)
     _record_pmo_audit(db, actor, "CREATE_CHARTER", code, f"Created Stage-Gate 2 charter '{code}'.")
+    db.commit()
+    db.refresh(charter)
+    return charter
+
+
+class CharterSignoffPatch(BaseModel):
+    signoff_status: str = "Approved & Baselined"
+
+
+@router.patch("/charters/{charter_id}/signoff", response_model=ProjectCharterOut)
+def signoff_project_charter(
+    charter_id: int,
+    upd: CharterSignoffPatch,
+    actor: dict = Depends(_resolve_actor),
+    db: Session = Depends(get_db),
+):
+    _require_pmo_manager(actor)
+    charter = db.query(ProjectCharter).filter(ProjectCharter.id == charter_id).first()
+    if not charter:
+        raise HTTPException(status_code=404, detail="Project charter not found")
+    charter.signoff_status = upd.signoff_status
+    charter.signed_off_by = actor.get("name", "Varadi Vijay")
+    charter.signoff_date = date.today()
+
+    if "approved" in upd.signoff_status.lower() or "baselined" in upd.signoff_status.lower():
+        proj = db.query(Project).filter(Project.id == charter.project_id).first()
+        if proj and proj.status in ("Pipeline", "Planning"):
+            proj.status = "In Progress"
+
+    _record_pmo_audit(
+        db,
+        actor,
+        "SIGNOFF_CHARTER",
+        charter.charter_code,
+        f"Charter '{charter.charter_code}' marked '{charter.signoff_status}'.",
+    )
     db.commit()
     db.refresh(charter)
     return charter
@@ -569,6 +703,9 @@ def create_project_closure(
     _require_pmo_manager(actor)
     item = ProjectClosureItem(**close_in.model_dump())
     db.add(item)
+    proj = db.query(Project).filter(Project.id == item.project_id).first()
+    if proj:
+        proj.status = "Closed"
     _record_pmo_audit(db, actor, "CREATE_CLOSURE", item.closure_area, f"Recorded Stage-Gate 5 closure '{item.closure_area}'.")
     db.commit()
     db.refresh(item)
@@ -592,11 +729,15 @@ def get_pmo_governance_overview(
     raids = db.query(RAIDItem).all()
     crs = db.query(ChangeRequest).all()
     sprints = db.query(Sprint).all()
+    wbs_tasks = db.query(WBSTask).all()
 
     active_risks = sum(1 for r in raids if r.item_type == "Risk" and r.status == "Open")
     active_issues = sum(1 for r in raids if r.item_type == "Issue" and r.status == "Open")
     overallocated_resources = sum(1 for c in capacity if "Constrained" in c.status)
     passed_uats = sum(1 for u in uats if "Passed" in u.status)
+    approved_intakes = sum(1 for i in intakes if "approved" in (i.intake_status or "").lower())
+    baselined_charters = sum(1 for c in charters if "baselined" in (c.signoff_status or "").lower() or "approved" in (c.signoff_status or "").lower())
+    tasks_done = sum(1 for t in wbs_tasks if t.status == "Done")
 
     committed_sp = sum((s.committed_story_points or 0) for s in sprints)
     completed_sp = sum((s.completed_story_points or 0) for s in sprints)
@@ -606,9 +747,12 @@ def get_pmo_governance_overview(
         "status": "success",
         "stage_gates": {
             "gate_1_intakes": len(intakes),
+            "gate_1_approved": approved_intakes,
             "gate_2_charters_baselined": len(charters),
+            "gate_2_signed_off": baselined_charters,
             "gate_3_active_projects": len(projects),
             "gate_4_uat_deliverables": len(uats),
+            "gate_4_uat_passed": passed_uats,
             "gate_5_closures_completed": len(closures),
         },
         "velocity": {
@@ -616,6 +760,8 @@ def get_pmo_governance_overview(
             "completed_story_points": completed_sp,
             "burn_up_pct": burn_up_pct,
             "sprint_count": len(sprints),
+            "tasks_total": len(wbs_tasks),
+            "tasks_done": tasks_done,
         },
         "governance_metrics": {
             "total_open_actions": sum(1 for a in actions if a.item_type == "Action" and a.status == "Open"),

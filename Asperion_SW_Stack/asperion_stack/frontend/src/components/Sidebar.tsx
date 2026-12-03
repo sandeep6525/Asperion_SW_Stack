@@ -68,25 +68,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
           isOpenMobile ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        <div className="px-4 pt-4 pb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
-          <span>Operating Modules</span>
-          <button
-            onClick={onCloseMobile}
-            className="lg:hidden text-slate-400 hover:text-white p-1"
-            aria-label="Close navigation"
-          >
-            <i className="fa-solid fa-xmark" />
-          </button>
-        </div>
+        {operatingModules.length > 0 && (
+          <div className="px-4 pt-4 pb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+            <span>Operating Modules</span>
+            <button
+              onClick={onCloseMobile}
+              className="lg:hidden text-slate-400 hover:text-white p-1"
+              aria-label="Close navigation"
+            >
+              <i className="fa-solid fa-xmark" />
+            </button>
+          </div>
+        )}
 
-        <nav className="flex-1 px-3 pb-4 space-y-1.5">
+        <nav className="flex-1 px-3 pb-4 pt-2 space-y-1.5">
           {operatingModules.map(renderItem)}
 
-          <div className="pt-2 pb-1 border-t border-slate-800 text-[10px] font-bold text-slate-500 uppercase px-3">
-            Dedicated Portals
-          </div>
-
-          {dedicatedPortals.map(renderItem)}
+          {dedicatedPortals.length > 0 && (
+            <>
+              <div className="pt-2 pb-1 border-t border-slate-800 text-[10px] font-bold text-slate-500 uppercase px-3">
+                Dedicated Portals
+              </div>
+              {dedicatedPortals.map(renderItem)}
+            </>
+          )}
         </nav>
 
         <div className="p-3.5 border-t border-slate-800 text-xs text-slate-400 flex items-center gap-3 bg-slate-950/60">

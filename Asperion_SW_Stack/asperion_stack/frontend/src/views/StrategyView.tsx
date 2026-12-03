@@ -119,11 +119,14 @@ function personaToEmail(persona?: string): string {
   }
 }
 
+type StrategyTab = 'kpis' | 'functions' | 'capacity' | 'decisions' | 'roadmap';
+
 export const StrategyView: React.FC<StrategyViewProps> = ({ persona = 'director' }) => {
   const userEmail = personaToEmail(persona);
   const canManage = persona.toLowerCase() !== 'employee';
   const authHeaders = useMemo(() => ({ 'X-User-Email': userEmail }), [userEmail]);
 
+  const [activeTab, setActiveTab] = useState<StrategyTab>('kpis');
   const [summary, setSummary] = useState<StrategySummary | null>(null);
   const [kpis, setKpis] = useState<KPIItem[]>([]);
   const [functions, setFunctions] = useState<StrategicFunction[]>([]);
@@ -673,14 +676,14 @@ export const StrategyView: React.FC<StrategyViewProps> = ({ persona = 'director'
 
         {/* Strategy Metrics Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+          <button type="button" onClick={() => setActiveTab('functions')} className={`text-left bg-white p-5 rounded-xl border shadow-sm hover:border-blue-300 transition ${activeTab === 'functions' ? 'ring-2 ring-blue-500/30 border-blue-400' : 'border-slate-200'}`}>
             <div className="text-xs font-semibold uppercase text-slate-400 mb-1">Operating Functions</div>
             <div className="text-2xl font-bold text-slate-900">
               {loading ? '...' : summary?.strategic_functions_count ?? 0}
             </div>
             <div className="text-xs text-blue-600 mt-2 font-medium">Mapped to ISO 9001 Cadence</div>
-          </div>
-          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+          </button>
+          <button type="button" onClick={() => setActiveTab('kpis')} className={`text-left bg-white p-5 rounded-xl border shadow-sm hover:border-emerald-300 transition ${activeTab === 'kpis' ? 'ring-2 ring-emerald-500/30 border-emerald-400' : 'border-slate-200'}`}>
             <div className="text-xs font-semibold uppercase text-slate-400 mb-1">KPI Health Score</div>
             <div className="text-2xl font-bold text-emerald-600">
               {loading ? '...' : summary?.kpis?.health_score_pct !== null && summary?.kpis?.health_score_pct !== undefined ? `${summary.kpis.health_score_pct}%` : 'Not available'}
@@ -688,15 +691,15 @@ export const StrategyView: React.FC<StrategyViewProps> = ({ persona = 'director'
             <div className="text-xs text-slate-500 mt-2">
               {summary?.kpis ? `${summary.kpis.on_track_or_achieved} of ${summary.kpis.total} On Track / Achieved` : 'Metrics On Track / Achieved'}
             </div>
-          </div>
-          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+          </button>
+          <button type="button" onClick={() => setActiveTab('decisions')} className={`text-left bg-white p-5 rounded-xl border shadow-sm hover:border-purple-300 transition ${activeTab === 'decisions' ? 'ring-2 ring-purple-500/30 border-purple-400' : 'border-slate-200'}`}>
             <div className="text-xs font-semibold uppercase text-slate-400 mb-1">Executive Decisions Logged</div>
             <div className="text-2xl font-bold text-purple-700">
               {loading ? '...' : summary?.executive_decisions_logged ?? 0}
             </div>
             <div className="text-xs text-slate-500 mt-2">Sole Director Governance</div>
-          </div>
-          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+          </button>
+          <button type="button" onClick={() => setActiveTab('roadmap')} className={`text-left bg-white p-5 rounded-xl border shadow-sm hover:border-amber-300 transition ${activeTab === 'roadmap' ? 'ring-2 ring-amber-500/30 border-amber-400' : 'border-slate-200'}`}>
             <div className="text-xs font-semibold uppercase text-slate-400 mb-1">Active Roadmap Milestones</div>
             <div className="text-2xl font-bold text-amber-600">
               {loading ? '...' : summary?.active_roadmap_milestones ?? 0}
@@ -704,10 +707,37 @@ export const StrategyView: React.FC<StrategyViewProps> = ({ persona = 'director'
             <div className="text-xs text-slate-500 mt-2">
               {summary?.total_roadmap_milestones !== undefined ? `${summary.total_roadmap_milestones} total workstream items` : 'Execution Workstreams'}
             </div>
+          </button>
+        </div>
+
+        {/* Strategy, KPIs & Decisions Menu Bar */}
+        <div className="bg-white p-2 rounded-xl border border-slate-200 shadow-sm">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: 'kpis' as StrategyTab, label: `1. Enterprise KPIs (${kpis.length})`, icon: 'fa-chart-line' },
+              { id: 'functions' as StrategyTab, label: `2. Operating Functions (${functions.length})`, icon: 'fa-sitemap' },
+              { id: 'capacity' as StrategyTab, label: `3. Capability Capacity (${capabilities.length})`, icon: 'fa-gauge-high' },
+              { id: 'decisions' as StrategyTab, label: `4. Executive Decisions (${thoughts.length})`, icon: 'fa-brain' },
+              { id: 'roadmap' as StrategyTab, label: `5. Implementation Roadmap (${roadmap.length})`, icon: 'fa-road' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-2 ${
+                  activeTab === tab.id
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                }`}
+              >
+                <i className={`fa-solid ${tab.icon}`} /> {tab.label}
+              </button>
+            ))}
           </div>
         </div>
 
         {/* Dynamic Enterprise KPIs Table */}
+        {activeTab === 'kpis' && (
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
             <h3 className="font-bold text-slate-800 flex items-center gap-2">
@@ -842,8 +872,10 @@ export const StrategyView: React.FC<StrategyViewProps> = ({ persona = 'director'
             </table>
           </div>
         </div>
+        )}
 
         {/* Operating Functions & Capability Maturity Matrix */}
+        {activeTab === 'functions' && (
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
             <h3 className="font-bold text-slate-800 flex items-center gap-2">
@@ -944,8 +976,10 @@ export const StrategyView: React.FC<StrategyViewProps> = ({ persona = 'director'
             </table>
           </div>
         </div>
+        )}
 
         {/* Capability Capacity Constraints */}
+        {activeTab === 'capacity' && (
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
           <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
             <i className="fa-solid fa-gauge-high text-amber-600" /> Capability Capacity &amp; Bottleneck Analysis
@@ -992,8 +1026,10 @@ export const StrategyView: React.FC<StrategyViewProps> = ({ persona = 'director'
             </table>
           </div>
         </div>
+        )}
 
         {/* Executive Decision Log */}
+        {activeTab === 'decisions' && (
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
             <h3 className="font-bold text-slate-800 flex items-center gap-2">
@@ -1080,8 +1116,10 @@ export const StrategyView: React.FC<StrategyViewProps> = ({ persona = 'director'
             </table>
           </div>
         </div>
+        )}
 
         {/* Strategic Implementation Roadmap */}
+        {activeTab === 'roadmap' && (
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
             <h3 className="font-bold text-slate-800 flex items-center gap-2">
@@ -1187,6 +1225,7 @@ export const StrategyView: React.FC<StrategyViewProps> = ({ persona = 'director'
             </table>
           </div>
         </div>
+        )}
 
         {/* Governance Audit Trail */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">

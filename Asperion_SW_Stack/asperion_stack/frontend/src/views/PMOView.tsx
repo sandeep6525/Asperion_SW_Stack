@@ -156,8 +156,8 @@ export const PMOView: React.FC<PMOViewProps> = ({ persona = 'director' }) => {
     setTimeout(() => setFeedback(null), 5000);
   };
 
-  const loadPMOData = useCallback(async () => {
-    setLoading(true);
+  const loadPMOData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const [projRes, taskRes, intRes, charRes, capRes, scRes, uatRes, raidRes, closeRes, ovRes, audRes] = await Promise.all([
@@ -205,7 +205,48 @@ export const PMOView: React.FC<PMOViewProps> = ({ persona = 'director' }) => {
 
   useEffect(() => {
     loadPMOData();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadPMOData(true);
+      }
+    }, 30000);
+    return () => window.clearInterval(timer);
   }, [loadPMOData]);
+
+  const handlePromoteIntake = async (intakeId: number) => {
+    if (!canManage) return;
+    setBusy(true);
+    try {
+      const res = await axios.post(`/api/v1/pmo/intakes/${intakeId}/promote`, {}, { headers: authHeaders });
+      const projCode = res.data?.project_code || 'Project';
+      const charterCode = res.data?.charter_code || 'Charter';
+      showFeedback('success', `Promoted to ${projCode} & Stage-Gate 2 Charter ${charterCode}.`);
+      setActiveTab('stage2');
+      await loadPMOData(true);
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'Failed to promote intake.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSignoffCharter = async (charterId: number) => {
+    if (!canManage) return;
+    setBusy(true);
+    try {
+      await axios.patch(
+        `/api/v1/pmo/charters/${charterId}/signoff`,
+        { signoff_status: 'Approved & Baselined' },
+        { headers: authHeaders }
+      );
+      showFeedback('success', 'Charter approved & baselined. Project moved to Stage-Gate 3 Sprint Execution.');
+      await loadPMOData(true);
+    } catch (err: any) {
+      showFeedback('error', err?.response?.data?.detail || 'Failed to baseline charter.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleMoveTask = async (taskId: number, status: 'To Do' | 'In Progress' | 'Done') => {
     if (!canManage) return;
@@ -343,6 +384,14 @@ export const PMOView: React.FC<PMOViewProps> = ({ persona = 'director' }) => {
         </div>
         <div className="flex flex-wrap gap-2">
           <button
+            onClick={() => loadPMOData(false)}
+            disabled={loading || busy}
+            className="px-3 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 font-bold text-xs rounded-lg transition border border-slate-700 flex items-center gap-1.5"
+            title="Refresh live PMO pipeline"
+          >
+            <i className={`fa-solid fa-arrows-rotate ${loading ? 'fa-spin' : ''}`} /> Refresh
+          </button>
+          <button
             onClick={() => setModal('intake')}
             disabled={!canManage}
             className="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-xs rounded-lg transition shadow flex items-center gap-1.5"
@@ -362,31 +411,41 @@ export const PMOView: React.FC<PMOViewProps> = ({ persona = 'director' }) => {
       {error && (
         <div className="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-xl text-xs flex items-center justify-between">
           <span>{error}</span>
-          <button onClick={loadPMOData} className="px-3 py-1 bg-rose-600 text-white rounded-lg font-bold">Retry</button>
+          <button onClick={() => loadPMOData(false)} className="px-3 py-1 bg-rose-600 text-white rounded-lg font-bold">Retry</button>
         </div>
       )}
 
       {/* 5 Stage-Gate Governance Pipeline Cards */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <button type="button" onClick={() => setActiveTab('stage1')} className="text-left bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-slate-400 hover:border-blue-300 transition">
+        <button type="button" onClick={() => setActiveTab('stage1')} className={`text-left bg-white p-3.5 rounded-xl border shadow-sm border-t-4 border-t-slate-400 hover:border-blue-300 transition ${activeTab === 'stage1' ? 'ring-2 ring-blue-500/30 border-blue-400' : 'border-slate-200'}`}>
           <div className="text-[10px] font-bold uppercase text-slate-400">Stage Gate 1</div>
           <div className="text-sm font-bold text-slate-800 mt-0.5">Project Intake</div>
           <div className="text-xl font-extrabold text-blue-700 mt-1">{loading ? '...' : govOverview?.stage_gates?.gate_1_intakes ?? intakes.length}</div>
-          <div className="text-[10px] text-slate-500">Business Case &amp; Strategic Fit</div>
+          <div className="text-[10px] text-slate-500">
+            {govOverview?.stage_gates?.gate_1_approved !== undefined
+              ? `${govOverview.stage_gates.gate_1_approved} Approved to Charter`
+              : 'Business Case & Strategic Fit'}
+          </div>
         </button>
-        <button type="button" onClick={() => setActiveTab('stage2')} className="text-left bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-blue-500 hover:border-blue-400 transition">
+        <button type="button" onClick={() => setActiveTab('stage2')} className={`text-left bg-white p-3.5 rounded-xl border shadow-sm border-t-4 border-t-blue-500 hover:border-blue-400 transition ${activeTab === 'stage2' ? 'ring-2 ring-indigo-500/30 border-indigo-400' : 'border-slate-200'}`}>
           <div className="text-[10px] font-bold uppercase text-slate-400">Stage Gate 2</div>
           <div className="text-sm font-bold text-slate-800 mt-0.5">Charter Baseline</div>
           <div className="text-xl font-extrabold text-indigo-700 mt-1">{loading ? '...' : govOverview?.stage_gates?.gate_2_charters_baselined ?? charters.length}</div>
-          <div className="text-[10px] text-indigo-600">Signed-off Scope Baseline</div>
+          <div className="text-[10px] text-indigo-600">
+            {govOverview?.stage_gates?.gate_2_signed_off !== undefined
+              ? `${govOverview.stage_gates.gate_2_signed_off} Signed-off Baselined`
+              : 'Signed-off Scope Baseline'}
+          </div>
         </button>
-        <button type="button" onClick={() => setActiveTab('sprint')} className="text-left bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-indigo-600 hover:border-indigo-400 transition">
+        <button type="button" onClick={() => setActiveTab('sprint')} className={`text-left bg-white p-3.5 rounded-xl border shadow-sm border-t-4 border-t-indigo-600 hover:border-indigo-400 transition ${activeTab === 'sprint' ? 'ring-2 ring-purple-500/30 border-purple-400' : 'border-slate-200'}`}>
           <div className="text-[10px] font-bold uppercase text-slate-400">Stage Gate 3</div>
           <div className="text-sm font-bold text-slate-800 mt-0.5">Sprint Execution</div>
           <div className="text-xl font-extrabold text-purple-700 mt-1">{loading ? '...' : govOverview?.stage_gates?.gate_3_active_projects ?? projects.length}</div>
-          <div className="text-[10px] text-purple-600">{tasks.length} WBS Tasks &amp; Capacity</div>
+          <div className="text-[10px] text-purple-600">
+            {tasks.filter((t) => t.status === 'Done').length}/{tasks.length} WBS Tasks Done
+          </div>
         </button>
-        <button type="button" onClick={() => setActiveTab('uat')} className="text-left bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm border-t-4 border-t-amber-500 hover:border-amber-400 transition">
+        <button type="button" onClick={() => setActiveTab('uat')} className={`text-left bg-white p-3.5 rounded-xl border shadow-sm border-t-4 border-t-amber-500 hover:border-amber-400 transition ${activeTab === 'uat' ? 'ring-2 ring-amber-500/30 border-amber-400' : 'border-slate-200'}`}>
           <div className="text-[10px] font-bold uppercase text-slate-400">Stage Gate 4</div>
           <div className="text-sm font-bold text-slate-800 mt-0.5">Quality &amp; UAT</div>
           <div className="text-xl font-extrabold text-amber-600 mt-1">{loading ? '...' : govOverview?.stage_gates?.gate_4_uat_deliverables ?? uatSignoffs.length}</div>
@@ -601,10 +660,11 @@ export const PMOView: React.FC<PMOViewProps> = ({ persona = 'director' }) => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
                   {[
                     { key: 'To Do' as const, label: 'To Do', boxClass: 'bg-slate-100 border-slate-200', titleClass: 'text-slate-700' },
                     { key: 'In Progress' as const, label: 'In Progress', boxClass: 'bg-blue-50 border-blue-200', titleClass: 'text-blue-800' },
+                    { key: 'Review' as const, label: 'Review', boxClass: 'bg-amber-50 border-amber-200', titleClass: 'text-amber-800' },
                     { key: 'Done' as const, label: 'Done / Verified', boxClass: 'bg-emerald-50 border-emerald-200', titleClass: 'text-emerald-800' },
                   ].map((col) => {
                     const colTasks = filteredTasks.filter((t) => (t.status || 'To Do') === col.key);
@@ -639,13 +699,13 @@ export const PMOView: React.FC<PMOViewProps> = ({ persona = 'director' }) => {
                                 {t.assigned_to} &bull; {t.sprint_phase}
                               </div>
                               <div className="flex flex-wrap gap-1 pt-1 border-t border-slate-100">
-                                {(['To Do', 'In Progress', 'Done'] as const)
+                                {(['To Do', 'In Progress', 'Review', 'Done'] as const)
                                   .filter((s) => s !== col.key)
                                   .map((target) => (
                                     <button
                                       key={target}
                                       disabled={busy}
-                                      onClick={() => handleMoveTask(t.id, target)}
+                                      onClick={() => handleMoveTask(t.id, target as any)}
                                       className="px-2 py-0.5 bg-slate-100 hover:bg-blue-600 hover:text-white rounded text-[10px] font-bold transition"
                                     >
                                       &rarr; {target}
@@ -681,22 +741,59 @@ export const PMOView: React.FC<PMOViewProps> = ({ persona = 'director' }) => {
                         <th className="p-3">Strategic Fit</th>
                         <th className="p-3 text-right">Est. Budget</th>
                         <th className="p-3">Status</th>
+                        <th className="p-3 text-right">Stage-Gate Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {intakes.length === 0 ? (
-                        <tr><td colSpan={6} className="p-6 text-center text-slate-400">No project intakes logged.</td></tr>
+                        <tr><td colSpan={7} className="p-6 text-center text-slate-400">No project intakes logged.</td></tr>
                       ) : (
-                        intakes.map((i) => (
-                          <tr key={i.id}>
-                            <td className="p-3 font-mono font-bold text-blue-700">{i.intake_code}</td>
-                            <td className="p-3 font-bold text-slate-900">{i.project_name}</td>
-                            <td className="p-3">{i.client_or_internal} &bull; {i.sponsor}</td>
-                            <td className="p-3">{i.strategic_fit}</td>
-                            <td className="p-3 text-right font-mono font-bold">{formatINR(i.estimated_budget_inr)}</td>
-                            <td className="p-3"><span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-[10px]">{i.intake_status}</span></td>
-                          </tr>
-                        ))
+                        intakes.map((i) => {
+                          const isApproved = (i.intake_status || '').toLowerCase().includes('approved');
+                          const isRejected = (i.intake_status || '').toLowerCase().includes('rejected');
+                          return (
+                            <tr key={i.id}>
+                              <td className="p-3 font-mono font-bold text-blue-700">{i.intake_code}</td>
+                              <td className="p-3 font-bold text-slate-900">{i.project_name}</td>
+                              <td className="p-3">{i.client_or_internal} &bull; {i.sponsor}</td>
+                              <td className="p-3">{i.strategic_fit}</td>
+                              <td className="p-3 text-right font-mono font-bold">{formatINR(i.estimated_budget_inr)}</td>
+                              <td className="p-3">
+                                <span className={`px-2 py-0.5 rounded font-bold text-[10px] ${isApproved ? 'bg-emerald-100 text-emerald-800' : isRejected ? 'bg-rose-100 text-rose-700' : 'bg-blue-50 text-blue-700'}`}>
+                                  {i.intake_status}
+                                </span>
+                              </td>
+                              <td className="p-3 text-right space-x-1.5 whitespace-nowrap">
+                                {!isApproved && !isRejected && canManage && (
+                                  <>
+                                    <button
+                                      disabled={busy}
+                                      onClick={() => handlePromoteIntake(i.id)}
+                                      className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded text-[10px] font-bold transition"
+                                    >
+                                      Approve &rarr; Gate 2
+                                    </button>
+                                    <button
+                                      disabled={busy}
+                                      onClick={() => handlePatchRowStatus(`/api/v1/pmo/intakes/${i.id}/status`, 'Deferred', 'Intake')}
+                                      className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[10px] font-bold transition"
+                                    >
+                                      Defer
+                                    </button>
+                                  </>
+                                )}
+                                {isApproved && (
+                                  <button
+                                    onClick={() => setActiveTab('stage2')}
+                                    className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded text-[10px] font-bold transition"
+                                  >
+                                    View Charter &rarr;
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })
                       )}
                     </tbody>
                   </table>
@@ -723,22 +820,50 @@ export const PMOView: React.FC<PMOViewProps> = ({ persona = 'director' }) => {
                         <th className="p-3">Success Criteria</th>
                         <th className="p-3">Signoff Authority</th>
                         <th className="p-3">Status</th>
+                        <th className="p-3 text-right">Stage-Gate Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {charters.length === 0 ? (
-                        <tr><td colSpan={6} className="p-6 text-center text-slate-400">No project charters baselined.</td></tr>
+                        <tr><td colSpan={7} className="p-6 text-center text-slate-400">No project charters baselined.</td></tr>
                       ) : (
-                        charters.map((c) => (
-                          <tr key={c.id}>
-                            <td className="p-3 font-mono font-bold text-indigo-700">{c.charter_code}</td>
-                            <td className="p-3 font-medium">{projectNameById(c.project_id)}</td>
-                            <td className="p-3 text-slate-600 max-w-xs truncate">{c.problem_statement}</td>
-                            <td className="p-3 text-slate-600 max-w-xs truncate">{c.measurable_success_criteria}</td>
-                            <td className="p-3">{c.signed_off_by}</td>
-                            <td className="p-3"><span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">{c.signoff_status}</span></td>
-                          </tr>
-                        ))
+                        charters.map((c) => {
+                          const isBaselined = (c.signoff_status || '').toLowerCase().includes('baselined') || (c.signoff_status || '').toLowerCase().includes('approved');
+                          return (
+                            <tr key={c.id}>
+                              <td className="p-3 font-mono font-bold text-indigo-700">{c.charter_code}</td>
+                              <td className="p-3 font-medium">{projectNameById(c.project_id)}</td>
+                              <td className="p-3 text-slate-600 max-w-xs truncate">{c.problem_statement}</td>
+                              <td className="p-3 text-slate-600 max-w-xs truncate">{c.measurable_success_criteria}</td>
+                              <td className="p-3">{c.signed_off_by}</td>
+                              <td className="p-3">
+                                <span className={`px-2 py-0.5 rounded font-bold text-[10px] ${isBaselined ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                                  {c.signoff_status}
+                                </span>
+                              </td>
+                              <td className="p-3 text-right whitespace-nowrap space-x-1.5">
+                                {!isBaselined && canManage && (
+                                  <button
+                                    disabled={busy}
+                                    onClick={() => handleSignoffCharter(c.id)}
+                                    className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded text-[10px] font-bold transition"
+                                  >
+                                    Baseline &rarr; Gate 3
+                                  </button>
+                                )}
+                                <button
+                                  onClick={() => {
+                                    setSprintProjectFilter(String(c.project_id));
+                                    setActiveTab('sprint');
+                                  }}
+                                  className="px-2.5 py-1 bg-slate-100 hover:bg-blue-100 text-blue-700 rounded text-[10px] font-bold transition"
+                                >
+                                  Sprint Board &rarr;
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })
                       )}
                     </tbody>
                   </table>
@@ -1449,6 +1574,7 @@ export const PMOView: React.FC<PMOViewProps> = ({ persona = 'director' }) => {
                   >
                     <option value="To Do">To Do</option>
                     <option value="In Progress">In Progress</option>
+                    <option value="Review">Review</option>
                     <option value="Done">Done</option>
                   </select>
                 </div>

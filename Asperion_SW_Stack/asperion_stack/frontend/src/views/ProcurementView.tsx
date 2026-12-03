@@ -2,7 +2,10 @@ import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { formatINR } from '../utils/formatters';
 
+type ProcurementTab = 'sourcing' | 'prs' | 'vendors' | 'contracts_grn' | 'qbr_risk' | 'categories_rfp';
+
 export const ProcurementView: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<ProcurementTab>('sourcing');
   const [overview, setOverview] = useState<any>(null);
   const [events, setEvents] = useState<any[]>([]);
   const [prs, setPrs] = useState<any[]>([]);
@@ -485,7 +488,35 @@ export const ProcurementView: React.FC = () => {
           </div>
         </div>
 
+        {/* Procurement Menu Bar */}
+        <div className="bg-white p-2 rounded-xl border border-slate-200 shadow-sm">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: 'sourcing' as ProcurementTab, label: `1. e-RFX Sourcing (${events.length})`, icon: 'fa-gavel' },
+              { id: 'prs' as ProcurementTab, label: `2. Purchase Requisitions (${prs.length})`, icon: 'fa-clipboard-check' },
+              { id: 'vendors' as ProcurementTab, label: `3. Vendor Master (${vendors.length})`, icon: 'fa-building-shield' },
+              { id: 'contracts_grn' as ProcurementTab, label: `4. Contracts & GRNs (${contracts.length + grns.length})`, icon: 'fa-file-contract' },
+              { id: 'qbr_risk' as ProcurementTab, label: '5. QBR, TPRM & CAPA', icon: 'fa-shield-halved' },
+              { id: 'categories_rfp' as ProcurementTab, label: '6. Categories & 3-Quote RFPs', icon: 'fa-layer-group' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-2 ${
+                  activeTab === tab.id
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                }`}
+              >
+                <i className={`fa-solid ${tab.icon}`} /> {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* e-RFX Sourcing Events */}
+        {activeTab === 'sourcing' && (
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-3">
             <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
@@ -598,8 +629,10 @@ export const ProcurementView: React.FC = () => {
             </table>
           </div>
         </div>
+        )}
 
         {/* Purchase Requisitions */}
+        {activeTab === 'prs' && (
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
           <h3 className="font-bold text-slate-800 mb-3 text-sm flex items-center gap-2">
             <i className="fa-solid fa-clipboard-check text-blue-600" /> Purchase Requisitions (PR)
@@ -682,9 +715,10 @@ export const ProcurementView: React.FC = () => {
             </table>
           </div>
         </div>
+        )}
 
         {/* Approved Vendors & Contracts */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {activeTab === 'vendors' && (
           <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-3">
               <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
@@ -778,7 +812,9 @@ export const ProcurementView: React.FC = () => {
               </table>
             </div>
           </div>
+        )}
 
+        {activeTab === 'contracts_grn' && (
           <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
             <div className="flex justify-between items-center mb-3">
               <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
@@ -856,9 +892,10 @@ export const ProcurementView: React.FC = () => {
               </table>
             </div>
           </div>
-        </div>
+        )}
 
         {/* Scorecards, TPRM, CAPA */}
+        {activeTab === 'qbr_risk' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
             <h3 className="font-bold text-slate-800 mb-3 text-sm">QBR Scorecards</h3>
@@ -961,8 +998,10 @@ export const ProcurementView: React.FC = () => {
             </table>
           </div>
         </div>
+        )}
 
         {/* Sourcing Categories & 3-Quote RFP Comparisons */}
+        {activeTab === 'categories_rfp' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
             <h3 className="font-bold text-slate-800 mb-3 text-sm">Sourcing Categories &amp; ESG Weights</h3>
@@ -1030,6 +1069,7 @@ export const ProcurementView: React.FC = () => {
             </div>
           </div>
         </div>
+        )}
       </section>
 
       {/* Modals */}
