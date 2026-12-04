@@ -7,6 +7,7 @@ from typing import List, Optional
 from datetime import datetime, date, timedelta
 
 from app.database import get_db
+from app.api.auth import require_authenticated_user, require_superadmin
 from app.models.developer_platform import (
     DeveloperPlatformAccount, DeveloperEnvironmentSecret, StatutoryChallanFiling
 )
@@ -24,7 +25,10 @@ router = APIRouter(prefix="/developer-platform", tags=["Developer Ecosystem & St
 # -----------------------------------------------------------------------------
 
 @router.get("/overview", response_model=DeveloperEcosystemOverviewOut)
-def get_developer_ecosystem_overview(db: Session = Depends(get_db)):
+def get_developer_ecosystem_overview(
+    _user: dict = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     """
     Returns high-level governance status for Apple, Google, GitHub, Microsoft, Meta, and AWS platforms.
     """
@@ -51,11 +55,18 @@ def get_developer_ecosystem_overview(db: Session = Depends(get_db)):
     )
 
 @router.get("/accounts", response_model=List[DeveloperPlatformAccountOut])
-def list_developer_accounts(db: Session = Depends(get_db)):
+def list_developer_accounts(
+    _user: dict = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     return db.query(DeveloperPlatformAccount).order_by(DeveloperPlatformAccount.id.asc()).all()
 
 @router.post("/accounts", response_model=DeveloperPlatformAccountOut, status_code=201)
-def create_developer_account(account_in: DeveloperPlatformAccountCreate, db: Session = Depends(get_db)):
+def create_developer_account(
+    account_in: DeveloperPlatformAccountCreate,
+    _admin: dict = Depends(require_superadmin),
+    db: Session = Depends(get_db),
+):
     exists = db.query(DeveloperPlatformAccount).filter(DeveloperPlatformAccount.account_code == account_in.account_code).first()
     if exists:
         raise HTTPException(status_code=400, detail="Developer account code already exists")
@@ -67,11 +78,18 @@ def create_developer_account(account_in: DeveloperPlatformAccountCreate, db: Ses
     return account
 
 @router.get("/secrets", response_model=List[DeveloperEnvironmentSecretOut])
-def list_developer_secrets(db: Session = Depends(get_db)):
+def list_developer_secrets(
+    _admin: dict = Depends(require_superadmin),
+    db: Session = Depends(get_db),
+):
     return db.query(DeveloperEnvironmentSecret).order_by(DeveloperEnvironmentSecret.next_rotation_due.asc()).all()
 
 @router.post("/secrets", response_model=DeveloperEnvironmentSecretOut, status_code=201)
-def register_developer_secret(secret_in: DeveloperEnvironmentSecretCreate, db: Session = Depends(get_db)):
+def register_developer_secret(
+    secret_in: DeveloperEnvironmentSecretCreate,
+    _admin: dict = Depends(require_superadmin),
+    db: Session = Depends(get_db),
+):
     exists = db.query(DeveloperEnvironmentSecret).filter(DeveloperEnvironmentSecret.secret_code == secret_in.secret_code).first()
     if exists:
         raise HTTPException(status_code=400, detail="Secret code already exists")
@@ -83,7 +101,12 @@ def register_developer_secret(secret_in: DeveloperEnvironmentSecretCreate, db: S
     return secret
 
 @router.patch("/secrets/{secret_id}/rotate", response_model=DeveloperEnvironmentSecretOut)
-def rotate_developer_secret(secret_id: int, new_sha256_fingerprint: Optional[str] = None, db: Session = Depends(get_db)):
+def rotate_developer_secret(
+    secret_id: int,
+    new_sha256_fingerprint: Optional[str] = None,
+    _admin: dict = Depends(require_superadmin),
+    db: Session = Depends(get_db),
+):
     secret = db.query(DeveloperEnvironmentSecret).filter(DeveloperEnvironmentSecret.id == secret_id).first()
     if not secret:
         raise HTTPException(status_code=404, detail="Secret record not found")
@@ -103,14 +126,22 @@ def rotate_developer_secret(secret_id: int, new_sha256_fingerprint: Optional[str
 # -----------------------------------------------------------------------------
 
 @router.get("/tax-challans", response_model=List[StatutoryChallanFilingOut])
-def list_statutory_challans(filing_type: Optional[str] = None, db: Session = Depends(get_db)):
+def list_statutory_challans(
+    filing_type: Optional[str] = None,
+    _user: dict = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     query = db.query(StatutoryChallanFiling)
     if filing_type and filing_type != "ALL":
         query = query.filter(StatutoryChallanFiling.filing_type == filing_type)
     return query.order_by(StatutoryChallanFiling.statutory_due_date.desc()).all()
 
 @router.post("/tax-challans", response_model=StatutoryChallanFilingOut, status_code=201)
-def create_statutory_challan(challan_in: StatutoryChallanFilingCreate, db: Session = Depends(get_db)):
+def create_statutory_challan(
+    challan_in: StatutoryChallanFilingCreate,
+    _user: dict = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     exists = db.query(StatutoryChallanFiling).filter(StatutoryChallanFiling.challan_code == challan_in.challan_code).first()
     if exists:
         raise HTTPException(status_code=400, detail="Statutory challan code already exists")
@@ -122,7 +153,10 @@ def create_statutory_challan(challan_in: StatutoryChallanFilingCreate, db: Sessi
     return challan
 
 @router.get("/tax-summary", response_model=TaxFilingSummaryOut)
-def get_tax_filing_summary(db: Session = Depends(get_db)):
+def get_tax_filing_summary(
+    _user: dict = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     challans = db.query(StatutoryChallanFiling).all()
     total_paid = sum(c.tax_amount_paid for c in challans)
     reconciled = sum(1 for c in challans if c.reconciliation_status == "Reconciled with Portal")

@@ -11,7 +11,7 @@ Implements and exposes the full 7-stage software development lifecycle:
 """
 from datetime import date, datetime
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -49,7 +49,7 @@ from app.schemas.sdlc import (
 
 router = APIRouter(prefix="/sdlc", tags=["SDLC & DevSecOps Engineering"])
 
-SDLC_MANAGER_ROLES = {"director", "founder", "pmo", "ciso", "admin", "executive", "engineering"}
+SDLC_MANAGER_ROLES = {"director", "founder", "pmo", "delivery_head", "ciso", "soc_lead", "admin", "executive", "engineering"}
 VALID_REQ_STATUSES = {"Proposed", "In Analysis", "Approved", "Implemented", "Verified", "Deprecated"}
 VALID_ADR_STATUSES = {"Proposed", "Accepted", "Deprecated", "Superseded"}
 VALID_DEFECT_STATUSES = {"Open", "In Progress", "Fixed", "Resolved & Verified", "Closed"}
@@ -77,7 +77,11 @@ def _ensure_sdlc_tables() -> None:
 _ensure_sdlc_tables()
 
 
-def _resolve_actor(x_user_email: Optional[str] = Header(default=None, alias="X-User-Email")) -> dict:
+def _resolve_actor(request: Request, x_user_email: Optional[str] = Header(default=None, alias="X-User-Email")) -> dict:
+    req_user = getattr(request.state, "user", None) if request is not None else None
+    if isinstance(req_user, dict) and req_user.get("email"):
+        role = str(req_user.get("role", "")).upper()
+        return {**req_user, "is_internal": role not in {"CLIENT", "VENDOR"}}
     email = (x_user_email or "").strip().lower()
     if not email or email in ("varadi.vijay@asperion.in", "director@asperion.in", "admin@asperion.in"):
         return {"email": email or "varadi.vijay@asperion.in", "name": "Varadi Vijay", "role": "Director", "is_internal": True}

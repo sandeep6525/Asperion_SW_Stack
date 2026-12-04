@@ -63,6 +63,11 @@ def test_unauthenticated_and_forged_tokens_return_401():
     # Forged Bearer token must be rejected
     assert client.get("/api/v1/auth/me", headers=_headers("asp_sec_USR-DIR-001_DIRECTOR.bad_sig")).status_code == 401
 
+    # Expired Bearer token must be rejected
+    from app.core.security import create_access_token
+    expired_tok, _, _ = create_access_token("USR-DIR-001", "director@asperion.in", "DIRECTOR", token_version=1, expires_minutes=-5)
+    assert client.get("/api/v1/auth/me", headers=_headers(expired_tok)).status_code == 401
+
 
 def test_role_based_403_enforcement():
     emp_tok = _login("employee@asperion.in")["access_token"]
@@ -180,3 +185,56 @@ def test_superadmin_user_management_and_impersonation():
     logs = client.get("/api/v1/admin/users/audit-logs?limit=20", headers=_headers(dir_tok))
     assert logs.status_code == 200
     assert any(l["event_type"] == "ADMIN_IMPERSONATION" for l in logs.json())
+
+
+def test_granular_permission_levels_same_role_and_escalation_guard():
+    dir_tok = _login("director@asperion.in")["access_token"]
+
+    # Registry endpoint returns centralized modules, levels, actions, and scopes
+    reg = client.get("/api/v1/auth/registry", headers=_headers(dir_tok))
+    assert reg.status_code == 200
+    assert len(reg.json()["modules"]) >= 29
+    assert "SUPER_ADMIN" in reg.json()["permission_levels"]
+    assert "ORGANIZATION" in reg.json()["data_scopes"]
+
+    # Create two users sharing DELIVERY_HEAD role with different granular permissions
+    view_only_email = f"pmo.viewer.{secrets.token_hex(3)}@asperion.in"
+    c1 = client.post(
+        "/api/v1/admin/users",
+        json={
+            "email": view_only_email,
+            "name": "PMO ReadOnly Analyst",
+            "password": "TempPassword123!",
+            "role": "DELIVERY_HEAD",
+            "department": "PMO",
+            "team": "Audit",
+            "data_scope": "TEAM",
+            "module_permissions": {
+                "pmo": {"level": "VIEW", "actions": ["view"], "scope": "TEAM"},
+            },
+        },
+        headers=_headers(dir_tok),
+    )
+    assert c1.status_code == 200, c1.text
+    uid1 = c1.json()["user_uid"]
+
+    v_tok = _login(view_only_email, "TempPassword123!")["access_token"]
+    # Can VIEW pmo
+    assert client.get("/api/v1/pmo/projects", headers=_headers(v_tok)).status_code == 200
+    # VIEW does NOT grant CREATE -> 403 on POST
+    assert client.post(
+        "/api/v1/pmo/intakes",
+        json={"intake_code": "INTK-DENY-1", "project_name": "Blocked"},
+        headers=_headers(v_tok),
+    ).status_code == 403
+    # Non-SuperAdmin cannot elevate their own permissions
+    assert client.patch(
+        f"/api/v1/admin/users/{uid1}",
+        json={"role": "DIRECTOR"},
+        headers=_headers(v_tok),
+    ).status_code == 403
+
+    # Reset permissions restores role defaults
+    rst = client.post(f"/api/v1/admin/users/{uid1}/reset-permissions", headers=_headers(dir_tok))
+    assert rst.status_code == 200
+    assert rst.json()["has_custom_modules"] is False

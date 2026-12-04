@@ -2,7 +2,7 @@
 Asperion Enterprise OS - HRMS, Payroll & Lifecycle Letter Models
 """
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, Text, DateTime, Date, Boolean, Float, ForeignKey
+from sqlalchemy import Column, Integer, String, Text, DateTime, Date, Boolean, Float, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import relationship
 from app.database import Base
 
@@ -203,4 +203,72 @@ class POSHCase(Base):
     action_taken = Column(Text, nullable=True)
     annual_report_disclosed = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class Department(Base):
+    __tablename__ = "departments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(40), unique=True, index=True, nullable=False)
+    name = Column(String(120), unique=True, index=True, nullable=False)
+    head_employee_id = Column(Integer, ForeignKey("employees.id"), nullable=True)
+    head_name = Column(String(150), nullable=True)
+    description = Column(Text, nullable=True)
+    is_active = Column(Boolean, default=True, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class Designation(Base):
+    __tablename__ = "designations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(40), unique=True, index=True, nullable=False)
+    title = Column(String(120), unique=True, nullable=False)
+    department_name = Column(String(120), nullable=True, index=True)
+    grade_level = Column(String(30), default="L2")
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class Team(Base):
+    __tablename__ = "teams"
+
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(50), unique=True, index=True, nullable=False)
+    name = Column(String(150), index=True, nullable=False)
+    department_id = Column(Integer, ForeignKey("departments.id"), nullable=True, index=True)
+    department_name = Column(String(120), index=True, nullable=False)
+    leader_employee_id = Column(Integer, ForeignKey("employees.id"), nullable=True)
+    leader_name = Column(String(150), nullable=True)
+    leader_email = Column(String(120), nullable=True)
+    description = Column(Text, nullable=True)
+    is_active = Column(Boolean, default=True, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class TeamMember(Base):
+    __tablename__ = "team_members"
+    __table_args__ = (UniqueConstraint("team_id", "employee_id", name="uq_team_employee"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    team_id = Column(Integer, ForeignKey("teams.id", ondelete="CASCADE"), nullable=False, index=True)
+    employee_id = Column(Integer, ForeignKey("employees.id", ondelete="CASCADE"), nullable=False, index=True)
+    member_role = Column(String(30), default="MEMBER")  # LEADER, MEMBER
+    added_by = Column(String(120), nullable=True)
+    joined_at = Column(DateTime, default=datetime.utcnow)
+
+
+class EmployeeActivityLog(Base):
+    __tablename__ = "employee_activity_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    employee_id = Column(Integer, ForeignKey("employees.id", ondelete="CASCADE"), nullable=False, index=True)
+    action = Column(String(60), nullable=False, index=True)
+    actor_email = Column(String(120), nullable=False)
+    details = Column(Text, nullable=False)
+    previous_value = Column(String(255), nullable=True)
+    new_value = Column(String(255), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
 

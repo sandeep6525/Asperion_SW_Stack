@@ -1,7 +1,7 @@
 """
 Asperion Enterprise OS - Internal Ticketing, Alerts & Notifications API Router
 """
-from fastapi import APIRouter, Depends, HTTPException, Query, Header, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy import func, text
 from typing import List, Optional
@@ -9,7 +9,6 @@ from datetime import datetime
 import json
 
 from app.database import get_db, engine
-from app.api.auth import CORPORATE_USERS
 from app.models.ticketing_notifications import InternalTicket, SystemNotification, NotificationRule
 from app.schemas.ticketing_notifications import (
     InternalTicketCreate, InternalTicketUpdate, InternalTicketOut,
@@ -50,20 +49,14 @@ except Exception:
     pass
 
 
-def _resolve_actor(
-    authorization: Optional[str] = Header(None),
-    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
-) -> dict:
-    if authorization and authorization.startswith("Bearer "):
-        token = authorization.replace("Bearer ", "").strip()
-        for user in CORPORATE_USERS.values():
-            if user["id"] in token:
-                return user
-    if x_user_email:
-        u = CORPORATE_USERS.get(x_user_email.lower().strip())
-        if u:
-            return u
-    return CORPORATE_USERS["director@asperion.in"]
+def _resolve_actor(request: Request) -> dict:
+    user = getattr(getattr(request, "state", None), "user", None) if request else None
+    if isinstance(user, dict) and user.get("email"):
+        return user
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Authenticated user context required.",
+    )
 
 
 def _require_internal_user(actor: dict):
@@ -359,12 +352,17 @@ def list_system_notifications(
     target_role: Optional[str] = None,
     unread_only: bool = False,
     limit: int = 50,
+    request: Request = None,
     db: Session = Depends(get_db)
 ):
     """
     Lists system notifications with filters for severity, role, and unread state.
+    Enforces role-scoped visibility for non-Director users.
     """
     query = db.query(SystemNotification).filter(SystemNotification.is_dismissed == False)
+    auth_user = getattr(getattr(request, "state", None), "user", None) if request else None
+    if isinstance(auth_user, dict) and auth_user.get("role") and auth_user.get("role") != "DIRECTOR":
+        query = query.filter(SystemNotification.target_role.in_([auth_user["role"], "ALL"]))
     if severity and severity != "ALL":
         query = query.filter(SystemNotification.severity == severity.upper())
     if target_role and target_role != "ALL":

@@ -7,9 +7,12 @@ interface SidebarProps {
   onSelectModule: (target: string) => void;
   isOpenMobile: boolean;
   onCloseMobile: () => void;
-  user?: {
+  user: {
     name: string;
+    title?: string;
     role: string;
+    department?: string | null;
+    avatar_url?: string | null;
   };
 }
 
@@ -19,7 +22,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectModule,
   isOpenMobile,
   onCloseMobile,
-  user = { name: 'Director Varadi Vijay', role: 'Sole Member • OPC' },
+  user,
 }) => {
   const operatingModules = navItems.filter((i) => i.category === 'Operating Modules');
   const dedicatedPortals = navItems.filter((i) => i.category === 'Dedicated Portals');
@@ -95,14 +98,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </nav>
 
         <div className="p-3.5 border-t border-slate-800 text-xs text-slate-400 flex items-center gap-3 bg-slate-950/60">
-          <img
-            src="/static/img/logo.png"
-            alt="Asperion"
-            className="w-8 h-8 rounded-full border border-cyan-500/30 object-contain bg-slate-900 p-0.5 shrink-0"
-          />
-          <div className="min-w-0">
-            <div className="text-slate-200 font-semibold truncate">{user.name}</div>
-            <div className="text-[10px] text-cyan-400 font-mono">{user.role}</div>
+          {user.avatar_url ? (
+            <img
+              src={user.avatar_url}
+              alt={user.name}
+              className="w-9 h-9 rounded-full border border-cyan-500/30 object-contain bg-slate-900 p-0.5 shrink-0"
+            />
+          ) : (
+            <div className="w-9 h-9 rounded-full border border-cyan-500/40 bg-blue-900/60 text-cyan-200 font-bold flex items-center justify-center shrink-0">
+              {(user.name || 'U').slice(0, 2).toUpperCase()}
+            </div>
+          )}
+          <div className="min-w-0 flex-1">
+            <div className="text-slate-100 font-semibold truncate">{user.name}</div>
+            {user.title && <div className="text-[10px] text-slate-400 truncate">{user.title}</div>}
+            <div className="text-[10px] text-cyan-400 font-mono truncate">
+              {user.role}{user.department ? ` • ${user.department}` : ''}
+            </div>
           </div>
         </div>
       </aside>

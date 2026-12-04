@@ -10,21 +10,27 @@ import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
+from sqlalchemy import text
 from app.config import settings
+from app.core.permissions import (
+    ALL_ACTIONS,
+    DATA_SCOPES,
+    LEVEL_DEFAULT_ACTIONS,
+    MODULE_PERMISSION_REGISTRY,
+    PERMISSION_LEVELS,
+    get_default_role_module_permissions,
+)
 
-# Canonical Role -> Authorized Modules Matrix
+# Canonical Role -> Authorized Modules Matrix (derived from centralized registry)
 ROLE_MODULES: Dict[str, List[str]] = {
     "DIRECTOR": ["all"],
-    "FINANCE_HEAD": ["dashboard", "finance", "finance-workbench", "procurement", "governance", "analytics", "vault"],
-    "HR_HEAD": ["dashboard", "hrms", "training", "governance", "internal-support", "teams", "sharepoint"],
-    "DELIVERY_HEAD": ["dashboard", "pmo", "sdlc", "crm", "strategy", "analytics", "teams", "sharepoint"],
-    "SOC_LEAD": [
-        "dashboard", "secops", "infrastructure", "guardrails",
-        "iso-standards", "crypto-tools", "operations", "itsm", "vault", "internal-support",
-    ],
-    "EMPLOYEE": ["portal-employee", "training", "sharepoint", "teams", "internal-support"],
-    "CLIENT": ["portal-client"],
-    "VENDOR": ["portal-vendor"],
+    "FINANCE_HEAD": sorted(get_default_role_module_permissions("FINANCE_HEAD").keys()),
+    "HR_HEAD": sorted(get_default_role_module_permissions("HR_HEAD").keys()),
+    "DELIVERY_HEAD": sorted(get_default_role_module_permissions("DELIVERY_HEAD").keys()),
+    "SOC_LEAD": sorted(get_default_role_module_permissions("SOC_LEAD").keys()),
+    "EMPLOYEE": sorted(get_default_role_module_permissions("EMPLOYEE").keys()),
+    "CLIENT": sorted(get_default_role_module_permissions("CLIENT").keys()),
+    "VENDOR": sorted(get_default_role_module_permissions("VENDOR").keys()),
 }
 
 ROLE_DEFAULT_MODULE: Dict[str, str] = {
@@ -55,6 +61,7 @@ API_PREFIX_MODULE_MAP: List[tuple[str, List[str]]] = [
     ("/api/v1/procurement/", ["procurement"]),
     ("/api/v1/guardrails/", ["guardrails"]),
     ("/api/v1/iso/", ["iso-standards"]),
+    ("/api/v1/iso-standards/", ["iso-standards"]),
     ("/api/v1/ai-cloud/", ["ai-cloud"]),
     ("/api/v1/agentic-ai/", ["agentic-ai"]),
     ("/api/v1/operations/", ["operations"]),
@@ -76,6 +83,11 @@ API_PREFIX_MODULE_MAP: List[tuple[str, List[str]]] = [
     ("/api/v1/portals/employee/", ["portal-employee"]),
     ("/api/v1/portals/client/", ["portal-client"]),
     ("/api/v1/portals/vendor/", ["portal-vendor"]),
+    ("/api/v1/developer-platform/secrets", ["admin-users"]),
+    ("/api/v1/developer-platform/tax-", ["finance", "admin-users"]),
+    ("/api/v1/developer-platform/", ["infrastructure", "sdlc", "admin-users"]),
+    ("/api/v1/system/health-status", ["secops", "itsm", "admin-users"]),
+    ("/api/v1/system/", ["admin-users"]),
 ]
 
 DEFAULT_SEED_USERS: List[Dict[str, Any]] = [
@@ -83,7 +95,6 @@ DEFAULT_SEED_USERS: List[Dict[str, Any]] = [
         "user_uid": "USR-DIR-001",
         "email": "director@asperion.in",
         "name": settings.FOUNDER_DIRECTOR,
-        "password": "Password123!",
         "role": "DIRECTOR",
         "title": "Sole Director & Founder",
         "department": "Executive Board",
@@ -93,7 +104,6 @@ DEFAULT_SEED_USERS: List[Dict[str, Any]] = [
         "user_uid": "USR-FIN-002",
         "email": "finance@asperion.in",
         "name": "Finance Head",
-        "password": "Password123!",
         "role": "FINANCE_HEAD",
         "title": "Head of Finance & Treasury",
         "department": "Finance & Accounts",
@@ -103,7 +113,6 @@ DEFAULT_SEED_USERS: List[Dict[str, Any]] = [
         "user_uid": "USR-HR-003",
         "email": "hr@asperion.in",
         "name": "People Operations Lead",
-        "password": "Password123!",
         "role": "HR_HEAD",
         "title": "Head of People & HR Operations",
         "department": "People & HR",
@@ -113,7 +122,6 @@ DEFAULT_SEED_USERS: List[Dict[str, Any]] = [
         "user_uid": "USR-DEL-004",
         "email": "delivery@asperion.in",
         "name": "PMO Delivery Lead",
-        "password": "Password123!",
         "role": "DELIVERY_HEAD",
         "title": "Delivery & PMO Lead",
         "department": "PMO & Engineering Delivery",
@@ -123,7 +131,6 @@ DEFAULT_SEED_USERS: List[Dict[str, Any]] = [
         "user_uid": "USR-SOC-005",
         "email": "soc@asperion.in",
         "name": "CISO / SOC Lead",
-        "password": "Password123!",
         "role": "SOC_LEAD",
         "title": "Lead Cyber Security & Incident Commander",
         "department": "Cybersecurity & SOC",
@@ -133,7 +140,6 @@ DEFAULT_SEED_USERS: List[Dict[str, Any]] = [
         "user_uid": "USR-EMP-001",
         "email": "employee@asperion.in",
         "name": "Arjun Sharma",
-        "password": "Password123!",
         "role": "EMPLOYEE",
         "title": "Lead Full-Stack Engineer (ADT-EMP-001)",
         "department": "Engineering",
@@ -143,7 +149,6 @@ DEFAULT_SEED_USERS: List[Dict[str, Any]] = [
         "user_uid": "USR-CLT-001",
         "email": "client@zenith.com",
         "name": "Vikram Seth (Zenith Global)",
-        "password": "Password123!",
         "role": "CLIENT",
         "title": "VP Engineering (Enterprise Client)",
         "department": "External Client",
@@ -153,7 +158,6 @@ DEFAULT_SEED_USERS: List[Dict[str, Any]] = [
         "user_uid": "USR-VND-001",
         "email": "vendor@nexuscables.in",
         "name": "Nexus Micro Systems",
-        "password": "Password123!",
         "role": "VENDOR",
         "title": "Authorized Hardware Supplier",
         "department": "External Vendor",
@@ -245,7 +249,66 @@ def decode_access_token(token: str) -> Optional[Dict[str, Any]]:
         return None
 
 
-def get_effective_modules(role: str, custom_modules_json: Optional[str] = None) -> List[str]:
+def get_effective_module_permissions(
+    role: str,
+    custom_modules_json: Optional[str] = None,
+    module_permissions_json: Optional[str] = None,
+    default_data_scope: Optional[str] = None,
+) -> Dict[str, Dict[str, Any]]:
+    perms = get_default_role_module_permissions(role)
+    if custom_modules_json and not module_permissions_json:
+        try:
+            parsed = json.loads(custom_modules_json)
+            if isinstance(parsed, list) and parsed:
+                perms = {}
+                for mid in parsed:
+                    mid_s = str(mid)
+                    if mid_s == "all":
+                        return get_default_role_module_permissions("DIRECTOR")
+                    perms[mid_s] = {
+                        "level": "EDIT",
+                        "actions": list(LEVEL_DEFAULT_ACTIONS["EDIT"]),
+                        "scope": default_data_scope or "ORGANIZATION",
+                    }
+        except Exception:
+            pass
+
+    if module_permissions_json:
+        try:
+            overrides = json.loads(module_permissions_json)
+            if isinstance(overrides, dict):
+                for mid, cfg in overrides.items():
+                    if not isinstance(cfg, dict):
+                        continue
+                    lvl = str(cfg.get("level", "NO_ACCESS")).upper()
+                    if lvl not in PERMISSION_LEVELS:
+                        lvl = "NO_ACCESS"
+                    if lvl == "NO_ACCESS":
+                        perms.pop(mid, None)
+                    else:
+                        raw_actions = cfg.get("actions")
+                        actions = (
+                            [str(a) for a in raw_actions if str(a) in ALL_ACTIONS]
+                            if isinstance(raw_actions, list)
+                            else list(LEVEL_DEFAULT_ACTIONS[lvl])
+                        )
+                        scope = str(cfg.get("scope") or default_data_scope or "ORGANIZATION").upper()
+                        if scope not in DATA_SCOPES:
+                            scope = "ORGANIZATION"
+                        perms[mid] = {"level": lvl, "actions": actions, "scope": scope}
+        except Exception:
+            pass
+    return perms
+
+
+def get_effective_modules(
+    role: str,
+    custom_modules_json: Optional[str] = None,
+    module_permissions_json: Optional[str] = None,
+) -> List[str]:
+    if module_permissions_json:
+        perms = get_effective_module_permissions(role, custom_modules_json, module_permissions_json)
+        return [mid for mid, cfg in perms.items() if cfg.get("level") != "NO_ACCESS"]
     if custom_modules_json:
         try:
             parsed = json.loads(custom_modules_json)
@@ -262,20 +325,74 @@ def is_module_allowed(modules: List[str], required_any: List[str]) -> bool:
     return any(req in modules for req in required_any)
 
 
-def seed_default_users(db_session) -> None:
+def is_action_allowed(
+    module_permissions: Dict[str, Dict[str, Any]],
+    required_any_modules: List[str],
+    required_action: str,
+) -> bool:
+    for mid in required_any_modules:
+        cfg = module_permissions.get(mid)
+        if not cfg or cfg.get("level") == "NO_ACCESS":
+            continue
+        if cfg.get("level") == "SUPER_ADMIN":
+            return True
+        if required_action in cfg.get("actions", []):
+            return True
+    return False
+
+
+def ensure_user_account_columns(db_session) -> None:
+    """Safely add new RBAC columns to existing user_accounts table without touching data."""
+    try:
+        cols = {
+            row[1]
+            for row in db_session.execute(text("PRAGMA table_info(user_accounts)")).fetchall()
+        }
+        alters = []
+        if "team" not in cols:
+            alters.append("ALTER TABLE user_accounts ADD COLUMN team VARCHAR(100)")
+        if "data_scope" not in cols:
+            alters.append("ALTER TABLE user_accounts ADD COLUMN data_scope VARCHAR(30) NOT NULL DEFAULT 'ORGANIZATION'")
+        if "avatar_url" not in cols:
+            alters.append("ALTER TABLE user_accounts ADD COLUMN avatar_url VARCHAR(255)")
+        if "module_permissions_json" not in cols:
+            alters.append("ALTER TABLE user_accounts ADD COLUMN module_permissions_json TEXT")
+        for stmt in alters:
+            db_session.execute(text(stmt))
+        if alters:
+            db_session.commit()
+    except Exception:
+        db_session.rollback()
+
+
+def seed_default_users(db_session, seed_password: Optional[str] = None) -> None:
+    import os
     from app.models.auth import UserAccount
+
+    ensure_user_account_columns(db_session)
+    is_prod = settings.ENVIRONMENT.lower() in {"production", "prod"}
+    resolved_pw = (seed_password or os.environ.get("ASPERION_SEED_PASSWORD") or "").strip()
+    if is_prod:
+        if not resolved_pw or len(resolved_pw) < 12 or resolved_pw == "Password123!":
+            return
+    elif not resolved_pw:
+        resolved_pw = secrets.token_urlsafe(16)
 
     for u in DEFAULT_SEED_USERS:
         existing = db_session.query(UserAccount).filter(UserAccount.email == u["email"]).first()
         if not existing:
+            default_scope = "GLOBAL" if u["role"] == "DIRECTOR" else ("OWN" if u["role"] == "EMPLOYEE" else "ORGANIZATION")
             acc = UserAccount(
                 user_uid=u["user_uid"],
                 email=u["email"],
                 name=u["name"],
-                password_hash=hash_password(u["password"]),
+                password_hash=hash_password(resolved_pw),
                 role=u["role"],
                 title=u["title"],
                 department=u["department"],
+                team=f"{u['department']} Core",
+                data_scope=default_scope,
+                avatar_url="/static/img/logo.png",
                 tenant_scope=u["tenant_scope"],
                 is_active=True,
                 token_version=1,

@@ -1,6 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 
+export interface ModulePermissionConfig {
+  level: string;
+  actions: string[];
+  scope: string;
+}
+
 export interface AuthUser {
   id: string;
   name: string;
@@ -8,8 +14,12 @@ export interface AuthUser {
   role: string;
   title: string;
   department?: string | null;
+  team?: string | null;
+  data_scope?: string;
+  avatar_url?: string | null;
   tenant_scope?: string | null;
   modules: string[];
+  module_permissions?: Record<string, ModulePermissionConfig>;
   default_module: string;
   impersonated_by?: string | null;
 }
@@ -24,6 +34,8 @@ interface AuthContextValue {
   logout: () => Promise<void>;
   impersonate: (targetEmail: string, reason?: string) => Promise<AuthUser>;
   canAccessModule: (target: string) => boolean;
+  hasPermission: (target: string, action?: string) => boolean;
+  getModuleScope: (target: string) => string;
   refreshProfile: () => Promise<void>;
 }
 
@@ -57,8 +69,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const clearSession = useCallback(() => {
     setStoredToken(null);
+    try {
+      localStorage.removeItem('asperion_active_persona');
+      sessionStorage.removeItem('alert_banner_dismissed');
+    } catch {
+      // Ignore storage errors
+    }
     setToken(null);
     setUser(null);
+    if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+      window.history.replaceState(null, '', '/');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
   }, []);
 
   // Global Axios request & 401 expiry interceptors
@@ -145,8 +167,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       role: data.role,
       title: data.title,
       department: data.department,
+      team: data.team,
+      data_scope: data.data_scope,
+      avatar_url: data.avatar_url,
       tenant_scope: data.tenant_scope,
       modules: Array.isArray(data.authorized_modules) ? data.authorized_modules : [],
+      module_permissions: data.module_permissions || {},
       default_module: data.default_module || 'dashboard',
       impersonated_by: data.impersonated_by || null,
     };
@@ -191,8 +217,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       role: data.role,
       title: data.title,
       department: data.department,
+      team: data.team,
+      data_scope: data.data_scope,
+      avatar_url: data.avatar_url,
       tenant_scope: data.tenant_scope,
       modules: Array.isArray(data.authorized_modules) ? data.authorized_modules : [],
+      module_permissions: data.module_permissions || {},
       default_module: data.default_module || 'dashboard',
       impersonated_by: data.impersonated_by || null,
     };
@@ -203,9 +233,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const canAccessModule = useCallback(
     (target: string): boolean => {
       if (!user) return false;
+      const perm = user.module_permissions?.[target];
+      if (perm) {
+        return perm.level !== 'NO_ACCESS';
+      }
       const mods = user.modules || [];
       if (mods.includes('all')) return true;
       return mods.includes(target);
+    },
+    [user]
+  );
+
+  const hasPermission = useCallback(
+    (target: string, action = 'view'): boolean => {
+      if (!user) return false;
+      if (user.role === 'DIRECTOR') return true;
+      const perm = user.module_permissions?.[target];
+      if (!perm || perm.level === 'NO_ACCESS') return false;
+      if (perm.level === 'SUPER_ADMIN') return true;
+      return Array.isArray(perm.actions) ? perm.actions.includes(action) : false;
+    },
+    [user]
+  );
+
+  const getModuleScope = useCallback(
+    (target: string): string => {
+      if (!user) return 'OWN';
+      return user.module_permissions?.[target]?.scope || user.data_scope || 'ORGANIZATION';
     },
     [user]
   );
@@ -221,9 +275,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       logout,
       impersonate,
       canAccessModule,
+      hasPermission,
+      getModuleScope,
       refreshProfile,
     }),
-    [user, token, loading, login, logout, impersonate, canAccessModule, refreshProfile]
+    [user, token, loading, login, logout, impersonate, canAccessModule, hasPermission, getModuleScope, refreshProfile]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

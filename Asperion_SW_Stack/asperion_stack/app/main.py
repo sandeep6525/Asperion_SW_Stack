@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pathlib import Path
 
 from app.config import settings
-from app.core.security import API_PREFIX_MODULE_MAP, is_module_allowed
+from app.core.security import API_PREFIX_MODULE_MAP, is_action_allowed, is_module_allowed
 from app.database import SessionLocal, engine, Base
 from app.seed_data import seed_database
 
@@ -57,13 +57,13 @@ app = FastAPI(
     redoc_url="/redoc"
 )
 
-# CORS Middleware
+# CORS Middleware (explicit allowlist; never '*' with credentials)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.get_cors_origins(),
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Requested-With"],
 )
 
 PUBLIC_API_PATHS = {
@@ -93,14 +93,57 @@ async def rbac_auth_middleware(request: Request, call_next):
 
     request.state.user = user
     modules = user.get("modules", [])
+    module_permissions = user.get("module_permissions", {})
+
+    def _infer_required_action(method: str, req_path: str) -> str:
+        m = method.upper()
+        lp = req_path.lower()
+        if m in ("GET", "HEAD"):
+            if "/export" in lp or lp.endswith(".csv"):
+                return "export"
+            if "/download" in lp or "/docx" in lp:
+                return "download"
+            return "view"
+        if m == "DELETE":
+            return "delete"
+        if m in ("PUT", "PATCH"):
+            if "/approve" in lp or "/signoff" in lp:
+                return "approve"
+            if "/reject" in lp:
+                return "reject"
+            return "edit"
+        # POST
+        if "/approve" in lp or "/signoff" in lp or "/promote" in lp:
+            return "approve"
+        if "/reject" in lp:
+            return "reject"
+        if "/submit" in lp:
+            return "submit"
+        return "create"
+
+    req_action = _infer_required_action(request.method, path)
+    matched_prefix = False
     for prefix, required in API_PREFIX_MODULE_MAP:
         if path.startswith(prefix):
+            matched_prefix = True
             if not is_module_allowed(modules, required):
                 return JSONResponse(
                     status_code=403,
                     content={"detail": f"Role '{user.get('role')}' is not authorized to access {prefix}."},
                 )
+            if module_permissions and not is_action_allowed(module_permissions, required, req_action):
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": f"Permission '{req_action}' is denied on {prefix} for role '{user.get('role')}'."},
+                )
             break
+
+    # Deny-by-default for any unmapped /api/v1/* non-auth endpoint
+    if not matched_prefix and not path.startswith(f"{settings.API_V1_STR}/auth"):
+        return JSONResponse(
+            status_code=403,
+            content={"detail": f"Access denied: endpoint '{path}' is not registered in the RBAC permission registry."},
+        )
 
     return await call_next(request)
 

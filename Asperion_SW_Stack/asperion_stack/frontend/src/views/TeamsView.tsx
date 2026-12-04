@@ -167,6 +167,8 @@ export const TeamsView: React.FC<TeamsViewProps> = ({ persona = 'director@asperi
       if (res?.data && Array.isArray(res.data)) {
         setMessages(res.data);
         if (autoScroll) {
+          axios.post(`/api/v1/communications/channels/${channelId}/read`).catch(() => {});
+          setChannels((prev) => prev.map((c) => (c.id === channelId ? { ...c, unread_count: 0 } : c)));
           setTimeout(() => {
             messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
           }, 100);
@@ -365,6 +367,50 @@ export const TeamsView: React.FC<TeamsViewProps> = ({ persona = 'director@asperi
       }
     } catch (e) {
       console.error('Error toggling pin:', e);
+    }
+  };
+
+  // Edit Message
+  const handleEditMessage = async (messageId: number, currentContent: string) => {
+    const updated = window.prompt('Edit message:', currentContent);
+    if (updated === null || !updated.trim() || updated.trim() === currentContent) return;
+    try {
+      const res = await axios.patch(`/api/v1/communications/messages/${messageId}`, { content: updated.trim() });
+      if (res?.data) {
+        setMessages((prev) => prev.map((m) => (m.id === messageId ? res.data : m)));
+      }
+    } catch (err: any) {
+      setErrorBanner('Failed to edit message: ' + (err.response?.data?.detail || err.message));
+    }
+  };
+
+  // Delete Message
+  const handleDeleteMessage = async (messageId: number) => {
+    try {
+      await axios.delete(`/api/v1/communications/messages/${messageId}`);
+      setMessages((prev) =>
+        prev.map((m) => (m.id === messageId ? { ...m, is_deleted: true, content: '[Message deleted]' } : m))
+      );
+    } catch (err: any) {
+      setErrorBanner('Failed to delete message: ' + (err.response?.data?.detail || err.message));
+    }
+  };
+
+  // Upload File Attachment
+  const handleUploadAttachment = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !activeChannel?.id) return;
+    const formData = new FormData();
+    formData.append('file', file);
+    try {
+      await axios.post(`/api/v1/communications/channels/${activeChannel.id}/attachments`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      await fetchMessages(activeChannel.id, true);
+    } catch (err: any) {
+      setErrorBanner('File upload failed: ' + (err.response?.data?.detail || err.message));
+    } finally {
+      e.target.value = '';
     }
   };
 
@@ -850,12 +896,35 @@ export const TeamsView: React.FC<TeamsViewProps> = ({ persona = 'director@asperi
                             >
                               <i className="fa-solid fa-thumbtack text-xs"></i>
                             </button>
+                            {!m.is_deleted &&
+                              (m.sender_email?.toLowerCase() === currentUser.email?.toLowerCase() ||
+                                currentUser.role === 'DIRECTOR') && (
+                                <>
+                                  <button
+                                    onClick={() => handleEditMessage(m.id, m.content)}
+                                    className="text-slate-400 hover:text-indigo-600 px-1"
+                                    title="Edit Message"
+                                  >
+                                    <i className="fa-solid fa-pen text-[11px]"></i>
+                                  </button>
+                                  <button
+                                    onClick={() => handleDeleteMessage(m.id)}
+                                    className="text-slate-400 hover:text-rose-600 px-1"
+                                    title="Delete Message"
+                                  >
+                                    <i className="fa-solid fa-trash text-[11px]"></i>
+                                  </button>
+                                </>
+                              )}
                           </div>
                         </div>
 
                         {/* Content text */}
                         <div className="text-xs text-slate-800 mt-1 leading-relaxed whitespace-pre-line">
                           {m.content}
+                          {m.is_edited && !m.is_deleted && (
+                            <span className="ml-1.5 text-[10px] text-slate-400 italic">(edited)</span>
+                          )}
                         </div>
 
                         {/* Embed document card */}
@@ -962,6 +1031,14 @@ export const TeamsView: React.FC<TeamsViewProps> = ({ persona = 'director@asperi
                         </option>
                       ))}
                     </select>
+                    <label
+                      className="cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-200 text-[11px] font-medium text-slate-700"
+                      title="Upload File (PDF, PNG, JPG, TXT, CSV, DOCX, XLSX, MD up to 5MB)"
+                    >
+                      <i className="fa-solid fa-cloud-arrow-up text-indigo-600 text-[11px]"></i>
+                      <span>Upload File</span>
+                      <input type="file" className="hidden" onChange={handleUploadAttachment} />
+                    </label>
                   </div>
                   <div className="hidden sm:flex items-center gap-1.5">
                     <span className="text-[10px] text-slate-400 font-mono">

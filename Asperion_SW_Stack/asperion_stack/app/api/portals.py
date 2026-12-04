@@ -567,9 +567,10 @@ def portal_raise_ticket(req: PortalRaiseTicketRequest, request: Request = None, 
 
 
 @router.get("/employee/id-card-html", response_class=HTMLResponse)
-def get_employee_id_card_html(emp_code: str = "ADT-EMP-001", db: Session = Depends(get_db)):
+def get_employee_id_card_html(emp_code: str = "ADT-EMP-001", request: Request = None, db: Session = Depends(get_db)):
+    emp_code = _enforce_employee_scope(request, emp_code) or emp_code
     emp = db.query(Employee).filter(Employee.emp_code == emp_code).first()
-    if not emp:
+    if not emp and str((_get_request_user(request) or {}).get("role", "")).upper() != "EMPLOYEE":
         emp = db.query(Employee).first()
     if not emp:
         raise HTTPException(status_code=404, detail="Employee not found")
@@ -908,10 +909,11 @@ def get_client_portal_data(client_name: str = "Zenith Global Corp", request: Req
 
 
 @router.post("/client/tickets", status_code=201)
-def create_client_ticket(req: ClientTicketCreateRequest, db: Session = Depends(get_db)):
+def create_client_ticket(req: ClientTicketCreateRequest, request: Request = None, db: Session = Depends(get_db)):
     """
     Submits an official client SLA support ticket with automatic SLA deadline calculation.
     """
+    scoped_client = _enforce_client_scope(request, req.client_name) or req.client_name
     sla_map = {
         "P1-Critical": 1.0,
         "P2-High": 4.0,
@@ -924,7 +926,7 @@ def create_client_ticket(req: ClientTicketCreateRequest, db: Session = Depends(g
 
     ticket = SupportTicket(
         ticket_number=ticket_num,
-        client_name=req.client_name,
+        client_name=scoped_client,
         contact_email=req.contact_email,
         subject=req.subject,
         description=req.description,
@@ -954,13 +956,15 @@ def create_client_ticket(req: ClientTicketCreateRequest, db: Session = Depends(g
 
 
 @router.post("/client/milestones/{milestone_id}/signoff")
-def signoff_client_milestone(milestone_id: int, req: ClientMilestoneSignoffRequest, db: Session = Depends(get_db)):
+def signoff_client_milestone(milestone_id: int, req: ClientMilestoneSignoffRequest, request: Request = None, db: Session = Depends(get_db)):
     """
     Submits formal client UAT acceptance sign-off for a project milestone deliverable.
     """
     milestone = db.query(ProjectMilestone).filter(ProjectMilestone.id == milestone_id).first()
     if not milestone:
         raise HTTPException(status_code=404, detail="Project milestone not found.")
+    if milestone.project:
+        _enforce_client_scope(request, milestone.project.client_name)
     if milestone.status in ["Client Approved", "Billed", "Approved"]:
         raise HTTPException(status_code=400, detail=f"Milestone '{milestone.milestone_name}' is already signed off ({milestone.status}).")
 
@@ -985,13 +989,15 @@ def signoff_client_milestone(milestone_id: int, req: ClientMilestoneSignoffReque
 
 
 @router.post("/client/change-requests/{cr_id}/review")
-def review_client_change_request(cr_id: int, req: ClientChangeRequestReview, db: Session = Depends(get_db)):
+def review_client_change_request(cr_id: int, req: ClientChangeRequestReview, request: Request = None, db: Session = Depends(get_db)):
     """
     Records formal client review, approval, or rejection of a project change request (CR).
     """
     cr = db.query(ChangeRequest).filter(ChangeRequest.id == cr_id).first()
     if not cr:
         raise HTTPException(status_code=404, detail="Change request not found.")
+    if cr.project:
+        _enforce_client_scope(request, cr.project.client_name)
     if cr.status in ["Client Approved", "Rejected"]:
         raise HTTPException(status_code=400, detail=f"Change request {cr.cr_number} is already '{cr.status}'.")
 
@@ -1020,13 +1026,14 @@ def review_client_change_request(cr_id: int, req: ClientChangeRequestReview, db:
 
 
 @router.post("/client/invoices/{invoice_id}/record-payment")
-def record_client_invoice_payment(invoice_id: int, req: ClientPaymentRecordRequest, db: Session = Depends(get_db)):
+def record_client_invoice_payment(invoice_id: int, req: ClientPaymentRecordRequest, request: Request = None, db: Session = Depends(get_db)):
     """
     Records a wire transfer / NEFT / RTGS payment against an outstanding commercial B2B invoice.
     """
     inv = db.query(Invoice).filter(Invoice.id == invoice_id).first()
     if not inv:
         raise HTTPException(status_code=404, detail="Commercial invoice not found.")
+    _enforce_client_scope(request, inv.customer_name)
 
     inv.amount_received = (inv.amount_received or 0.0) + req.amount_inr
     inv.outstanding_balance = max(0.0, (inv.total_invoice_value or 0.0) - inv.amount_received)
@@ -1049,7 +1056,7 @@ def record_client_invoice_payment(invoice_id: int, req: ClientPaymentRecordReque
 
 
 @router.get("/client/invoices/{invoice_id}/html", response_class=HTMLResponse)
-def get_client_invoice_html(invoice_id: int, db: Session = Depends(get_db)):
+def get_client_invoice_html(invoice_id: int, request: Request = None, db: Session = Depends(get_db)):
     """
     Generates a formal, printable B2B Tax Invoice document with Asperion corporate seal,
     GSTIN compliance, itemized SAC 998314 billing, and Director Varadi Vijay signature.
@@ -1057,6 +1064,7 @@ def get_client_invoice_html(invoice_id: int, db: Session = Depends(get_db)):
     inv = db.query(Invoice).filter(Invoice.id == invoice_id).first()
     if not inv:
         raise HTTPException(status_code=404, detail="Invoice not found.")
+    _enforce_client_scope(request, inv.customer_name)
 
     cgst_rate = "9.0%" if inv.cgst_amount and inv.cgst_amount > 0 else "0.0%"
     sgst_rate = "9.0%" if inv.sgst_amount and inv.sgst_amount > 0 else "0.0%"
@@ -1344,16 +1352,16 @@ def get_client_invoice_html(invoice_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/client/statement-of-account", response_class=HTMLResponse)
-def get_client_statement_of_account_html(client_name: str = "Zenith Global Corp", db: Session = Depends(get_db)):
+def get_client_statement_of_account_html(client_name: str = "Zenith Global Corp", request: Request = None, db: Session = Depends(get_db)):
     """
     Generates a formal, printable Statement of Account (SOA) showing the ledger
     of all billed invoices, payments received, and running outstanding balances.
     """
-    clean_name = client_name.strip()
+    clean_name = (_enforce_client_scope(request, client_name) or client_name).strip()
     search_prefix = clean_name[:6]
 
     invoices = db.query(Invoice).filter(Invoice.customer_name.ilike(f"%{search_prefix}%")).order_by(Invoice.invoice_date.asc()).all()
-    if not invoices:
+    if not invoices and str((_get_request_user(request) or {}).get("role", "")).upper() != "CLIENT":
         invoices = db.query(Invoice).order_by(Invoice.invoice_date.asc()).limit(10).all()
 
     total_billed = sum(i.total_invoice_value for i in invoices if i.total_invoice_value)
@@ -1866,8 +1874,10 @@ def get_vendor_portal_data(
 @router.post("/vendor/inward-grn")
 def create_portal_inward_grn(
     grn_in: PortalInwardGRNCreate,
+    request: Request = None,
     db: Session = Depends(get_db)
 ) -> Dict[str, Any]:
+    _enforce_vendor_scope(request, grn_in.vendor_id, None, db)
     vendor = db.query(Vendor).filter(Vendor.id == grn_in.vendor_id).first()
     if not vendor:
         raise HTTPException(status_code=404, detail="Vendor record not found")
@@ -1944,8 +1954,10 @@ def create_portal_inward_grn(
 @router.post("/vendor/ap-bill")
 def submit_portal_vendor_bill(
     bill_in: PortalVendorBillSubmit,
+    request: Request = None,
     db: Session = Depends(get_db)
 ) -> Dict[str, Any]:
+    _enforce_vendor_scope(request, None, bill_in.vendor_name, db)
     vendor = db.query(Vendor).filter(Vendor.vendor_name == bill_in.vendor_name).first()
     
     # Statutory Chapter XVII-B TDS calculation
@@ -2022,8 +2034,10 @@ def submit_portal_vendor_bill(
 @router.post("/vendor/rfx-bid")
 def submit_portal_rfx_bid(
     bid_in: PortalRFXBidSubmit,
+    request: Request = None,
     db: Session = Depends(get_db)
 ) -> Dict[str, Any]:
+    _enforce_vendor_scope(request, bid_in.vendor_id, None, db)
     ev = db.query(StrategicSourcingEvent).filter(StrategicSourcingEvent.id == bid_in.event_id).first()
     if not ev:
         raise HTTPException(status_code=404, detail="Sourcing event not found")
@@ -2082,10 +2096,11 @@ def submit_portal_rfx_bid(
 # 7. OFFICIAL PURCHASE ORDER (PO) PRINTABLE HTML DOCUMENT
 # ==============================================================================
 
-def render_purchase_order_html(po_number: str, db: Session) -> HTMLResponse:
+def render_purchase_order_html(po_number: str, db: Session, request: Optional[Request] = None) -> HTMLResponse:
     po = db.query(PurchaseOrder).filter(PurchaseOrder.po_number == po_number).first()
     if not po:
         raise HTTPException(status_code=404, detail="Purchase Order not found")
+    _enforce_vendor_scope(request, po.vendor_id, po.vendor_name, db)
 
     vendor = db.query(Vendor).filter(
         (Vendor.id == po.vendor_id) | (Vendor.vendor_name == po.vendor_name)
@@ -2253,13 +2268,13 @@ def render_purchase_order_html(po_number: str, db: Session) -> HTMLResponse:
 
 
 @router.get("/vendor/po/document", response_class=HTMLResponse)
-def get_purchase_order_document_by_query(po_number: str = Query(...), db: Session = Depends(get_db)):
-    return render_purchase_order_html(po_number, db)
+def get_purchase_order_document_by_query(po_number: str = Query(...), request: Request = None, db: Session = Depends(get_db)):
+    return render_purchase_order_html(po_number, db, request=request)
 
 
 @router.get("/vendor/po/{po_number:path}", response_class=HTMLResponse)
-def get_purchase_order_document_by_path(po_number: str, db: Session = Depends(get_db)):
-    return render_purchase_order_html(po_number, db)
+def get_purchase_order_document_by_path(po_number: str, request: Request = None, db: Session = Depends(get_db)):
+    return render_purchase_order_html(po_number, db, request=request)
 
 # Alias for testing and callers
 get_purchase_order_html = render_purchase_order_html
@@ -2271,12 +2286,13 @@ get_purchase_order_html = render_purchase_order_html
 # ==============================================================================
 
 @router.get("/vendor/grn/{grn_number}/html", response_class=HTMLResponse)
-def get_goods_received_note_html(grn_number: str, db: Session = Depends(get_db)):
+def get_goods_received_note_html(grn_number: str, request: Request = None, db: Session = Depends(get_db)):
     grn = db.query(GoodsReceivedNote).filter(GoodsReceivedNote.grn_number == grn_number).first()
     if not grn:
         raise HTTPException(status_code=404, detail="Goods Received Note not found")
 
     vendor = db.query(Vendor).filter(Vendor.id == grn.vendor_id).first()
+    _enforce_vendor_scope(request, grn.vendor_id, vendor.vendor_name if vendor else None, db)
     po = db.query(PurchaseOrder).filter(PurchaseOrder.po_number == grn.po_reference).first()
 
     status_color = "#059669" if grn.inspection_status == "Accepted" else ("#d97706" if grn.inspection_status == "Partial Rejection" else "#dc2626")

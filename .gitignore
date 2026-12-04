@@ -10,6 +10,10 @@ backups/
 # Environment & Secrets
 .env
 .env.*
+!.env.example
+
+# User Uploads & Chat Attachments
+uploads/
 
 # Virtual Environments & Dependencies
 venv/

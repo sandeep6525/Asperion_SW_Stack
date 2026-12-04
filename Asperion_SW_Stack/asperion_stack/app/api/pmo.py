@@ -3,7 +3,7 @@ Asperion Enterprise OS - Comprehensive PMO & Delivery Operations API
 """
 from datetime import date, datetime
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -46,7 +46,7 @@ from app.schemas.pmo import (
 
 router = APIRouter(prefix="/pmo", tags=["PMO & Delivery Operations"])
 
-PMO_MANAGER_ROLES = {"director", "founder", "pmo", "ciso", "admin", "executive", "engineering"}
+PMO_MANAGER_ROLES = {"director", "founder", "pmo", "delivery_head", "ciso", "soc_lead", "admin", "executive", "engineering"}
 VALID_TASK_STATUSES = {"To Do", "In Progress", "Review", "Done"}
 
 
@@ -72,7 +72,11 @@ def _ensure_pmo_tables() -> None:
 _ensure_pmo_tables()
 
 
-def _resolve_actor(x_user_email: Optional[str] = Header(default=None, alias="X-User-Email")) -> dict:
+def _resolve_actor(request: Request, x_user_email: Optional[str] = Header(default=None, alias="X-User-Email")) -> dict:
+    req_user = getattr(request.state, "user", None) if request is not None else None
+    if isinstance(req_user, dict) and req_user.get("email"):
+        role = str(req_user.get("role", "")).upper()
+        return {**req_user, "is_internal": role not in {"CLIENT", "VENDOR"}}
     email = (x_user_email or "").strip().lower()
     if not email or email in ("varadi.vijay@asperion.in", "director@asperion.in", "admin@asperion.in"):
         return {"email": email or "varadi.vijay@asperion.in", "name": "Varadi Vijay", "role": "Director", "is_internal": True}

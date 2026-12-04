@@ -2,7 +2,7 @@
 Asperion Enterprise OS - Internal Communication System (Teams, Enterprise Chat & Virtual Huddles)
 Enterprise-grade messaging, channels, direct messages, document embeds, Sentinel AI Bot, and virtual huddles.
 """
-from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, UniqueConstraint
 from datetime import datetime
 from app.database import Base
 
@@ -51,6 +51,8 @@ class ChatMessage(Base):
     
     parent_id = Column(Integer, nullable=True) # For threaded replies
     is_pinned = Column(Boolean, default=False)
+    is_edited = Column(Boolean, default=False)
+    is_deleted = Column(Boolean, default=False)
     reactions_json = Column(Text, default="{}") # e.g. {"👍": ["Varadi Vijay", "Siddharth"], "🚀": ["Arun"]}
     
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -92,3 +94,39 @@ class VirtualHuddleSession(Base):
     participants_json = Column(Text, default="[]") # JSON list of participant names & mic/cam status
     created_at = Column(DateTime, default=datetime.utcnow)
     ended_at = Column(DateTime, nullable=True)
+
+
+class ChannelMember(Base):
+    """
+    Membership & read-receipt state for channels and direct messages.
+    Enforces access control on PRIVATE_CHANNEL and DIRECT_MESSAGE channels.
+    """
+    __tablename__ = "channel_members"
+    __table_args__ = (UniqueConstraint("channel_id", "user_email", name="uq_channel_member_email"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    channel_id = Column(Integer, ForeignKey("chat_channels.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_email = Column(String(120), nullable=False, index=True)
+    user_name = Column(String(120), nullable=False)
+    role = Column(String(20), default="MEMBER")  # ADMIN, MEMBER
+    last_read_message_id = Column(Integer, default=0)
+    last_read_at = Column(DateTime, nullable=True)
+    joined_at = Column(DateTime, default=datetime.utcnow)
+
+
+class ChatAttachment(Base):
+    """
+    Secure file attachment metadata linked to channels and messages.
+    """
+    __tablename__ = "chat_attachments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    channel_id = Column(Integer, ForeignKey("chat_channels.id", ondelete="CASCADE"), nullable=False, index=True)
+    message_id = Column(Integer, ForeignKey("chat_messages.id", ondelete="SET NULL"), nullable=True, index=True)
+    uploader_email = Column(String(120), nullable=False, index=True)
+    original_filename = Column(String(255), nullable=False)
+    stored_filename = Column(String(255), unique=True, nullable=False)
+    content_type = Column(String(120), nullable=False)
+    size_bytes = Column(Integer, nullable=False)
+    sha256_hash = Column(String(64), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)

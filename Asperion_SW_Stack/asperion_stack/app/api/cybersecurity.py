@@ -4,7 +4,7 @@ Asperion Enterprise OS - Comprehensive Cybersecurity, Incident Management & CERT
 import re
 from datetime import datetime, timedelta
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import text
@@ -46,7 +46,7 @@ from app.schemas.cybersecurity import (
 
 router = APIRouter(prefix="/cybersecurity", tags=["Cybersecurity & SOC Incident Response"])
 
-SECOPS_MANAGER_ROLES = {"director", "founder", "ciso", "admin", "pmo", "executive"}
+SECOPS_MANAGER_ROLES = {"director", "founder", "ciso", "soc_lead", "admin", "pmo", "delivery_head", "executive"}
 IPV4_RE = re.compile(r"^(?:\d{1,3}\.){3}\d{1,3}$")
 DOMAIN_RE = re.compile(r"^(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}$")
 HASH_RE = re.compile(r"^[a-fA-F0-9]{32,128}$")
@@ -88,7 +88,11 @@ def _ensure_secops_tables() -> None:
 _ensure_secops_tables()
 
 
-def _resolve_actor(x_user_email: Optional[str] = Header(default=None, alias="X-User-Email")) -> dict:
+def _resolve_actor(request: Request, x_user_email: Optional[str] = Header(default=None, alias="X-User-Email")) -> dict:
+    req_user = getattr(request.state, "user", None) if request is not None else None
+    if isinstance(req_user, dict) and req_user.get("email"):
+        role = str(req_user.get("role", "")).upper()
+        return {**req_user, "is_internal": role not in {"CLIENT", "VENDOR"}}
     email = (x_user_email or "").strip().lower()
     if not email or email in ("varadi.vijay@asperion.in", "director@asperion.in", "admin@asperion.in"):
         return {"email": email or "varadi.vijay@asperion.in", "name": "Varadi Vijay", "role": "Director", "is_internal": True}

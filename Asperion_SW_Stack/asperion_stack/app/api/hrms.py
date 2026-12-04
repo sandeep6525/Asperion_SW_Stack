@@ -2,16 +2,18 @@
 Asperion Enterprise OS - Comprehensive HRMS & Payroll API
 """
 import re
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, StreamingResponse
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 from typing import List, Optional, Dict, Any
 from datetime import date, datetime, timedelta
 from pydantic import BaseModel
-from app.database import get_db
+from app.database import get_db, engine, Base
+from app.models.auth import UserAccount
 from app.models.hrms import (
     Candidate, Employee, SalaryStructure, PayrollRecord, HRLetter, SeparationClearance,
-    LeaveRecord, POSHCase
+    LeaveRecord, POSHCase, Department, Designation, Team, TeamMember, EmployeeActivityLog
 )
 from app.models.attendance import GeofenceZone
 from app.schemas.hrms import (
@@ -717,6 +719,531 @@ def initiate_separation(payload: SeparationClearanceCreate, db: Session = Depend
     db.refresh(sep)
     return sep
 
+
+# ==============================================================================
+# PHASE 4: DEPARTMENT, DESIGNATION, TEAM & EMPLOYEE LIFECYCLE MANAGEMENT
+# ==============================================================================
+
+def _actor_email(request: Request = None) -> str:
+    user = getattr(getattr(request, "state", None), "user", None) if request else None
+    if isinstance(user, dict) and user.get("email"):
+        return user["email"]
+    return "hr@asperion.in"
+
+
+def _log_emp_activity(
+    db: Session,
+    employee_id: int,
+    action: str,
+    actor_email: str,
+    details: str,
+    previous_value: Optional[str] = None,
+    new_value: Optional[str] = None,
+):
+    db.add(
+        EmployeeActivityLog(
+            employee_id=employee_id,
+            action=action,
+            actor_email=actor_email,
+            details=details,
+            previous_value=previous_value,
+            new_value=new_value,
+        )
+    )
+
+
+class DepartmentCreate(BaseModel):
+    code: str
+    name: str
+    head_employee_id: Optional[int] = None
+    head_name: Optional[str] = None
+    description: Optional[str] = None
+
+
+class DepartmentUpdate(BaseModel):
+    name: Optional[str] = None
+    head_employee_id: Optional[int] = None
+    head_name: Optional[str] = None
+    description: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+class DesignationCreate(BaseModel):
+    code: str
+    title: str
+    department_name: Optional[str] = None
+    grade_level: str = "L2"
+
+
+class TeamCreate(BaseModel):
+    code: str
+    name: str
+    department_id: Optional[int] = None
+    department_name: str
+    leader_employee_id: Optional[int] = None
+    description: Optional[str] = None
+
+
+class TeamUpdate(BaseModel):
+    name: Optional[str] = None
+    department_name: Optional[str] = None
+    leader_employee_id: Optional[int] = None
+    description: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+class TeamMemberAdd(BaseModel):
+    employee_id: int
+    member_role: str = "MEMBER"  # LEADER or MEMBER
+
+
+class EmployeeTransferRequest(BaseModel):
+    department: str
+    designation: Optional[str] = None
+    reporting_manager: Optional[str] = None
+    work_location: Optional[str] = None
+    reason: Optional[str] = None
+
+
+class EmployeeDeactivateRequest(BaseModel):
+    reason: Optional[str] = "Separated / Deactivated by HR"
+    status: str = "Separated"
+
+
+@router.get("/employees/search", response_model=List[EmployeeOut])
+def search_employees(
+    q: Optional[str] = Query(None),
+    department: Optional[str] = Query(None),
+    designation: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    query = db.query(Employee)
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        query = query.filter(
+            or_(
+                Employee.full_name.ilike(like),
+                Employee.emp_code.ilike(like),
+                Employee.official_email.ilike(like),
+                Employee.designation.ilike(like),
+            )
+        )
+    if department and department != "ALL":
+        query = query.filter(Employee.department == department)
+    if designation and designation != "ALL":
+        query = query.filter(Employee.designation == designation)
+    if status and status != "ALL":
+        query = query.filter(Employee.employment_status == status)
+    return query.order_by(Employee.emp_code.asc()).all()
+
+
+@router.post("/employees/{employee_id}/transfer")
+def transfer_employee(
+    employee_id: int,
+    req: EmployeeTransferRequest,
+    request: Request = None,
+    db: Session = Depends(get_db),
+):
+    emp = db.query(Employee).filter(Employee.id == employee_id).first()
+    if not emp:
+        raise HTTPException(status_code=404, detail="Employee not found")
+
+    prev = f"dept={emp.department}, desig={emp.designation}, mgr={emp.reporting_manager}, loc={emp.work_location}"
+    emp.department = req.department.strip()
+    if req.designation:
+        emp.designation = req.designation.strip()
+    if req.reporting_manager:
+        emp.reporting_manager = req.reporting_manager.strip()
+    if req.work_location:
+        emp.work_location = req.work_location.strip()
+    new_val = f"dept={emp.department}, desig={emp.designation}, mgr={emp.reporting_manager}, loc={emp.work_location}"
+
+    # Sync UserAccount department/title if linked by email
+    u = db.query(UserAccount).filter(UserAccount.email == emp.official_email.lower()).first()
+    if u:
+        u.department = emp.department
+        u.title = emp.designation
+
+    _log_emp_activity(
+        db,
+        emp.id,
+        "TRANSFERRED",
+        _actor_email(request),
+        req.reason or f"Transferred to {emp.department} ({emp.designation})",
+        previous_value=prev,
+        new_value=new_val,
+    )
+    db.commit()
+    db.refresh(emp)
+    return {"status": "transferred", "employee_id": emp.id, "department": emp.department, "designation": emp.designation}
+
+
+@router.post("/employees/{employee_id}/deactivate")
+def deactivate_employee(
+    employee_id: int,
+    req: EmployeeDeactivateRequest,
+    request: Request = None,
+    db: Session = Depends(get_db),
+):
+    emp = db.query(Employee).filter(Employee.id == employee_id).first()
+    if not emp:
+        raise HTTPException(status_code=404, detail="Employee not found")
+
+    prev_status = emp.employment_status
+    emp.employment_status = req.status or "Separated"
+
+    # Also deactivate login account & invalidate active JWTs if present
+    u = db.query(UserAccount).filter(UserAccount.email == emp.official_email.lower()).first()
+    if u:
+        u.is_active = False
+        u.token_version += 1
+
+    _log_emp_activity(
+        db,
+        emp.id,
+        "DEACTIVATED",
+        _actor_email(request),
+        req.reason or "Employee deactivated",
+        previous_value=prev_status,
+        new_value=emp.employment_status,
+    )
+    db.commit()
+    return {"status": "deactivated", "employee_id": emp.id, "employment_status": emp.employment_status}
+
+
+@router.get("/employees/{employee_id}/activity")
+def get_employee_activity(employee_id: int, db: Session = Depends(get_db)):
+    emp = db.query(Employee).filter(Employee.id == employee_id).first()
+    if not emp:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    logs = (
+        db.query(EmployeeActivityLog)
+        .filter(EmployeeActivityLog.employee_id == employee_id)
+        .order_by(EmployeeActivityLog.id.desc())
+        .all()
+    )
+    return [
+        {
+            "id": l.id,
+            "action": l.action,
+            "actor_email": l.actor_email,
+            "details": l.details,
+            "previous_value": l.previous_value,
+            "new_value": l.new_value,
+            "created_at": l.created_at.isoformat() if l.created_at else None,
+        }
+        for l in logs
+    ]
+
+
+@router.get("/departments")
+def list_departments(db: Session = Depends(get_db)):
+    Base.metadata.create_all(bind=db.get_bind())
+    depts = db.query(Department).order_by(Department.name.asc()).all()
+    return [
+        {
+            "id": d.id,
+            "code": d.code,
+            "name": d.name,
+            "head_employee_id": d.head_employee_id,
+            "head_name": d.head_name,
+            "description": d.description,
+            "is_active": d.is_active,
+        }
+        for d in depts
+    ]
+
+
+@router.post("/departments", status_code=201)
+def create_department(body: DepartmentCreate, db: Session = Depends(get_db)):
+    Base.metadata.create_all(bind=db.get_bind())
+    code = body.code.strip().upper()
+    name = body.name.strip()
+    if db.query(Department).filter(or_(Department.code == code, Department.name == name)).first():
+        raise HTTPException(status_code=400, detail="Department code or name already exists.")
+    head_name = body.head_name
+    if body.head_employee_id and not head_name:
+        emp = db.query(Employee).filter(Employee.id == body.head_employee_id).first()
+        if emp:
+            head_name = emp.full_name
+    d = Department(
+        code=code,
+        name=name,
+        head_employee_id=body.head_employee_id,
+        head_name=head_name,
+        description=body.description,
+    )
+    db.add(d)
+    db.commit()
+    db.refresh(d)
+    return {"id": d.id, "code": d.code, "name": d.name, "head_employee_id": d.head_employee_id, "head_name": d.head_name}
+
+
+@router.patch("/departments/{dept_id}")
+def update_department(dept_id: int, body: DepartmentUpdate, db: Session = Depends(get_db)):
+    d = db.query(Department).filter(Department.id == dept_id).first()
+    if not d:
+        raise HTTPException(status_code=404, detail="Department not found")
+    if body.name is not None:
+        d.name = body.name.strip()
+    if body.head_employee_id is not None:
+        d.head_employee_id = body.head_employee_id
+        emp = db.query(Employee).filter(Employee.id == body.head_employee_id).first()
+        if emp:
+            d.head_name = emp.full_name
+    if body.head_name is not None:
+        d.head_name = body.head_name
+    if body.description is not None:
+        d.description = body.description
+    if body.is_active is not None:
+        d.is_active = body.is_active
+    db.commit()
+    db.refresh(d)
+    return {"id": d.id, "code": d.code, "name": d.name, "head_name": d.head_name, "is_active": d.is_active}
+
+
+@router.get("/designations")
+def list_designations(db: Session = Depends(get_db)):
+    Base.metadata.create_all(bind=db.get_bind())
+    rows = db.query(Designation).order_by(Designation.title.asc()).all()
+    return [
+        {"id": r.id, "code": r.code, "title": r.title, "department_name": r.department_name, "grade_level": r.grade_level, "is_active": r.is_active}
+        for r in rows
+    ]
+
+
+@router.post("/designations", status_code=201)
+def create_designation(body: DesignationCreate, db: Session = Depends(get_db)):
+    Base.metadata.create_all(bind=db.get_bind())
+    code = body.code.strip().upper()
+    title = body.title.strip()
+    if db.query(Designation).filter(or_(Designation.code == code, Designation.title == title)).first():
+        raise HTTPException(status_code=400, detail="Designation code or title already exists.")
+    des = Designation(code=code, title=title, department_name=body.department_name, grade_level=body.grade_level)
+    db.add(des)
+    db.commit()
+    db.refresh(des)
+    return {"id": des.id, "code": des.code, "title": des.title, "department_name": des.department_name, "grade_level": des.grade_level}
+
+
+@router.get("/teams")
+def list_teams(department: Optional[str] = Query(None), db: Session = Depends(get_db)):
+    Base.metadata.create_all(bind=db.get_bind())
+    q = db.query(Team)
+    if department and department != "ALL":
+        q = q.filter(Team.department_name == department)
+    teams = q.order_by(Team.name.asc()).all()
+    out = []
+    for t in teams:
+        member_count = db.query(func.count(TeamMember.id)).filter(TeamMember.team_id == t.id).scalar() or 0
+        out.append({
+            "id": t.id,
+            "code": t.code,
+            "name": t.name,
+            "department_id": t.department_id,
+            "department_name": t.department_name,
+            "leader_employee_id": t.leader_employee_id,
+            "leader_name": t.leader_name,
+            "leader_email": t.leader_email,
+            "description": t.description,
+            "member_count": member_count,
+            "is_active": t.is_active,
+        })
+    return out
+
+
+@router.post("/teams", status_code=201)
+def create_team(body: TeamCreate, request: Request = None, db: Session = Depends(get_db)):
+    Base.metadata.create_all(bind=db.get_bind())
+    code = body.code.strip().upper()
+    if db.query(Team).filter(Team.code == code).first():
+        raise HTTPException(status_code=400, detail="Team code already exists.")
+
+    leader_name = None
+    leader_email = None
+    if body.leader_employee_id:
+        emp = db.query(Employee).filter(Employee.id == body.leader_employee_id).first()
+        if not emp:
+            raise HTTPException(status_code=404, detail="Leader employee not found.")
+        leader_name = emp.full_name
+        leader_email = emp.official_email
+
+    team = Team(
+        code=code,
+        name=body.name.strip(),
+        department_id=body.department_id,
+        department_name=body.department_name.strip(),
+        leader_employee_id=body.leader_employee_id,
+        leader_name=leader_name,
+        leader_email=leader_email,
+        description=body.description,
+    )
+    db.add(team)
+    db.commit()
+    db.refresh(team)
+
+    if body.leader_employee_id:
+        db.add(
+            TeamMember(
+                team_id=team.id,
+                employee_id=body.leader_employee_id,
+                member_role="LEADER",
+                added_by=_actor_email(request),
+            )
+        )
+        _log_emp_activity(
+            db,
+            body.leader_employee_id,
+            "TEAM_LEADER_ASSIGNED",
+            _actor_email(request),
+            f"Assigned as Leader of team '{team.name}' ({team.code})",
+        )
+        db.commit()
+
+    return {
+        "id": team.id,
+        "code": team.code,
+        "name": team.name,
+        "department_name": team.department_name,
+        "leader_employee_id": team.leader_employee_id,
+        "leader_name": team.leader_name,
+        "leader_email": team.leader_email,
+    }
+
+
+@router.patch("/teams/{team_id}")
+def update_team(team_id: int, body: TeamUpdate, request: Request = None, db: Session = Depends(get_db)):
+    team = db.query(Team).filter(Team.id == team_id).first()
+    if not team:
+        raise HTTPException(status_code=404, detail="Team not found")
+    if body.name is not None:
+        team.name = body.name.strip()
+    if body.department_name is not None:
+        team.department_name = body.department_name.strip()
+    if body.description is not None:
+        team.description = body.description
+    if body.is_active is not None:
+        team.is_active = body.is_active
+    if body.leader_employee_id is not None:
+        emp = db.query(Employee).filter(Employee.id == body.leader_employee_id).first()
+        if not emp:
+            raise HTTPException(status_code=404, detail="Leader employee not found")
+        team.leader_employee_id = emp.id
+        team.leader_name = emp.full_name
+        team.leader_email = emp.official_email
+        existing = db.query(TeamMember).filter(TeamMember.team_id == team.id, TeamMember.employee_id == emp.id).first()
+        if existing:
+            existing.member_role = "LEADER"
+        else:
+            db.add(TeamMember(team_id=team.id, employee_id=emp.id, member_role="LEADER", added_by=_actor_email(request)))
+    db.commit()
+    db.refresh(team)
+    return {"id": team.id, "code": team.code, "name": team.name, "leader_name": team.leader_name, "is_active": team.is_active}
+
+
+@router.get("/teams/{team_id}/members")
+def list_team_members(team_id: int, db: Session = Depends(get_db)):
+    team = db.query(Team).filter(Team.id == team_id).first()
+    if not team:
+        raise HTTPException(status_code=404, detail="Team not found")
+    rows = (
+        db.query(TeamMember, Employee)
+        .join(Employee, TeamMember.employee_id == Employee.id)
+        .filter(TeamMember.team_id == team_id)
+        .all()
+    )
+    return [
+        {
+            "id": tm.id,
+            "team_id": tm.team_id,
+            "employee_id": emp.id,
+            "emp_code": emp.emp_code,
+            "full_name": emp.full_name,
+            "official_email": emp.official_email,
+            "designation": emp.designation,
+            "department": emp.department,
+            "member_role": tm.member_role,
+            "joined_at": tm.joined_at.isoformat() if tm.joined_at else None,
+        }
+        for tm, emp in rows
+    ]
+
+
+@router.post("/teams/{team_id}/members", status_code=201)
+def add_team_member(team_id: int, body: TeamMemberAdd, request: Request = None, db: Session = Depends(get_db)):
+    team = db.query(Team).filter(Team.id == team_id).first()
+    if not team:
+        raise HTTPException(status_code=404, detail="Team not found")
+    emp = db.query(Employee).filter(Employee.id == body.employee_id).first()
+    if not emp:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    existing = db.query(TeamMember).filter(TeamMember.team_id == team_id, TeamMember.employee_id == emp.id).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="Employee is already a member of this team.")
+    role = body.member_role.upper() if body.member_role.upper() in ("LEADER", "MEMBER") else "MEMBER"
+    tm = TeamMember(team_id=team_id, employee_id=emp.id, member_role=role, added_by=_actor_email(request))
+    db.add(tm)
+
+    # Sync UserAccount.team if linked
+    u = db.query(UserAccount).filter(UserAccount.email == emp.official_email.lower()).first()
+    if u:
+        u.team = team.name
+
+    _log_emp_activity(
+        db,
+        emp.id,
+        "TEAM_ASSIGNED",
+        _actor_email(request),
+        f"Added to team '{team.name}' ({team.code}) as {role}",
+    )
+    db.commit()
+    return {"status": "added", "team_id": team_id, "employee_id": emp.id, "member_role": role}
+
+
+@router.delete("/teams/{team_id}/members/{employee_id}")
+def remove_team_member(team_id: int, employee_id: int, request: Request = None, db: Session = Depends(get_db)):
+    tm = db.query(TeamMember).filter(TeamMember.team_id == team_id, TeamMember.employee_id == employee_id).first()
+    if not tm:
+        raise HTTPException(status_code=404, detail="Team membership not found")
+    db.delete(tm)
+    _log_emp_activity(
+        db,
+        employee_id,
+        "TEAM_REMOVED",
+        _actor_email(request),
+        f"Removed from team_id={team_id}",
+    )
+    db.commit()
+    return {"status": "removed", "team_id": team_id, "employee_id": employee_id}
+
+
+@router.get("/reports/departments")
+def department_wise_report(db: Session = Depends(get_db)):
+    Base.metadata.create_all(bind=db.get_bind())
+    emps = db.query(Employee).all()
+    salaries = {s.employee_id: s.annual_ctc for s in db.query(SalaryStructure).filter(SalaryStructure.is_active == True).all()}
+    teams = db.query(Team).all()
+    by_dept: Dict[str, Dict[str, Any]] = {}
+    for e in emps:
+        dept = e.department or "Unassigned"
+        bucket = by_dept.setdefault(
+            dept,
+            {"department": dept, "total_headcount": 0, "active_count": 0, "total_annual_ctc": 0.0, "team_count": 0},
+        )
+        bucket["total_headcount"] += 1
+        if (e.employment_status or "").lower() == "active":
+            bucket["active_count"] += 1
+        bucket["total_annual_ctc"] += float(salaries.get(e.id, 0.0) or 0.0)
+    for t in teams:
+        dept = t.department_name or "Unassigned"
+        bucket = by_dept.setdefault(
+            dept,
+            {"department": dept, "total_headcount": 0, "active_count": 0, "total_annual_ctc": 0.0, "team_count": 0},
+        )
+        bucket["team_count"] += 1
+    return sorted(by_dept.values(), key=lambda x: x["department"])
+
 @router.patch("/separations/{separation_id}/clearance", response_model=SeparationClearanceOut)
 def update_separation_clearance(separation_id: int, payload: SeparationClearanceUpdate, db: Session = Depends(get_db)):
     sep = db.query(SeparationClearance).filter(SeparationClearance.id == separation_id).first()
@@ -736,4 +1263,529 @@ def update_separation_clearance(separation_id: int, payload: SeparationClearance
     db.commit()
     db.refresh(sep)
     return sep
+
+
+# ==============================================================================
+# PHASE 4: DEPARTMENT, DESIGNATION, TEAM & EMPLOYEE LIFECYCLE MANAGEMENT
+# ==============================================================================
+
+def _actor_email(request: Request = None) -> str:
+    user = getattr(getattr(request, "state", None), "user", None) if request else None
+    if isinstance(user, dict) and user.get("email"):
+        return user["email"]
+    return "hr@asperion.in"
+
+
+def _log_emp_activity(
+    db: Session,
+    employee_id: int,
+    action: str,
+    actor_email: str,
+    details: str,
+    previous_value: Optional[str] = None,
+    new_value: Optional[str] = None,
+):
+    db.add(
+        EmployeeActivityLog(
+            employee_id=employee_id,
+            action=action,
+            actor_email=actor_email,
+            details=details,
+            previous_value=previous_value,
+            new_value=new_value,
+        )
+    )
+
+
+class DepartmentCreate(BaseModel):
+    code: str
+    name: str
+    head_employee_id: Optional[int] = None
+    head_name: Optional[str] = None
+    description: Optional[str] = None
+
+
+class DepartmentUpdate(BaseModel):
+    name: Optional[str] = None
+    head_employee_id: Optional[int] = None
+    head_name: Optional[str] = None
+    description: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+class DesignationCreate(BaseModel):
+    code: str
+    title: str
+    department_name: Optional[str] = None
+    grade_level: str = "L2"
+
+
+class TeamCreate(BaseModel):
+    code: str
+    name: str
+    department_id: Optional[int] = None
+    department_name: str
+    leader_employee_id: Optional[int] = None
+    description: Optional[str] = None
+
+
+class TeamUpdate(BaseModel):
+    name: Optional[str] = None
+    department_name: Optional[str] = None
+    leader_employee_id: Optional[int] = None
+    description: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+class TeamMemberAdd(BaseModel):
+    employee_id: int
+    member_role: str = "MEMBER"  # LEADER or MEMBER
+
+
+class EmployeeTransferRequest(BaseModel):
+    department: str
+    designation: Optional[str] = None
+    reporting_manager: Optional[str] = None
+    work_location: Optional[str] = None
+    reason: Optional[str] = None
+
+
+class EmployeeDeactivateRequest(BaseModel):
+    reason: Optional[str] = "Separated / Deactivated by HR"
+    status: str = "Separated"
+
+
+@router.get("/employees/search", response_model=List[EmployeeOut])
+def search_employees(
+    q: Optional[str] = Query(None),
+    department: Optional[str] = Query(None),
+    designation: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    query = db.query(Employee)
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        query = query.filter(
+            or_(
+                Employee.full_name.ilike(like),
+                Employee.emp_code.ilike(like),
+                Employee.official_email.ilike(like),
+                Employee.designation.ilike(like),
+            )
+        )
+    if department and department != "ALL":
+        query = query.filter(Employee.department == department)
+    if designation and designation != "ALL":
+        query = query.filter(Employee.designation == designation)
+    if status and status != "ALL":
+        query = query.filter(Employee.employment_status == status)
+    return query.order_by(Employee.emp_code.asc()).all()
+
+
+@router.post("/employees/{employee_id}/transfer")
+def transfer_employee(
+    employee_id: int,
+    req: EmployeeTransferRequest,
+    request: Request = None,
+    db: Session = Depends(get_db),
+):
+    emp = db.query(Employee).filter(Employee.id == employee_id).first()
+    if not emp:
+        raise HTTPException(status_code=404, detail="Employee not found")
+
+    prev = f"dept={emp.department}, desig={emp.designation}, mgr={emp.reporting_manager}, loc={emp.work_location}"
+    emp.department = req.department.strip()
+    if req.designation:
+        emp.designation = req.designation.strip()
+    if req.reporting_manager:
+        emp.reporting_manager = req.reporting_manager.strip()
+    if req.work_location:
+        emp.work_location = req.work_location.strip()
+    new_val = f"dept={emp.department}, desig={emp.designation}, mgr={emp.reporting_manager}, loc={emp.work_location}"
+
+    # Sync UserAccount department/title if linked by email
+    u = db.query(UserAccount).filter(UserAccount.email == emp.official_email.lower()).first()
+    if u:
+        u.department = emp.department
+        u.title = emp.designation
+
+    _log_emp_activity(
+        db,
+        emp.id,
+        "TRANSFERRED",
+        _actor_email(request),
+        req.reason or f"Transferred to {emp.department} ({emp.designation})",
+        previous_value=prev,
+        new_value=new_val,
+    )
+    db.commit()
+    db.refresh(emp)
+    return {"status": "transferred", "employee_id": emp.id, "department": emp.department, "designation": emp.designation}
+
+
+@router.post("/employees/{employee_id}/deactivate")
+def deactivate_employee(
+    employee_id: int,
+    req: EmployeeDeactivateRequest,
+    request: Request = None,
+    db: Session = Depends(get_db),
+):
+    emp = db.query(Employee).filter(Employee.id == employee_id).first()
+    if not emp:
+        raise HTTPException(status_code=404, detail="Employee not found")
+
+    prev_status = emp.employment_status
+    emp.employment_status = req.status or "Separated"
+
+    # Also deactivate login account & invalidate active JWTs if present
+    u = db.query(UserAccount).filter(UserAccount.email == emp.official_email.lower()).first()
+    if u:
+        u.is_active = False
+        u.token_version += 1
+
+    _log_emp_activity(
+        db,
+        emp.id,
+        "DEACTIVATED",
+        _actor_email(request),
+        req.reason or "Employee deactivated",
+        previous_value=prev_status,
+        new_value=emp.employment_status,
+    )
+    db.commit()
+    return {"status": "deactivated", "employee_id": emp.id, "employment_status": emp.employment_status}
+
+
+@router.get("/employees/{employee_id}/activity")
+def get_employee_activity(employee_id: int, db: Session = Depends(get_db)):
+    emp = db.query(Employee).filter(Employee.id == employee_id).first()
+    if not emp:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    logs = (
+        db.query(EmployeeActivityLog)
+        .filter(EmployeeActivityLog.employee_id == employee_id)
+        .order_by(EmployeeActivityLog.id.desc())
+        .all()
+    )
+    return [
+        {
+            "id": l.id,
+            "action": l.action,
+            "actor_email": l.actor_email,
+            "details": l.details,
+            "previous_value": l.previous_value,
+            "new_value": l.new_value,
+            "created_at": l.created_at.isoformat() if l.created_at else None,
+        }
+        for l in logs
+    ]
+
+
+@router.get("/departments")
+def list_departments(db: Session = Depends(get_db)):
+    Base.metadata.create_all(bind=db.get_bind())
+    depts = db.query(Department).order_by(Department.name.asc()).all()
+    return [
+        {
+            "id": d.id,
+            "code": d.code,
+            "name": d.name,
+            "head_employee_id": d.head_employee_id,
+            "head_name": d.head_name,
+            "description": d.description,
+            "is_active": d.is_active,
+        }
+        for d in depts
+    ]
+
+
+@router.post("/departments", status_code=201)
+def create_department(body: DepartmentCreate, db: Session = Depends(get_db)):
+    Base.metadata.create_all(bind=db.get_bind())
+    code = body.code.strip().upper()
+    name = body.name.strip()
+    if db.query(Department).filter(or_(Department.code == code, Department.name == name)).first():
+        raise HTTPException(status_code=400, detail="Department code or name already exists.")
+    head_name = body.head_name
+    if body.head_employee_id and not head_name:
+        emp = db.query(Employee).filter(Employee.id == body.head_employee_id).first()
+        if emp:
+            head_name = emp.full_name
+    d = Department(
+        code=code,
+        name=name,
+        head_employee_id=body.head_employee_id,
+        head_name=head_name,
+        description=body.description,
+    )
+    db.add(d)
+    db.commit()
+    db.refresh(d)
+    return {"id": d.id, "code": d.code, "name": d.name, "head_employee_id": d.head_employee_id, "head_name": d.head_name}
+
+
+@router.patch("/departments/{dept_id}")
+def update_department(dept_id: int, body: DepartmentUpdate, db: Session = Depends(get_db)):
+    d = db.query(Department).filter(Department.id == dept_id).first()
+    if not d:
+        raise HTTPException(status_code=404, detail="Department not found")
+    if body.name is not None:
+        d.name = body.name.strip()
+    if body.head_employee_id is not None:
+        d.head_employee_id = body.head_employee_id
+        emp = db.query(Employee).filter(Employee.id == body.head_employee_id).first()
+        if emp:
+            d.head_name = emp.full_name
+    if body.head_name is not None:
+        d.head_name = body.head_name
+    if body.description is not None:
+        d.description = body.description
+    if body.is_active is not None:
+        d.is_active = body.is_active
+    db.commit()
+    db.refresh(d)
+    return {"id": d.id, "code": d.code, "name": d.name, "head_name": d.head_name, "is_active": d.is_active}
+
+
+@router.get("/designations")
+def list_designations(db: Session = Depends(get_db)):
+    Base.metadata.create_all(bind=db.get_bind())
+    rows = db.query(Designation).order_by(Designation.title.asc()).all()
+    return [
+        {"id": r.id, "code": r.code, "title": r.title, "department_name": r.department_name, "grade_level": r.grade_level, "is_active": r.is_active}
+        for r in rows
+    ]
+
+
+@router.post("/designations", status_code=201)
+def create_designation(body: DesignationCreate, db: Session = Depends(get_db)):
+    Base.metadata.create_all(bind=db.get_bind())
+    code = body.code.strip().upper()
+    title = body.title.strip()
+    if db.query(Designation).filter(or_(Designation.code == code, Designation.title == title)).first():
+        raise HTTPException(status_code=400, detail="Designation code or title already exists.")
+    des = Designation(code=code, title=title, department_name=body.department_name, grade_level=body.grade_level)
+    db.add(des)
+    db.commit()
+    db.refresh(des)
+    return {"id": des.id, "code": des.code, "title": des.title, "department_name": des.department_name, "grade_level": des.grade_level}
+
+
+@router.get("/teams")
+def list_teams(department: Optional[str] = Query(None), db: Session = Depends(get_db)):
+    Base.metadata.create_all(bind=db.get_bind())
+    q = db.query(Team)
+    if department and department != "ALL":
+        q = q.filter(Team.department_name == department)
+    teams = q.order_by(Team.name.asc()).all()
+    out = []
+    for t in teams:
+        member_count = db.query(func.count(TeamMember.id)).filter(TeamMember.team_id == t.id).scalar() or 0
+        out.append({
+            "id": t.id,
+            "code": t.code,
+            "name": t.name,
+            "department_id": t.department_id,
+            "department_name": t.department_name,
+            "leader_employee_id": t.leader_employee_id,
+            "leader_name": t.leader_name,
+            "leader_email": t.leader_email,
+            "description": t.description,
+            "member_count": member_count,
+            "is_active": t.is_active,
+        })
+    return out
+
+
+@router.post("/teams", status_code=201)
+def create_team(body: TeamCreate, request: Request = None, db: Session = Depends(get_db)):
+    Base.metadata.create_all(bind=db.get_bind())
+    code = body.code.strip().upper()
+    if db.query(Team).filter(Team.code == code).first():
+        raise HTTPException(status_code=400, detail="Team code already exists.")
+
+    leader_name = None
+    leader_email = None
+    if body.leader_employee_id:
+        emp = db.query(Employee).filter(Employee.id == body.leader_employee_id).first()
+        if not emp:
+            raise HTTPException(status_code=404, detail="Leader employee not found.")
+        leader_name = emp.full_name
+        leader_email = emp.official_email
+
+    team = Team(
+        code=code,
+        name=body.name.strip(),
+        department_id=body.department_id,
+        department_name=body.department_name.strip(),
+        leader_employee_id=body.leader_employee_id,
+        leader_name=leader_name,
+        leader_email=leader_email,
+        description=body.description,
+    )
+    db.add(team)
+    db.commit()
+    db.refresh(team)
+
+    if body.leader_employee_id:
+        db.add(
+            TeamMember(
+                team_id=team.id,
+                employee_id=body.leader_employee_id,
+                member_role="LEADER",
+                added_by=_actor_email(request),
+            )
+        )
+        _log_emp_activity(
+            db,
+            body.leader_employee_id,
+            "TEAM_LEADER_ASSIGNED",
+            _actor_email(request),
+            f"Assigned as Leader of team '{team.name}' ({team.code})",
+        )
+        db.commit()
+
+    return {
+        "id": team.id,
+        "code": team.code,
+        "name": team.name,
+        "department_name": team.department_name,
+        "leader_employee_id": team.leader_employee_id,
+        "leader_name": team.leader_name,
+        "leader_email": team.leader_email,
+    }
+
+
+@router.patch("/teams/{team_id}")
+def update_team(team_id: int, body: TeamUpdate, request: Request = None, db: Session = Depends(get_db)):
+    team = db.query(Team).filter(Team.id == team_id).first()
+    if not team:
+        raise HTTPException(status_code=404, detail="Team not found")
+    if body.name is not None:
+        team.name = body.name.strip()
+    if body.department_name is not None:
+        team.department_name = body.department_name.strip()
+    if body.description is not None:
+        team.description = body.description
+    if body.is_active is not None:
+        team.is_active = body.is_active
+    if body.leader_employee_id is not None:
+        emp = db.query(Employee).filter(Employee.id == body.leader_employee_id).first()
+        if not emp:
+            raise HTTPException(status_code=404, detail="Leader employee not found")
+        team.leader_employee_id = emp.id
+        team.leader_name = emp.full_name
+        team.leader_email = emp.official_email
+        existing = db.query(TeamMember).filter(TeamMember.team_id == team.id, TeamMember.employee_id == emp.id).first()
+        if existing:
+            existing.member_role = "LEADER"
+        else:
+            db.add(TeamMember(team_id=team.id, employee_id=emp.id, member_role="LEADER", added_by=_actor_email(request)))
+    db.commit()
+    db.refresh(team)
+    return {"id": team.id, "code": team.code, "name": team.name, "leader_name": team.leader_name, "is_active": team.is_active}
+
+
+@router.get("/teams/{team_id}/members")
+def list_team_members(team_id: int, db: Session = Depends(get_db)):
+    team = db.query(Team).filter(Team.id == team_id).first()
+    if not team:
+        raise HTTPException(status_code=404, detail="Team not found")
+    rows = (
+        db.query(TeamMember, Employee)
+        .join(Employee, TeamMember.employee_id == Employee.id)
+        .filter(TeamMember.team_id == team_id)
+        .all()
+    )
+    return [
+        {
+            "id": tm.id,
+            "team_id": tm.team_id,
+            "employee_id": emp.id,
+            "emp_code": emp.emp_code,
+            "full_name": emp.full_name,
+            "official_email": emp.official_email,
+            "designation": emp.designation,
+            "department": emp.department,
+            "member_role": tm.member_role,
+            "joined_at": tm.joined_at.isoformat() if tm.joined_at else None,
+        }
+        for tm, emp in rows
+    ]
+
+
+@router.post("/teams/{team_id}/members", status_code=201)
+def add_team_member(team_id: int, body: TeamMemberAdd, request: Request = None, db: Session = Depends(get_db)):
+    team = db.query(Team).filter(Team.id == team_id).first()
+    if not team:
+        raise HTTPException(status_code=404, detail="Team not found")
+    emp = db.query(Employee).filter(Employee.id == body.employee_id).first()
+    if not emp:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    existing = db.query(TeamMember).filter(TeamMember.team_id == team_id, TeamMember.employee_id == emp.id).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="Employee is already a member of this team.")
+    role = body.member_role.upper() if body.member_role.upper() in ("LEADER", "MEMBER") else "MEMBER"
+    tm = TeamMember(team_id=team_id, employee_id=emp.id, member_role=role, added_by=_actor_email(request))
+    db.add(tm)
+
+    # Sync UserAccount.team if linked
+    u = db.query(UserAccount).filter(UserAccount.email == emp.official_email.lower()).first()
+    if u:
+        u.team = team.name
+
+    _log_emp_activity(
+        db,
+        emp.id,
+        "TEAM_ASSIGNED",
+        _actor_email(request),
+        f"Added to team '{team.name}' ({team.code}) as {role}",
+    )
+    db.commit()
+    return {"status": "added", "team_id": team_id, "employee_id": emp.id, "member_role": role}
+
+
+@router.delete("/teams/{team_id}/members/{employee_id}")
+def remove_team_member(team_id: int, employee_id: int, request: Request = None, db: Session = Depends(get_db)):
+    tm = db.query(TeamMember).filter(TeamMember.team_id == team_id, TeamMember.employee_id == employee_id).first()
+    if not tm:
+        raise HTTPException(status_code=404, detail="Team membership not found")
+    db.delete(tm)
+    _log_emp_activity(
+        db,
+        employee_id,
+        "TEAM_REMOVED",
+        _actor_email(request),
+        f"Removed from team_id={team_id}",
+    )
+    db.commit()
+    return {"status": "removed", "team_id": team_id, "employee_id": employee_id}
+
+
+@router.get("/reports/departments")
+def department_wise_report(db: Session = Depends(get_db)):
+    Base.metadata.create_all(bind=db.get_bind())
+    emps = db.query(Employee).all()
+    salaries = {s.employee_id: s.annual_ctc for s in db.query(SalaryStructure).filter(SalaryStructure.is_active == True).all()}
+    teams = db.query(Team).all()
+    by_dept: Dict[str, Dict[str, Any]] = {}
+    for e in emps:
+        dept = e.department or "Unassigned"
+        bucket = by_dept.setdefault(
+            dept,
+            {"department": dept, "total_headcount": 0, "active_count": 0, "total_annual_ctc": 0.0, "team_count": 0},
+        )
+        bucket["total_headcount"] += 1
+        if (e.employment_status or "").lower() == "active":
+            bucket["active_count"] += 1
+        bucket["total_annual_ctc"] += float(salaries.get(e.id, 0.0) or 0.0)
+    for t in teams:
+        dept = t.department_name or "Unassigned"
+        bucket = by_dept.setdefault(
+            dept,
+            {"department": dept, "total_headcount": 0, "active_count": 0, "total_annual_ctc": 0.0, "team_count": 0},
+        )
+        bucket["team_count"] += 1
+    return sorted(by_dept.values(), key=lambda x: x["department"])
 

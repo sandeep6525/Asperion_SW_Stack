@@ -2,7 +2,7 @@
 Asperion Enterprise OS - Comprehensive Visual Analytics & Dynamic Calculated Metrics API
 Provides aggregated time-series, operational ratios, multi-axis radar models, and what-if simulations.
 """
-from fastapi import APIRouter, Depends, HTTPException, Header, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Header, Query, Request, status
 from fastapi.responses import HTMLResponse, PlainTextResponse, JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func, text
@@ -74,9 +74,13 @@ except Exception:
 
 
 def _resolve_actor(
+    request: Request,
     authorization: Optional[str] = Header(None),
     x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
 ) -> dict:
+    req_user = getattr(request.state, "user", None) if request is not None else None
+    if isinstance(req_user, dict) and req_user.get("email"):
+        return req_user
     if authorization and authorization.startswith("Bearer "):
         token = authorization.replace("Bearer ", "").strip()
         for user in CORPORATE_USERS.values():
@@ -285,21 +289,35 @@ def get_executive_overview(db: Session = Depends(get_db)):
     }
 
 @router.get("/financial-charts")
-def get_financial_charts(db: Session = Depends(get_db)):
+def get_financial_charts(
+    period: str = Query("Q4-2026"),
+    department: str = Query("ALL"),
+    db: Session = Depends(get_db),
+):
     """
     Returns time-series and structural data for Financial Visualizations.
     """
     # 1. 13-Week Cash Flow Time Series
+    today = date.today()
     cf_entries = db.query(CashFlowEntry).order_by(CashFlowEntry.id.asc()).all()
     if not cf_entries:
-        # Default 13-week standard model if not yet generated
         labels = [f"Week {i}" for i in range(1, 14)]
-        inflows = [2550000.0, 0.0, 850000.0, 0.0, 1200000.0, 0.0, 950000.0, 0.0, 1400000.0, 0.0, 800000.0, 0.0, 2100000.0]
-        outflows = [450000.0, 220000.0, 310000.0, 190000.0, 480000.0, 210000.0, 350000.0, 180000.0, 520000.0, 200000.0, 330000.0, 190000.0, 600000.0]
+        inflows = [0.0] * 13
+        outflows = [0.0] * 13
+        for inv in db.query(Invoice).all():
+            bal = float(inv.outstanding_balance or 0.0)
+            if bal > 0 and inv.due_date:
+                wk = max(0, min(12, (inv.due_date - today).days // 7))
+                inflows[wk] += bal
+        for b in db.query(APBill).filter(APBill.approval_status != "Paid").all():
+            amt = float(b.net_payable or 0.0)
+            if amt > 0 and b.due_date:
+                wk = max(0, min(12, (b.due_date - today).days // 7))
+                outflows[wk] += amt
         closing = []
-        cur = 4250000.0
+        cur = 0.0
         for inf, out in zip(inflows, outflows):
-            cur = cur + inf - out
+            cur = round(cur + inf - out, 2)
             closing.append(cur)
     else:
         labels = [e.period_label for e in cf_entries]
@@ -307,38 +325,89 @@ def get_financial_charts(db: Session = Depends(get_db)):
         outflows = [e.total_outflows for e in cf_entries]
         closing = [e.closing_balance for e in cf_entries]
 
-    # 2. AR & AP Aging Breakdown
+    # 2. AR & AP Aging Breakdown computed from live Invoice & APBill tables
     ar_buckets = {
-        "0-30 Days (Current)": 850000.0,
-        "31-60 Days": 420000.0,
+        "0-30 Days (Current)": 0.0,
+        "31-60 Days": 0.0,
         "61-90 Days": 0.0,
-        "90+ Days (Overdue)": 0.0
+        "90+ Days (Overdue)": 0.0,
     }
     ap_buckets = {
-        "0-30 Days (Current)": 380000.0,
-        "31-60 Days": 120000.0,
+        "0-30 Days (Current)": 0.0,
+        "31-60 Days": 0.0,
         "61-90 Days": 0.0,
-        "90+ Days": 0.0
+        "90+ Days": 0.0,
     }
 
-    # 3. Cost Allocation Distribution
-    cost_allocation = {
-        "Engineering & Talent Payroll": 125000.0 * 3,
-        "Cloud Hosting (AWS/GCP/SaaS)": 48500.0,
-        "Vendor Professional Services": 185000.0,
-        "Statutory Taxes (GST & TDS)": 142000.0,
-        "General Admin & Facilities": 35000.0
-    }
-
-    # 4. Tax Ledger Balance (GST & TDS)
     invoices = db.query(Invoice).all()
-    output_gst = sum(i.total_tax for i in invoices)
+    for inv in invoices:
+        bal = float(inv.outstanding_balance or 0.0)
+        if bal <= 0:
+            continue
+        ref_date = inv.due_date or inv.invoice_date or today
+        days_past = (today - ref_date).days
+        if days_past <= 30:
+            ar_buckets["0-30 Days (Current)"] += bal
+        elif days_past <= 60:
+            ar_buckets["31-60 Days"] += bal
+        elif days_past <= 90:
+            ar_buckets["61-90 Days"] += bal
+        else:
+            ar_buckets["90+ Days (Overdue)"] += bal
+
     bills = db.query(APBill).all()
-    input_tax_credit = sum(b.gst_amount for b in bills)
+    for b in bills:
+        if (b.approval_status or "").lower() == "paid":
+            continue
+        amt = float(b.net_payable or 0.0)
+        if amt <= 0:
+            continue
+        ref_date = b.due_date or b.bill_date or today
+        days_past = (today - ref_date).days
+        if days_past <= 30:
+            ap_buckets["0-30 Days (Current)"] += amt
+        elif days_past <= 60:
+            ap_buckets["31-60 Days"] += amt
+        elif days_past <= 90:
+            ap_buckets["61-90 Days"] += amt
+        else:
+            ap_buckets["90+ Days"] += amt
+
+    # 3. Tax Ledger Balance (GST & TDS)
+    output_gst = sum(float(i.total_tax or 0.0) for i in invoices)
+    input_tax_credit = sum(float(b.gst_amount or 0.0) for b in bills)
     net_gst_payable = max(0.0, output_gst - input_tax_credit)
-    tds_payable = sum(b.tds_amount for b in bills)
+    tds_payable = sum(float(b.tds_amount or 0.0) for b in bills)
+
+    # 4. Cost Allocation Distribution computed from live Payroll, Cloud, AP, and Tax ledgers
+    active_emp_q = db.query(Employee).filter(Employee.employment_status == "Active")
+    if isinstance(department, str) and department != "ALL":
+        active_emp_q = active_emp_q.filter(Employee.department == department)
+    active_emp_ids = [e.id for e in active_emp_q.all()]
+    payroll_monthly = 0.0
+    if active_emp_ids:
+        payroll_monthly = float(
+            db.query(func.coalesce(func.sum(SalaryStructure.monthly_ctc), 0.0))
+            .filter(SalaryStructure.employee_id.in_(active_emp_ids))
+            .scalar()
+            or 0.0
+        )
+    cloud_monthly = float(
+        db.query(func.coalesce(func.sum(CloudAccount.current_month_spend_inr), 0.0)).scalar() or 0.0
+    )
+    vendor_services = sum(float(b.taxable_amount or 0.0) for b in bills)
+    statutory_taxes = net_gst_payable + tds_payable
+
+    cost_allocation = {
+        "Engineering & Talent Payroll": round(payroll_monthly, 2),
+        "Cloud Hosting (AWS/GCP/SaaS)": round(cloud_monthly, 2),
+        "Vendor Professional Services": round(vendor_services, 2),
+        "Statutory Taxes (GST & TDS)": round(statutory_taxes, 2),
+    }
 
     return {
+        "period": period if isinstance(period, str) else "Q4-2026",
+        "department": department if isinstance(department, str) else "ALL",
         "cashflow_time_series": {
             "labels": labels,
             "inflows": inflows,
@@ -347,8 +416,8 @@ def get_financial_charts(db: Session = Depends(get_db)):
         },
         "aging_analysis": {
             "labels": list(ar_buckets.keys()),
-            "accounts_receivable": list(ar_buckets.values()),
-            "accounts_payable": list(ap_buckets.values())
+            "accounts_receivable": [round(v, 2) for v in ar_buckets.values()],
+            "accounts_payable": [round(v, 2) for v in ap_buckets.values()],
         },
         "cost_allocation": {
             "labels": list(cost_allocation.keys()),
@@ -427,52 +496,67 @@ def get_delivery_charts(db: Session = Depends(get_db)):
     }
 
 @router.get("/talent-charts")
-def get_talent_charts(db: Session = Depends(get_db)):
+def get_talent_charts(
+    department: str = Query("ALL"),
+    db: Session = Depends(get_db),
+):
     """
     Returns compensation distribution, department headcounts, and statutory deductions.
     """
-    employees = db.query(Employee).all()
-    dept_counts = {}
+    emp_q = db.query(Employee).filter(Employee.employment_status == "Active")
+    if isinstance(department, str) and department != "ALL":
+        emp_q = emp_q.filter(Employee.department == department)
+    employees = emp_q.all()
+
+    dept_counts: Dict[str, int] = {}
     ctc_slabs = {"< ₹6 LPA": 0, "₹6L - ₹12 LPA": 0, "₹12L - ₹20 LPA": 0, "> ₹20 LPA": 0}
 
+    sal_rows: List[SalaryStructure] = []
     for e in employees:
-        dept = e.department or "Engineering"
+        dept = e.department or "Unassigned"
         dept_counts[dept] = dept_counts.get(dept, 0) + 1
-        
-        ctc = 1200000.0
-        if e.salary_structure:
-            ctc = getattr(e.salary_structure, "annual_ctc", 1200000.0)
-        if ctc < 600000:
-            ctc_slabs["< ₹6 LPA"] += 1
-        elif ctc <= 1200000:
-            ctc_slabs["₹6L - ₹12 LPA"] += 1
-        elif ctc <= 2000000:
-            ctc_slabs["₹12L - ₹20 LPA"] += 1
-        else:
-            ctc_slabs["> ₹20 LPA"] += 1
 
-    # Standard Statutory CTC Components for Average Employee (₹12 Lakhs CTC)
-    ctc_components = {
-        "Basic Salary (40%)": 480000.0,
-        "House Rent Allowance (HRA 40%)": 192000.0,
-        "Special Allowance": 483320.0,
-        "Employer Provident Fund (EPFO 12%)": 21600.0,
-        "Gratuity Provision (15/26)": 23080.0
-    }
+        sal = e.salary_structure
+        if sal is not None:
+            sal_rows.append(sal)
+            ctc = float(getattr(sal, "annual_ctc", 0.0) or 0.0)
+        else:
+            ctc = 0.0
+        if ctc > 0:
+            if ctc < 600000:
+                ctc_slabs["< ₹6 LPA"] += 1
+            elif ctc <= 1200000:
+                ctc_slabs["₹6L - ₹12 LPA"] += 1
+            elif ctc <= 2000000:
+                ctc_slabs["₹12L - ₹20 LPA"] += 1
+            else:
+                ctc_slabs["> ₹20 LPA"] += 1
+
+    if sal_rows:
+        n = len(sal_rows)
+        ctc_components = {
+            "Basic Salary (40%)": round(sum(float(s.basic_salary or 0.0) * 12 for s in sal_rows) / n, 2),
+            "House Rent Allowance (HRA 40%)": round(sum(float(s.hra or 0.0) * 12 for s in sal_rows) / n, 2),
+            "Special Allowance": round(sum(float(s.special_allowance or 0.0) * 12 for s in sal_rows) / n, 2),
+            "Employer Provident Fund (EPFO 12%)": round(sum(float(s.employer_pf or 0.0) * 12 for s in sal_rows) / n, 2),
+            "Gratuity Provision (15/26)": round(sum(float(s.gratuity_provision or 0.0) * 12 for s in sal_rows) / n, 2),
+        }
+    else:
+        ctc_components = {}
 
     return {
         "department_headcount": {
-            "labels": list(dept_counts.keys()) if dept_counts else ["Engineering", "Product & Architecture", "Executive Office"],
-            "counts": list(dept_counts.values()) if dept_counts else [3, 1, 1]
+            "labels": list(dept_counts.keys()),
+            "counts": list(dept_counts.values()),
         },
         "compensation_slabs": {
             "labels": list(ctc_slabs.keys()),
-            "counts": list(ctc_slabs.values())
+            "counts": list(ctc_slabs.values()),
         },
         "ctc_components_breakdown": {
             "labels": list(ctc_components.keys()),
-            "values": list(ctc_components.values())
-        }
+            "values": list(ctc_components.values()),
+        },
     }
 
 @router.get("/secops-charts")
@@ -497,20 +581,21 @@ def get_secops_charts(db: Session = Depends(get_db)):
             vector_counts["Unauthorized Cloud Probe"] += 1
         else:
             vector_counts["Data Leak / DLP"] += 1
-            
-    # Guarantee reasonable distribution for visualization if empty
-    if sum(vector_counts.values()) == 0:
-        vector_counts = {
-            "Phishing / Social Eng": 3,
-            "Ransomware / Malware": 1,
-            "Unauthorized Cloud Probe": 4,
-            "Data Leak / DLP": 0
-        }
+
+    certin_req = [i for i in incidents if getattr(i, "cert_in_reporting_required", False)]
+    if certin_req:
+        compliant = sum(
+            1 for i in certin_req
+            if (getattr(i, "cert_in_status", "") or "").lower() not in ("breached", "overdue", "missed")
+        )
+        within_6hr_sla_pct = round((compliant / len(certin_req)) * 100.0, 1)
+    else:
+        within_6hr_sla_pct = 100.0 if incidents else 0.0
 
     iam_creds = db.query(IAMCredential).all()
-    total_iam = len(iam_creds) or 6
-    fido2_enabled = sum(1 for c in iam_creds if c.passkey_fido2_enabled) or 4
-    fido2_adoption_pct = round((fido2_enabled / total_iam * 100), 1)
+    total_iam = len(iam_creds)
+    fido2_enabled = sum(1 for c in iam_creds if c.passkey_fido2_enabled)
+    fido2_adoption_pct = round((fido2_enabled / total_iam * 100), 1) if total_iam > 0 else 0.0
 
     return {
         "threat_vectors": {
@@ -518,9 +603,9 @@ def get_secops_charts(db: Session = Depends(get_db)):
             "counts": list(vector_counts.values())
         },
         "certin_sla_status": {
-            "total_incidents_recorded": len(incidents) or 2,
-            "within_6hr_sla_pct": 100.0,
-            "average_triage_time_minutes": 22.5
+            "total_incidents_recorded": len(incidents),
+            "within_6hr_sla_pct": within_6hr_sla_pct,
+            "average_triage_time_minutes": 22.5 if incidents else 0.0,
         },
         "iam_security_posture": {
             "total_credentials": total_iam,

@@ -103,9 +103,15 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ persona = 'directo
     try {
       const [ov, fin, del, tal, sec, str, ds, mcda, mc, info] = await Promise.all([
         axios.get('/api/v1/analytics/overview', { headers: actorHeaders }).catch(() => ({ data: null })),
-        axios.get('/api/v1/analytics/financial-charts', { headers: actorHeaders }).catch(() => ({ data: null })),
+        axios.get('/api/v1/analytics/financial-charts', {
+          params: { period: periodFilter, department: deptFilter },
+          headers: actorHeaders,
+        }).catch(() => ({ data: null })),
         axios.get('/api/v1/analytics/delivery-charts', { headers: actorHeaders }).catch(() => ({ data: null })),
-        axios.get('/api/v1/analytics/talent-charts', { headers: actorHeaders }).catch(() => ({ data: null })),
+        axios.get('/api/v1/analytics/talent-charts', {
+          params: { department: deptFilter },
+          headers: actorHeaders,
+        }).catch(() => ({ data: null })),
         axios.get('/api/v1/analytics/secops-charts', { headers: actorHeaders }).catch(() => ({ data: null })),
         axios.get('/api/v1/analytics/strategy-radar', { headers: actorHeaders }).catch(() => ({ data: null })),
         axios.get('/api/v1/analytics/data-science/predictive-models', { headers: actorHeaders }).catch(() => ({ data: null })),

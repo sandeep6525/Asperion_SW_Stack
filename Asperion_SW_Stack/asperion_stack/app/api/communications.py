@@ -2,21 +2,30 @@
 Asperion Enterprise OS - Comprehensive Internal Communications & Teams API
 Channels, Direct Messages, Threaded Messages, Document Embeds, Virtual Huddles & Sentinel AI Bot
 """
+import hashlib
 import json
 import logging
+import os
+import uuid
+from pathlib import Path
 from urllib.parse import quote
-from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse
+from pydantic import BaseModel
+from sqlalchemy import text
 
 logger = logging.getLogger("asperion.communications")
 from sqlalchemy.orm import Session
 from typing import List, Optional, Dict, Any
 from datetime import datetime
 
-from app.database import get_db
+from app.database import Base, engine, get_db
+from app.models.auth import UserAccount
 from app.models.communications import (
-    ChatChannel, ChatMessage, TeamMemberPresence, VirtualHuddleSession
+    ChatChannel, ChatMessage, TeamMemberPresence, VirtualHuddleSession,
+    ChannelMember, ChatAttachment
 )
+from app.models.governance import AuditLog
 from app.models.hrms import Employee, HRLetter
 from app.models.finance import PurchaseOrder, Invoice
 from app.models.cybersecurity import SecurityIncident
@@ -39,6 +48,7 @@ def _parse_reactions(reactions_str: Optional[str]) -> Dict[str, List[str]]:
         return {}
 
 def _serialize_message(msg: ChatMessage) -> MessageOut:
+    is_deleted = bool(getattr(msg, "is_deleted", False))
     return MessageOut(
         id=msg.id,
         channel_id=msg.channel_id,
@@ -47,17 +57,75 @@ def _serialize_message(msg: ChatMessage) -> MessageOut:
         sender_email=msg.sender_email,
         sender_role=msg.sender_role,
         sender_avatar=msg.sender_avatar,
-        content=msg.content,
+        content="[Message deleted]" if is_deleted else msg.content,
         message_type=msg.message_type,
-        embed_type=msg.embed_type,
-        embed_id=msg.embed_id,
-        embed_title=msg.embed_title,
-        embed_url=msg.embed_url,
+        embed_type=None if is_deleted else msg.embed_type,
+        embed_id=None if is_deleted else msg.embed_id,
+        embed_title=None if is_deleted else msg.embed_title,
+        embed_url=None if is_deleted else msg.embed_url,
         parent_id=msg.parent_id,
         is_pinned=msg.is_pinned,
-        reactions=_parse_reactions(msg.reactions_json),
-        created_at=msg.created_at
+        is_edited=bool(getattr(msg, "is_edited", False)),
+        is_deleted=is_deleted,
+        reactions={} if is_deleted else _parse_reactions(msg.reactions_json),
+        created_at=msg.created_at,
+        updated_at=getattr(msg, "updated_at", None),
     )
+
+
+_UPLOAD_DIR = Path(__file__).resolve().parents[2] / "uploads" / "chat_attachments"
+_ALLOWED_EXTS = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".txt", ".csv", ".docx", ".xlsx", ".md"}
+_MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB
+_COMM_SCHEMA_ENGINES: set = set()
+
+
+def _ensure_comm_schema(db: Session):
+    bind = db.get_bind()
+    key = str(getattr(bind, "url", id(bind)))
+    if key in _COMM_SCHEMA_ENGINES:
+        return
+    Base.metadata.create_all(bind=bind)
+    try:
+        cols = {row[1] for row in db.execute(text("PRAGMA table_info(chat_messages)")).fetchall()}
+        if "is_edited" not in cols:
+            db.execute(text("ALTER TABLE chat_messages ADD COLUMN is_edited BOOLEAN DEFAULT 0"))
+        if "is_deleted" not in cols:
+            db.execute(text("ALTER TABLE chat_messages ADD COLUMN is_deleted BOOLEAN DEFAULT 0"))
+        db.commit()
+    except Exception:
+        db.rollback()
+    _COMM_SCHEMA_ENGINES.add(key)
+
+
+def _get_auth_user(request: Request = None) -> Optional[Dict[str, Any]]:
+    u = getattr(getattr(request, "state", None), "user", None) if request else None
+    return u if isinstance(u, dict) and u.get("email") else None
+
+
+def _is_channel_member(db: Session, channel_id: int, email: str) -> Optional[ChannelMember]:
+    return (
+        db.query(ChannelMember)
+        .filter(ChannelMember.channel_id == channel_id, ChannelMember.user_email == email.lower().strip())
+        .first()
+    )
+
+
+def _assert_channel_access(db: Session, ch: ChatChannel, auth_user: Optional[Dict[str, Any]]):
+    if not auth_user:
+        return  # Direct Python unit-test call
+    if ch.channel_type in ("PRIVATE_CHANNEL", "DIRECT_MESSAGE"):
+        email = auth_user["email"].lower().strip()
+        member = _is_channel_member(db, ch.id, email)
+        if member:
+            return
+        # For legacy seeded private channels with zero member rows, allow only DIRECTOR
+        total_members = db.query(ChannelMember).filter(ChannelMember.channel_id == ch.id).count()
+        if total_members == 0 and auth_user.get("role") == "DIRECTOR":
+            return
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied: you are not a member of this private channel or direct message.",
+        )
 
 def _resolve_system_document(db: Session, embed_type: str, embed_id: Optional[int]) -> tuple[str, str]:
     if not embed_id:
@@ -147,6 +215,7 @@ h1{{font-size:18px;margin:0 0 8px;}} .meta{{font-size:12px;color:#475569;margin-
 # 1. Communications Overview Metrics
 @router.get("/overview", response_model=CommunicationsOverviewOut)
 def get_communications_overview(db: Session = Depends(get_db)):
+    _ensure_comm_schema(db)
     total_channels = db.query(ChatChannel).count()
     total_messages = db.query(ChatMessage).count()
     presence_items = db.query(TeamMemberPresence).all()
@@ -165,11 +234,31 @@ def get_communications_overview(db: Session = Depends(get_db)):
 
 # 2. List & Create Channels
 @router.get("/channels", response_model=List[ChannelOut])
-def list_channels(db: Session = Depends(get_db)):
+def list_channels(request: Request = None, db: Session = Depends(get_db)):
+    _ensure_comm_schema(db)
+    auth_user = _get_auth_user(request)
     channels = db.query(ChatChannel).order_by(ChatChannel.is_pinned.desc(), ChatChannel.id.asc()).all()
     results = []
     for ch in channels:
+        if auth_user and ch.channel_type in ("PRIVATE_CHANNEL", "DIRECT_MESSAGE"):
+            email = auth_user["email"].lower().strip()
+            mem = _is_channel_member(db, ch.id, email)
+            if not mem:
+                total_mem = db.query(ChannelMember).filter(ChannelMember.channel_id == ch.id).count()
+                if not (total_mem == 0 and auth_user.get("role") == "DIRECTOR"):
+                    continue
+        else:
+            mem = _is_channel_member(db, ch.id, auth_user["email"]) if auth_user else None
+
         latest = db.query(ChatMessage).filter(ChatMessage.channel_id == ch.id).order_by(ChatMessage.created_at.desc()).first()
+        unread = ch.unread_count
+        if auth_user:
+            last_read_id = mem.last_read_message_id if mem else 0
+            unread = (
+                db.query(ChatMessage)
+                .filter(ChatMessage.channel_id == ch.id, ChatMessage.id > last_read_id, ChatMessage.sender_email != auth_user["email"].lower())
+                .count()
+            )
         results.append(ChannelOut(
             id=ch.id,
             slug=ch.slug,
@@ -179,31 +268,45 @@ def list_channels(db: Session = Depends(get_db)):
             topic=ch.topic,
             is_pinned=ch.is_pinned,
             created_by_name=ch.created_by_name,
-            unread_count=ch.unread_count,
+            unread_count=unread,
             created_at=ch.created_at,
-            latest_message=latest.content[:60] + "..." if (latest and len(latest.content) > 60) else (latest.content if latest else "No messages yet"),
+            latest_message=("[Message deleted]" if (latest and getattr(latest, "is_deleted", False)) else (latest.content[:60] + "..." if (latest and len(latest.content) > 60) else (latest.content if latest else "No messages yet"))),
             latest_message_time=latest.created_at.strftime("%H:%M") if latest else ""
         ))
     return results
 
 @router.post("/channels", response_model=ChannelOut)
-def create_channel(channel_in: ChannelCreate, db: Session = Depends(get_db)):
+def create_channel(channel_in: ChannelCreate, request: Request = None, db: Session = Depends(get_db)):
+    _ensure_comm_schema(db)
+    auth_user = _get_auth_user(request)
     slug = channel_in.name.lower().strip().replace(" ", "-").replace("#", "")
     existing = db.query(ChatChannel).filter(ChatChannel.slug == slug).first()
     if existing:
         raise HTTPException(status_code=400, detail=f"Channel with slug '{slug}' already exists")
 
+    creator_name = (auth_user.get("name") if auth_user else None) or channel_in.created_by_name or "Director Varadi Vijay"
     ch = ChatChannel(
         slug=slug,
         display_name=channel_in.display_name,
         description=channel_in.description,
         channel_type=channel_in.channel_type,
         topic=channel_in.topic or channel_in.description,
-        created_by_name=channel_in.created_by_name or "Director Varadi Vijay"
+        created_by_name=creator_name,
     )
     db.add(ch)
     db.commit()
     db.refresh(ch)
+
+    if auth_user:
+        db.add(ChannelMember(channel_id=ch.id, user_email=auth_user["email"].lower().strip(), user_name=creator_name, role="ADMIN"))
+    if channel_in.member_emails:
+        for em in channel_in.member_emails:
+            clean_em = em.lower().strip()
+            if auth_user and clean_em == auth_user["email"].lower().strip():
+                continue
+            u = db.query(UserAccount).filter(UserAccount.email == clean_em).first()
+            db.add(ChannelMember(channel_id=ch.id, user_email=clean_em, user_name=(u.name if u else clean_em), role="MEMBER"))
+    db.commit()
 
     # Automatically post a welcome message
     welcome_msg = ChatMessage(
@@ -234,16 +337,19 @@ def create_channel(channel_in: ChannelCreate, db: Session = Depends(get_db)):
 
 # 3. List & Post Messages in Channel
 @router.get("/channels/{channel_id}/messages", response_model=List[MessageOut])
-def get_channel_messages(channel_id: int, db: Session = Depends(get_db)):
+def get_channel_messages(channel_id: int, request: Request = None, db: Session = Depends(get_db)):
+    _ensure_comm_schema(db)
     ch = db.query(ChatChannel).filter(ChatChannel.id == channel_id).first()
     if not ch:
         raise HTTPException(status_code=404, detail="Channel not found")
+    _assert_channel_access(db, ch, _get_auth_user(request))
 
     messages = db.query(ChatMessage).filter(ChatMessage.channel_id == channel_id).order_by(ChatMessage.created_at.asc()).all()
     return [_serialize_message(m) for m in messages]
 
 @router.post("/channels/{channel_id}/messages", response_model=MessageOut)
-def post_channel_message(channel_id: int, msg_in: MessageCreate, db: Session = Depends(get_db)):
+def post_channel_message(channel_id: int, msg_in: MessageCreate, request: Request = None, db: Session = Depends(get_db)):
+    _ensure_comm_schema(db)
     clean_content = (msg_in.content or "").strip()
     has_embed = bool(msg_in.embed_type)
     if not clean_content and not has_embed:
@@ -252,6 +358,14 @@ def post_channel_message(channel_id: int, msg_in: MessageCreate, db: Session = D
     ch = db.query(ChatChannel).filter(ChatChannel.id == channel_id).first()
     if not ch:
         raise HTTPException(status_code=404, detail="Channel not found")
+
+    auth_user = _get_auth_user(request)
+    _assert_channel_access(db, ch, auth_user)
+    effective_sender_name = (auth_user.get("name") if auth_user else None) or msg_in.sender_name or "Director Varadi Vijay"
+    effective_sender_email = (auth_user.get("email") if auth_user else None) or msg_in.sender_email or "director@asperion.in"
+    effective_sender_role = (
+        (auth_user.get("title") or auth_user.get("role")) if auth_user else None
+    ) or msg_in.sender_role or "Director & Founder"
 
     resolved_embed_type = None
     resolved_embed_id = None
@@ -267,9 +381,9 @@ def post_channel_message(channel_id: int, msg_in: MessageCreate, db: Session = D
     try:
         msg = ChatMessage(
             channel_id=channel_id,
-            sender_name=msg_in.sender_name or "Director Varadi Vijay",
-            sender_email=msg_in.sender_email or "director@asperion.in",
-            sender_role=msg_in.sender_role or "Director & Founder",
+            sender_name=effective_sender_name,
+            sender_email=effective_sender_email,
+            sender_role=effective_sender_role,
             content=clean_content,
             message_type="DOCUMENT_EMBED" if has_embed else (msg_in.message_type or "TEXT"),
             embed_type=resolved_embed_type,
@@ -286,7 +400,7 @@ def post_channel_message(channel_id: int, msg_in: MessageCreate, db: Session = D
         # Check for Sentinel Bot trigger: message starts with '/' or contains '@sentinel'
         content_lower = clean_content.lower()
         if content_lower.startswith("/") or "@sentinel" in content_lower:
-            _handle_bot_response(channel_id, clean_content, msg_in.sender_name or "Director Varadi Vijay", db)
+            _handle_bot_response(channel_id, clean_content, effective_sender_name, db)
 
         return _serialize_message(msg)
     except HTTPException:
@@ -424,15 +538,17 @@ def list_team_presence(db: Session = Depends(get_db)):
     return presence_list
 
 @router.patch("/presence", response_model=PresenceOut)
-def update_user_presence(payload: PresenceUpdate, user_email: str = Query("director@asperion.in"), db: Session = Depends(get_db)):
-    pres = db.query(TeamMemberPresence).filter(TeamMemberPresence.email == user_email).first()
+def update_user_presence(payload: PresenceUpdate, request: Request = None, user_email: str = Query("director@asperion.in"), db: Session = Depends(get_db)):
+    auth_user = getattr(getattr(request, "state", None), "user", None) if request else None
+    effective_email = (auth_user.get("email") if auth_user else None) or user_email
+    pres = db.query(TeamMemberPresence).filter(TeamMemberPresence.email == effective_email).first()
     if not pres:
-        # Create default presence entry
+        # Create default presence entry for authenticated user
         pres = TeamMemberPresence(
-            employee_name="Director Varadi Vijay",
-            email=user_email,
-            designation="Director & Founder",
-            department="Executive Management",
+            employee_name=(auth_user.get("name") if auth_user else None) or "Director Varadi Vijay",
+            email=effective_email,
+            designation=(auth_user.get("title") or auth_user.get("role")) if auth_user else "Director & Founder",
+            department=(auth_user.get("department") if auth_user else None) or "Executive Management",
             status=payload.status,
             status_message=payload.status_message or "Available",
             location_tag=payload.location_tag or "Horamavu Bangalore HQ"
@@ -552,3 +668,428 @@ def execute_bot_command(req: SentinelBotCommandRequest, db: Session = Depends(ge
         raise HTTPException(status_code=404, detail="Channel not found")
     _handle_bot_response(req.channel_id, req.command, req.requester_name or "Director Varadi Vijay", db)
     return {"status": "success", "command": req.command, "channel_id": req.channel_id}
+
+
+# ==============================================================================
+# PHASE 5: DIRECT MESSAGES, GROUP MEMBERSHIP, MESSAGE EDIT/DELETE, READS & FILES
+# ==============================================================================
+
+class DirectMessageRequest(BaseModel):
+    target_email: str
+
+
+class ChannelUpdateRequest(BaseModel):
+    display_name: Optional[str] = None
+    description: Optional[str] = None
+    topic: Optional[str] = None
+
+
+class ChannelMemberRequest(BaseModel):
+    user_email: str
+    role: str = "MEMBER"  # ADMIN or MEMBER
+
+
+class MessageEditRequest(BaseModel):
+    content: str
+
+
+@router.post("/channels/dm", response_model=ChannelOut)
+def start_or_get_direct_message(body: DirectMessageRequest, request: Request, db: Session = Depends(get_db)):
+    _ensure_comm_schema(db)
+    auth_user = _get_auth_user(request)
+    if not auth_user:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    me = auth_user["email"].lower().strip()
+    target = body.target_email.lower().strip()
+    if me == target:
+        raise HTTPException(status_code=400, detail="Cannot start a direct message with yourself.")
+
+    target_user = db.query(UserAccount).filter(UserAccount.email == target, UserAccount.is_active == True).first()
+    if not target_user:
+        raise HTTPException(status_code=404, detail="Target user not found or inactive.")
+
+    pair = sorted([me, target])
+    slug = f"dm-{hashlib.sha1('|'.join(pair).encode()).hexdigest()[:12]}"
+    existing = db.query(ChatChannel).filter(ChatChannel.slug == slug).first()
+    if existing:
+        return ChannelOut(
+            id=existing.id,
+            slug=existing.slug,
+            display_name=existing.display_name,
+            description=existing.description,
+            channel_type=existing.channel_type,
+            topic=existing.topic,
+            is_pinned=existing.is_pinned,
+            created_by_name=existing.created_by_name,
+            unread_count=0,
+            created_at=existing.created_at,
+        )
+
+    ch = ChatChannel(
+        slug=slug,
+        display_name=f"DM: {auth_user.get('name', me)} ↔ {target_user.name}",
+        description=f"Private 1:1 conversation between {me} and {target}",
+        channel_type="DIRECT_MESSAGE",
+        topic="Direct Message",
+        created_by_name=auth_user.get("name", me),
+    )
+    db.add(ch)
+    db.commit()
+    db.refresh(ch)
+
+    db.add_all([
+        ChannelMember(channel_id=ch.id, user_email=me, user_name=auth_user.get("name", me), role="ADMIN"),
+        ChannelMember(channel_id=ch.id, user_email=target, user_name=target_user.name, role="ADMIN"),
+    ])
+    db.commit()
+    return ChannelOut(
+        id=ch.id,
+        slug=ch.slug,
+        display_name=ch.display_name,
+        description=ch.description,
+        channel_type=ch.channel_type,
+        topic=ch.topic,
+        is_pinned=ch.is_pinned,
+        created_by_name=ch.created_by_name,
+        unread_count=0,
+        created_at=ch.created_at,
+    )
+
+
+def _require_channel_admin(db: Session, ch: ChatChannel, auth_user: Dict[str, Any]):
+    if auth_user.get("role") == "DIRECTOR":
+        return
+    mem = _is_channel_member(db, ch.id, auth_user["email"])
+    if not mem or mem.role != "ADMIN":
+        raise HTTPException(status_code=403, detail="Channel administrator privileges required.")
+
+
+@router.patch("/channels/{channel_id}", response_model=ChannelOut)
+def update_channel_info(channel_id: int, body: ChannelUpdateRequest, request: Request, db: Session = Depends(get_db)):
+    _ensure_comm_schema(db)
+    auth_user = _get_auth_user(request)
+    if not auth_user:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    ch = db.query(ChatChannel).filter(ChatChannel.id == channel_id).first()
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    _require_channel_admin(db, ch, auth_user)
+    if body.display_name is not None:
+        ch.display_name = body.display_name.strip()
+    if body.description is not None:
+        ch.description = body.description.strip()
+    if body.topic is not None:
+        ch.topic = body.topic.strip()
+    db.commit()
+    db.refresh(ch)
+    return ChannelOut(
+        id=ch.id,
+        slug=ch.slug,
+        display_name=ch.display_name,
+        description=ch.description,
+        channel_type=ch.channel_type,
+        topic=ch.topic,
+        is_pinned=ch.is_pinned,
+        created_by_name=ch.created_by_name,
+        unread_count=0,
+        created_at=ch.created_at,
+    )
+
+
+@router.get("/channels/{channel_id}/members")
+def list_channel_members(channel_id: int, request: Request, db: Session = Depends(get_db)):
+    _ensure_comm_schema(db)
+    ch = db.query(ChatChannel).filter(ChatChannel.id == channel_id).first()
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    _assert_channel_access(db, ch, _get_auth_user(request))
+    rows = db.query(ChannelMember).filter(ChannelMember.channel_id == channel_id).all()
+    return [
+        {
+            "id": r.id,
+            "user_email": r.user_email,
+            "user_name": r.user_name,
+            "role": r.role,
+            "joined_at": r.joined_at.isoformat() if r.joined_at else None,
+        }
+        for r in rows
+    ]
+
+
+@router.post("/channels/{channel_id}/members", status_code=201)
+def add_channel_member(channel_id: int, body: ChannelMemberRequest, request: Request, db: Session = Depends(get_db)):
+    _ensure_comm_schema(db)
+    auth_user = _get_auth_user(request)
+    if not auth_user:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    ch = db.query(ChatChannel).filter(ChatChannel.id == channel_id).first()
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    _require_channel_admin(db, ch, auth_user)
+
+    email = body.user_email.lower().strip()
+    u = db.query(UserAccount).filter(UserAccount.email == email).first()
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found")
+    existing = _is_channel_member(db, channel_id, email)
+    role = body.role.upper() if body.role.upper() in ("ADMIN", "MEMBER") else "MEMBER"
+    if existing:
+        existing.role = role
+    else:
+        db.add(ChannelMember(channel_id=channel_id, user_email=email, user_name=u.name, role=role))
+    db.commit()
+    return {"status": "added", "channel_id": channel_id, "user_email": email, "role": role}
+
+
+@router.delete("/channels/{channel_id}/members/{member_email}")
+def remove_channel_member(channel_id: int, member_email: str, request: Request, db: Session = Depends(get_db)):
+    _ensure_comm_schema(db)
+    auth_user = _get_auth_user(request)
+    if not auth_user:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    ch = db.query(ChatChannel).filter(ChatChannel.id == channel_id).first()
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    _require_channel_admin(db, ch, auth_user)
+    mem = _is_channel_member(db, channel_id, member_email)
+    if not mem:
+        raise HTTPException(status_code=404, detail="Member not found in channel")
+    db.delete(mem)
+    db.commit()
+    return {"status": "removed", "channel_id": channel_id, "user_email": member_email.lower()}
+
+
+@router.post("/channels/{channel_id}/read")
+def mark_channel_read(channel_id: int, request: Request, db: Session = Depends(get_db)):
+    _ensure_comm_schema(db)
+    auth_user = _get_auth_user(request)
+    if not auth_user:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    ch = db.query(ChatChannel).filter(ChatChannel.id == channel_id).first()
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    _assert_channel_access(db, ch, auth_user)
+
+    latest = db.query(ChatMessage).filter(ChatMessage.channel_id == channel_id).order_by(ChatMessage.id.desc()).first()
+    latest_id = latest.id if latest else 0
+    mem = _is_channel_member(db, channel_id, auth_user["email"])
+    if not mem:
+        mem = ChannelMember(
+            channel_id=channel_id,
+            user_email=auth_user["email"].lower().strip(),
+            user_name=auth_user.get("name", auth_user["email"]),
+            role="MEMBER",
+            last_read_message_id=latest_id,
+            last_read_at=datetime.utcnow(),
+        )
+        db.add(mem)
+    else:
+        mem.last_read_message_id = latest_id
+        mem.last_read_at = datetime.utcnow()
+    db.commit()
+    return {"status": "read", "channel_id": channel_id, "last_read_message_id": latest_id}
+
+
+@router.get("/messages/search", response_model=List[MessageOut])
+def search_messages(
+    q: str = Query(..., min_length=1),
+    channel_id: Optional[int] = Query(None),
+    request: Request = None,
+    db: Session = Depends(get_db),
+):
+    _ensure_comm_schema(db)
+    auth_user = _get_auth_user(request)
+    query = db.query(ChatMessage).filter(
+        ChatMessage.is_deleted == False,
+        ChatMessage.content.ilike(f"%{q.strip()}%"),
+    )
+    if channel_id is not None:
+        ch = db.query(ChatChannel).filter(ChatChannel.id == channel_id).first()
+        if not ch:
+            raise HTTPException(status_code=404, detail="Channel not found")
+        _assert_channel_access(db, ch, auth_user)
+        query = query.filter(ChatMessage.channel_id == channel_id)
+    else:
+        accessible_ids = []
+        for ch in db.query(ChatChannel).all():
+            try:
+                _assert_channel_access(db, ch, auth_user)
+                accessible_ids.append(ch.id)
+            except HTTPException:
+                continue
+        if not accessible_ids:
+            return []
+        query = query.filter(ChatMessage.channel_id.in_(accessible_ids))
+    return [_serialize_message(m) for m in query.order_by(ChatMessage.id.desc()).limit(50).all()]
+
+
+@router.patch("/messages/{message_id}", response_model=MessageOut)
+def edit_channel_message(message_id: int, body: MessageEditRequest, request: Request, db: Session = Depends(get_db)):
+    _ensure_comm_schema(db)
+    auth_user = _get_auth_user(request)
+    if not auth_user:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    msg = db.query(ChatMessage).filter(ChatMessage.id == message_id).first()
+    if not msg:
+        raise HTTPException(status_code=404, detail="Message not found")
+    if msg.is_deleted:
+        raise HTTPException(status_code=400, detail="Cannot edit a deleted message.")
+    if msg.sender_email.lower() != auth_user["email"].lower() and auth_user.get("role") != "DIRECTOR":
+        raise HTTPException(status_code=403, detail="Only the message author or Director can edit this message.")
+    clean = (body.content or "").strip()
+    if not clean:
+        raise HTTPException(status_code=400, detail="Message content cannot be empty.")
+    msg.content = clean
+    msg.is_edited = True
+    msg.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(msg)
+    return _serialize_message(msg)
+
+
+@router.delete("/messages/{message_id}")
+def delete_channel_message(message_id: int, request: Request, db: Session = Depends(get_db)):
+    _ensure_comm_schema(db)
+    auth_user = _get_auth_user(request)
+    if not auth_user:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    msg = db.query(ChatMessage).filter(ChatMessage.id == message_id).first()
+    if not msg:
+        raise HTTPException(status_code=404, detail="Message not found")
+    if msg.sender_email.lower() != auth_user["email"].lower() and auth_user.get("role") != "DIRECTOR":
+        raise HTTPException(status_code=403, detail="Only the message author or Director can delete this message.")
+    msg.is_deleted = True
+    msg.content = "[Message deleted]"
+    msg.updated_at = datetime.utcnow()
+    db.commit()
+    return {"status": "deleted", "message_id": msg.id}
+
+
+@router.post("/channels/{channel_id}/attachments")
+async def upload_channel_attachment(
+    channel_id: int,
+    request: Request,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    _ensure_comm_schema(db)
+    auth_user = _get_auth_user(request)
+    if not auth_user:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    ch = db.query(ChatChannel).filter(ChatChannel.id == channel_id).first()
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    _assert_channel_access(db, ch, auth_user)
+
+    orig_name = os.path.basename(file.filename or "attachment.bin")
+    ext = Path(orig_name).suffix.lower()
+    if ext not in _ALLOWED_EXTS:
+        raise HTTPException(status_code=400, detail=f"Unsupported file type '{ext}'. Allowed: {sorted(_ALLOWED_EXTS)}")
+
+    raw = await file.read()
+    if len(raw) == 0:
+        raise HTTPException(status_code=400, detail="Empty file is not allowed.")
+    if len(raw) > _MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File exceeds 5 MB maximum upload limit.")
+
+    _UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    stored_name = f"{uuid.uuid4().hex}{ext}"
+    dest = _UPLOAD_DIR / stored_name
+    dest.write_bytes(raw)
+    sha256 = hashlib.sha256(raw).hexdigest()
+
+    msg = ChatMessage(
+        channel_id=channel_id,
+        sender_name=auth_user.get("name", auth_user["email"]),
+        sender_email=auth_user["email"].lower(),
+        sender_role=auth_user.get("title") or auth_user.get("role", "Team Member"),
+        content=f"📎 Uploaded file: {orig_name} ({len(raw)} bytes)",
+        message_type="DOCUMENT_EMBED",
+        embed_type="CHAT_ATTACHMENT",
+        embed_title=orig_name,
+        reactions_json="{}",
+    )
+    db.add(msg)
+    db.commit()
+    db.refresh(msg)
+
+    att = ChatAttachment(
+        channel_id=channel_id,
+        message_id=msg.id,
+        uploader_email=auth_user["email"].lower(),
+        original_filename=orig_name,
+        stored_filename=stored_name,
+        content_type=file.content_type or "application/octet-stream",
+        size_bytes=len(raw),
+        sha256_hash=sha256,
+    )
+    db.add(att)
+    db.commit()
+    db.refresh(att)
+
+    msg.embed_id = att.id
+    msg.embed_url = f"/api/v1/communications/attachments/{att.id}/download"
+    db.add(
+        AuditLog(
+            event_type="CHAT_ATTACHMENT_UPLOAD",
+            severity="INFO",
+            actor=auth_user["email"],
+            module="Teams & Communications",
+            description=f"Uploaded '{orig_name}' ({len(raw)} bytes) to channel #{ch.slug}",
+        )
+    )
+    db.commit()
+
+    return {
+        "id": att.id,
+        "channel_id": channel_id,
+        "message_id": msg.id,
+        "original_filename": att.original_filename,
+        "size_bytes": att.size_bytes,
+        "sha256_hash": att.sha256_hash,
+        "download_url": msg.embed_url,
+    }
+
+
+@router.get("/channels/{channel_id}/attachments")
+def list_channel_attachments(channel_id: int, request: Request, db: Session = Depends(get_db)):
+    _ensure_comm_schema(db)
+    ch = db.query(ChatChannel).filter(ChatChannel.id == channel_id).first()
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    _assert_channel_access(db, ch, _get_auth_user(request))
+    rows = db.query(ChatAttachment).filter(ChatAttachment.channel_id == channel_id).order_by(ChatAttachment.id.desc()).all()
+    return [
+        {
+            "id": a.id,
+            "channel_id": a.channel_id,
+            "message_id": a.message_id,
+            "uploader_email": a.uploader_email,
+            "original_filename": a.original_filename,
+            "content_type": a.content_type,
+            "size_bytes": a.size_bytes,
+            "download_url": f"/api/v1/communications/attachments/{a.id}/download",
+            "created_at": a.created_at.isoformat() if a.created_at else None,
+        }
+        for a in rows
+    ]
+
+
+@router.get("/attachments/{attachment_id}/download")
+def download_channel_attachment(attachment_id: int, request: Request, db: Session = Depends(get_db)):
+    _ensure_comm_schema(db)
+    auth_user = _get_auth_user(request)
+    if not auth_user:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    att = db.query(ChatAttachment).filter(ChatAttachment.id == attachment_id).first()
+    if not att:
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    ch = db.query(ChatChannel).filter(ChatChannel.id == att.channel_id).first()
+    if not ch:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    _assert_channel_access(db, ch, auth_user)
+
+    file_path = _UPLOAD_DIR / att.stored_filename
+    if not file_path.exists():
+        raise HTTPException(status_code=404, detail="Stored file missing from disk")
+    return FileResponse(path=str(file_path), filename=att.original_filename, media_type=att.content_type)

@@ -12,11 +12,17 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.security import (
+    ALL_ACTIONS,
+    DATA_SCOPES,
     DEFAULT_SEED_USERS,
+    MODULE_PERMISSION_REGISTRY,
+    PERMISSION_LEVELS,
     ROLE_DEFAULT_MODULE,
     ROLE_MODULES,
     create_access_token,
     decode_access_token,
+    ensure_user_account_columns,
+    get_effective_module_permissions,
     get_effective_modules,
     seed_default_users,
     verify_password,
@@ -57,8 +63,12 @@ class LoginResponse(BaseModel):
     role: str
     title: str
     department: Optional[str] = None
+    team: Optional[str] = None
+    data_scope: str = "ORGANIZATION"
+    avatar_url: Optional[str] = None
     tenant_scope: Optional[str] = None
     authorized_modules: List[str]
+    module_permissions: Dict[str, Any] = {}
     default_module: str
     expires_at: int
     impersonated_by: Optional[str] = None
@@ -71,8 +81,12 @@ class UserProfileOut(BaseModel):
     role: str
     title: str
     department: Optional[str] = None
+    team: Optional[str] = None
+    data_scope: str = "ORGANIZATION"
+    avatar_url: Optional[str] = None
     tenant_scope: Optional[str] = None
     modules: List[str]
+    module_permissions: Dict[str, Any] = {}
     default_module: str = "dashboard"
     impersonated_by: Optional[str] = None
 
@@ -120,6 +134,7 @@ def resolve_user_from_token(token: str, db: Session) -> Dict[str, Any]:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Session has been logged out or revoked.",
         )
+    ensure_user_account_columns(db)
     user = db.query(UserAccount).filter(UserAccount.user_uid == payload.get("sub")).first()
     if not user or not user.is_active:
         raise HTTPException(
@@ -131,7 +146,10 @@ def resolve_user_from_token(token: str, db: Session) -> Dict[str, Any]:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Session invalidated due to role or credential update. Please sign in again.",
         )
-    modules = get_effective_modules(user.role, user.custom_modules_json)
+    modules = get_effective_modules(user.role, user.custom_modules_json, user.module_permissions_json)
+    module_permissions = get_effective_module_permissions(
+        user.role, user.custom_modules_json, user.module_permissions_json, user.data_scope
+    )
     return {
         "id": user.user_uid,
         "user_uid": user.user_uid,
@@ -140,8 +158,12 @@ def resolve_user_from_token(token: str, db: Session) -> Dict[str, Any]:
         "role": user.role,
         "title": user.title,
         "department": user.department,
+        "team": user.team,
+        "data_scope": user.data_scope or "ORGANIZATION",
+        "avatar_url": user.avatar_url or "/static/img/logo.png",
         "tenant_scope": user.tenant_scope,
         "modules": modules,
+        "module_permissions": module_permissions,
         "default_module": ROLE_DEFAULT_MODULE.get(user.role, "dashboard"),
         "impersonated_by": payload.get("imp_by"),
         "jti": jti,
@@ -207,7 +229,10 @@ def login(creds: LoginRequest, db: Session = Depends(get_db)):
         user.last_login_at = datetime.utcnow()
         db.commit()
 
-        modules = get_effective_modules(user.role, user.custom_modules_json)
+        modules = get_effective_modules(user.role, user.custom_modules_json, user.module_permissions_json)
+        module_permissions = get_effective_module_permissions(
+            user.role, user.custom_modules_json, user.module_permissions_json, user.data_scope
+        )
         token, _, exp = create_access_token(
             user_uid=user.user_uid,
             email=user.email,
@@ -229,8 +254,12 @@ def login(creds: LoginRequest, db: Session = Depends(get_db)):
             role=user.role,
             title=user.title,
             department=user.department,
+            team=user.team,
+            data_scope=user.data_scope or "ORGANIZATION",
+            avatar_url=user.avatar_url or "/static/img/logo.png",
             tenant_scope=user.tenant_scope,
             authorized_modules=modules,
+            module_permissions=module_permissions,
             default_module=ROLE_DEFAULT_MODULE.get(user.role, "dashboard"),
             expires_at=exp,
         )
@@ -295,7 +324,10 @@ def impersonate_user(
     if not target.is_active:
         raise HTTPException(status_code=400, detail="Cannot impersonate an inactive user.")
 
-    modules = get_effective_modules(target.role, target.custom_modules_json)
+    modules = get_effective_modules(target.role, target.custom_modules_json, target.module_permissions_json)
+    module_permissions = get_effective_module_permissions(
+        target.role, target.custom_modules_json, target.module_permissions_json, target.data_scope
+    )
     token, _, exp = create_access_token(
         user_uid=target.user_uid,
         email=target.email,
@@ -320,12 +352,29 @@ def impersonate_user(
         role=target.role,
         title=target.title,
         department=target.department,
+        team=target.team,
+        data_scope=target.data_scope or "ORGANIZATION",
+        avatar_url=target.avatar_url or "/static/img/logo.png",
         tenant_scope=target.tenant_scope,
         authorized_modules=modules,
+        module_permissions=module_permissions,
         default_module=ROLE_DEFAULT_MODULE.get(target.role, "dashboard"),
         expires_at=exp,
         impersonated_by=admin_user["email"],
     )
+
+
+@router.get("/registry")
+def get_permission_registry(
+    _user: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    """Returns centralized module permission registry, levels, actions, and data scopes."""
+    return {
+        "modules": MODULE_PERMISSION_REGISTRY,
+        "permission_levels": PERMISSION_LEVELS,
+        "all_actions": ALL_ACTIONS,
+        "data_scopes": DATA_SCOPES,
+    }
 
 
 @router.get("/personas", response_model=List[UserProfileOut])

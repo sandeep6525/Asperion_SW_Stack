@@ -17,8 +17,12 @@ class UserAccount(Base):
     role = Column(String(40), nullable=False, index=True)  # DIRECTOR, FINANCE_HEAD, HR_HEAD, DELIVERY_HEAD, SOC_LEAD, EMPLOYEE, CLIENT, VENDOR
     title = Column(String(160), nullable=False, default="Enterprise User")
     department = Column(String(100), nullable=True)
+    team = Column(String(100), nullable=True)
+    data_scope = Column(String(30), nullable=False, default="ORGANIZATION")  # OWN, ASSIGNED, TEAM, DEPARTMENT, ORGANIZATION, GLOBAL
+    avatar_url = Column(String(255), nullable=True)
     custom_modules_json = Column(Text, nullable=True)  # Optional JSON list override; NULL uses role defaults
-    tenant_scope = Column(String(120), nullable=True)  # e.g. EMP001, Zenith Global, VEN-002 for strict isolation
+    module_permissions_json = Column(Text, nullable=True)  # Granular {module_id: {level, actions, scope}} override
+    tenant_scope = Column(String(120), nullable=True)  # e.g. ADT-EMP-001, Zenith Global, VEN-002 for strict isolation
     is_active = Column(Boolean, default=True, nullable=False)
     token_version = Column(Integer, default=1, nullable=False)
     last_login_at = Column(DateTime, nullable=True)

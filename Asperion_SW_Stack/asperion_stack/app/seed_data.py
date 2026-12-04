@@ -4,6 +4,7 @@ Populates initial database with exhaustive operational data across all 8 enterpr
 """
 import json
 from datetime import date, datetime, timedelta
+from app.config import settings
 from app.database import SessionLocal, engine, Base
 from app.models.governance import EntityMaster, BoardResolution, ComplianceCalendarItem, PolicyRecord, AuthorityMatrixItem, AuditLog
 from app.models.strategy_kpi import (

@@ -201,7 +201,13 @@ export default function App() {
           onSelectModule={handleSelectModule}
           isOpenMobile={isOpenMobile}
           onCloseMobile={() => setIsOpenMobile(false)}
-          user={{ name: user.name, role: `${user.role} • ${user.title}` }}
+          user={{
+            name: user.name,
+            title: user.title,
+            role: user.role,
+            department: user.department,
+            avatar_url: user.avatar_url,
+          }}
         />
         <MainContentShell
           category={currentMeta.category}

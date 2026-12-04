@@ -12,6 +12,7 @@ class ChannelCreate(BaseModel):
     channel_type: str = "PUBLIC_CHANNEL" # PUBLIC_CHANNEL, PRIVATE_CHANNEL, DIRECT_MESSAGE, WAR_ROOM
     topic: Optional[str] = None
     created_by_name: Optional[str] = "Director Varadi Vijay"
+    member_emails: Optional[List[str]] = None
 
 class ChannelOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -61,8 +62,11 @@ class MessageOut(BaseModel):
     embed_url: Optional[str] = None
     parent_id: Optional[int] = None
     is_pinned: bool
+    is_edited: bool = False
+    is_deleted: bool = False
     reactions: Dict[str, List[str]] = {}
     created_at: datetime
+    updated_at: Optional[datetime] = None
 
 class PresenceUpdate(BaseModel):
     status: str # ONLINE, IN_MEETING, AWAY, FOCUS_DND, OFFLINE
