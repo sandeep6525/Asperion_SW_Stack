@@ -39,19 +39,21 @@ UPLOAD_DIR = Path("app/static/uploads/training")
 
 def _ensure_training_schema():
     """Safely add new hierarchy/status columns & subcategories table without touching existing data."""
+    from sqlalchemy import inspect as sa_inspect
     Base.metadata.create_all(bind=engine, tables=[TrainingSubcategory.__table__])
     with engine.begin() as conn:
-        track_cols = [r[1] for r in conn.execute(text("PRAGMA table_info(training_tracks)")).fetchall()]
+        insp = sa_inspect(conn)
+        track_cols = [c["name"] for c in insp.get_columns("training_tracks")]
         if "is_active" not in track_cols:
-            conn.execute(text("ALTER TABLE training_tracks ADD COLUMN is_active BOOLEAN DEFAULT 1"))
+            conn.execute(text("ALTER TABLE training_tracks ADD COLUMN is_active BOOLEAN DEFAULT TRUE"))
 
-        mod_cols = [r[1] for r in conn.execute(text("PRAGMA table_info(training_modules)")).fetchall()]
+        mod_cols = [c["name"] for c in insp.get_columns("training_modules")]
         if "subcategory_id" not in mod_cols:
             conn.execute(text("ALTER TABLE training_modules ADD COLUMN subcategory_id INTEGER"))
         if "sort_order" not in mod_cols:
             conn.execute(text("ALTER TABLE training_modules ADD COLUMN sort_order INTEGER DEFAULT 1"))
         if "is_archived" not in mod_cols:
-            conn.execute(text("ALTER TABLE training_modules ADD COLUMN is_archived BOOLEAN DEFAULT 0"))
+            conn.execute(text("ALTER TABLE training_modules ADD COLUMN is_archived BOOLEAN DEFAULT FALSE"))
 
         sub_count = conn.execute(text("SELECT COUNT(*) FROM training_subcategories")).scalar() or 0
         if sub_count == 0:

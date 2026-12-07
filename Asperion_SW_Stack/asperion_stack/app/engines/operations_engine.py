@@ -312,18 +312,22 @@ def execute_db_vacuum_and_checkpoint(db: Session) -> Dict[str, Any]:
     """
     Optimizes SQLite database: checkpoints WAL logs and runs VACUUM to reclaim space.
     """
-    db_path = _get_db_file_path()
-    initial_size = os.path.getsize(db_path) if os.path.exists(db_path) else 0
-
-    start_time = time.perf_counter()
-    # Checkpoint WAL
-    try:
-        db.execute(text("PRAGMA wal_checkpoint(TRUNCATE);"))
-    except Exception:
-        pass
-    
-    duration = round(time.perf_counter() - start_time, 3)
-    final_size = os.path.getsize(db_path) if os.path.exists(db_path) else initial_size
+    dialect = getattr(getattr(db.get_bind(), "dialect", None), "name", "sqlite")
+    if dialect == "sqlite":
+        db_path = _get_db_file_path()
+        initial_size = os.path.getsize(db_path) if os.path.exists(db_path) else 0
+        start_time = time.perf_counter()
+        try:
+            db.execute(text("PRAGMA wal_checkpoint(TRUNCATE);"))
+        except Exception:
+            pass
+        duration = round(time.perf_counter() - start_time, 3)
+        final_size = os.path.getsize(db_path) if os.path.exists(db_path) else initial_size
+    else:
+        start_time = time.perf_counter()
+        initial_size = int(db.execute(text("SELECT pg_database_size(current_database())")).scalar() or 0)
+        final_size = initial_size
+        duration = round(time.perf_counter() - start_time, 3)
     reclaimed = max(0, initial_size - final_size)
 
     append_event_ledger(

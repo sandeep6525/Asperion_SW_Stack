@@ -344,10 +344,8 @@ def is_action_allowed(
 def ensure_user_account_columns(db_session) -> None:
     """Safely add new RBAC columns to existing user_accounts table without touching data."""
     try:
-        cols = {
-            row[1]
-            for row in db_session.execute(text("PRAGMA table_info(user_accounts)")).fetchall()
-        }
+        from sqlalchemy import inspect as sa_inspect
+        cols = {c["name"] for c in sa_inspect(db_session.get_bind()).get_columns("user_accounts")}
         alters = []
         if "team" not in cols:
             alters.append("ALTER TABLE user_accounts ADD COLUMN team VARCHAR(100)")

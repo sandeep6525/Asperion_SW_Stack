@@ -12,7 +12,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
-from sqlalchemy import text
+from sqlalchemy import inspect as sa_inspect, text
 
 logger = logging.getLogger("asperion.communications")
 from sqlalchemy.orm import Session
@@ -86,11 +86,11 @@ def _ensure_comm_schema(db: Session):
         return
     Base.metadata.create_all(bind=bind)
     try:
-        cols = {row[1] for row in db.execute(text("PRAGMA table_info(chat_messages)")).fetchall()}
+        cols = {c["name"] for c in sa_inspect(bind).get_columns("chat_messages")}
         if "is_edited" not in cols:
-            db.execute(text("ALTER TABLE chat_messages ADD COLUMN is_edited BOOLEAN DEFAULT 0"))
+            db.execute(text("ALTER TABLE chat_messages ADD COLUMN is_edited BOOLEAN DEFAULT FALSE"))
         if "is_deleted" not in cols:
-            db.execute(text("ALTER TABLE chat_messages ADD COLUMN is_deleted BOOLEAN DEFAULT 0"))
+            db.execute(text("ALTER TABLE chat_messages ADD COLUMN is_deleted BOOLEAN DEFAULT FALSE"))
         db.commit()
     except Exception:
         db.rollback()

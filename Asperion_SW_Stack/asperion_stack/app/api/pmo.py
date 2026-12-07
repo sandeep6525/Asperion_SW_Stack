@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.database import engine, get_db
+from app.database import engine, get_db, ensure_audit_ddl
 from app.models.pmo import (
     ActionDecisionItem,
     CapacityPlanItem,
@@ -53,7 +53,7 @@ VALID_TASK_STATUSES = {"To Do", "In Progress", "Review", "Done"}
 def _ensure_pmo_tables() -> None:
     with engine.begin() as conn:
         conn.execute(
-            text(
+            text(ensure_audit_ddl(
                 """
                 CREATE TABLE IF NOT EXISTS pmo_audit_logs (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -65,7 +65,7 @@ def _ensure_pmo_tables() -> None:
                     created_at DATETIME NOT NULL
                 )
                 """
-            )
+            ))
         )
 
 

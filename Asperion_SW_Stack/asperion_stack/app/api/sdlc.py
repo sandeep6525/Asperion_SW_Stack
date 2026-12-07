@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.database import engine, get_db
+from app.database import engine, get_db, ensure_audit_ddl
 from app.models.sdlc import (
     ArchitectureDecisionRecord,
     CICDPipelineRun,
@@ -58,7 +58,7 @@ VALID_DEFECT_STATUSES = {"Open", "In Progress", "Fixed", "Resolved & Verified", 
 def _ensure_sdlc_tables() -> None:
     with engine.begin() as conn:
         conn.execute(
-            text(
+            text(ensure_audit_ddl(
                 """
                 CREATE TABLE IF NOT EXISTS sdlc_audit_logs (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -70,7 +70,7 @@ def _ensure_sdlc_tables() -> None:
                     created_at DATETIME NOT NULL
                 )
                 """
-            )
+            ))
         )
 
 

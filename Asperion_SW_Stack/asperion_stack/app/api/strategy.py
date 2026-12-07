@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
-from app.database import SessionLocal, engine, get_db
+from app.database import SessionLocal, engine, get_db, ensure_audit_ddl
 from app.models.strategy_kpi import (
     CapabilityCapacity,
     EnterpriseKPI,
@@ -44,7 +44,7 @@ MANAGER_ROLES = {"director", "founder", "admin", "pmo", "executive", "manager", 
 def _ensure_strategy_tables() -> None:
     with engine.begin() as conn:
         conn.execute(
-            text(
+            text(ensure_audit_ddl(
                 """
                 CREATE TABLE IF NOT EXISTS strategy_audit_logs (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -56,7 +56,7 @@ def _ensure_strategy_tables() -> None:
                     created_at DATETIME NOT NULL
                 )
                 """
-            )
+            ))
         )
 
 

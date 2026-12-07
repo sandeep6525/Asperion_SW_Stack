@@ -11,7 +11,7 @@ from typing import List, Optional, Dict, Any
 from datetime import datetime, date, timedelta
 import json
 
-from app.database import get_db, engine
+from app.database import get_db, engine, ensure_audit_ddl
 from app.api.auth import CORPORATE_USERS
 from app.models.itsm import (
     ConfigurationItem, ITSMProblem, ITSMChangeRequest, ITSMRunbookFix,
@@ -35,7 +35,7 @@ EXTERNAL_ROLES = {"CLIENT", "VENDOR"}
 def _ensure_itsm_audit_table():
     with engine.begin() as conn:
         conn.execute(
-            text(
+            text(ensure_audit_ddl(
                 "CREATE TABLE IF NOT EXISTS itsm_audit_logs ("
                 "id INTEGER PRIMARY KEY AUTOINCREMENT, "
                 "actor_name TEXT NOT NULL, "
@@ -45,7 +45,7 @@ def _ensure_itsm_audit_table():
                 "entity_code TEXT NOT NULL, "
                 "details TEXT NOT NULL, "
                 "created_at DATETIME NOT NULL)"
-            )
+            ))
         )
 
 

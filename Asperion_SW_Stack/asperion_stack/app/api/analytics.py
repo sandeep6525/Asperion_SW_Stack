@@ -11,7 +11,7 @@ from typing import List, Dict, Any, Optional
 from datetime import datetime, date, timedelta
 import json
 
-from app.database import get_db, engine
+from app.database import get_db, engine, ensure_audit_ddl
 from app.api.auth import CORPORATE_USERS
 from app.models.finance import Invoice, APBill, CashFlowEntry, PurchaseOrder
 from app.models.hrms import (
@@ -42,7 +42,7 @@ EXTERNAL_ROLES = {"CLIENT", "VENDOR"}
 def _ensure_analytics_tables():
     with engine.begin() as conn:
         conn.execute(
-            text(
+            text(ensure_audit_ddl(
                 "CREATE TABLE IF NOT EXISTS analytics_audit_logs ("
                 "id INTEGER PRIMARY KEY AUTOINCREMENT, "
                 "actor_name TEXT NOT NULL, "
@@ -51,10 +51,10 @@ def _ensure_analytics_tables():
                 "target TEXT NOT NULL, "
                 "details TEXT NOT NULL, "
                 "created_at DATETIME NOT NULL)"
-            )
+            ))
         )
         conn.execute(
-            text(
+            text(ensure_audit_ddl(
                 "CREATE TABLE IF NOT EXISTS analytics_decisions ("
                 "id INTEGER PRIMARY KEY AUTOINCREMENT, "
                 "title TEXT NOT NULL, "
@@ -63,7 +63,7 @@ def _ensure_analytics_tables():
                 "weights_json TEXT NOT NULL, "
                 "created_by TEXT NOT NULL, "
                 "created_at DATETIME NOT NULL)"
-            )
+            ))
         )
 
 

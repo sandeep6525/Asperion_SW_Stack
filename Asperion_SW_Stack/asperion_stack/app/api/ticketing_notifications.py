@@ -8,7 +8,7 @@ from typing import List, Optional
 from datetime import datetime
 import json
 
-from app.database import get_db, engine
+from app.database import get_db, engine, ensure_audit_ddl
 from app.models.ticketing_notifications import InternalTicket, SystemNotification, NotificationRule
 from app.schemas.ticketing_notifications import (
     InternalTicketCreate, InternalTicketUpdate, InternalTicketOut,
@@ -30,7 +30,7 @@ EXTERNAL_ROLES = {"CLIENT", "VENDOR"}
 def _ensure_support_audit_table():
     with engine.begin() as conn:
         conn.execute(
-            text(
+            text(ensure_audit_ddl(
                 "CREATE TABLE IF NOT EXISTS internal_support_audit_logs ("
                 "id INTEGER PRIMARY KEY AUTOINCREMENT, "
                 "actor_name TEXT NOT NULL, "
@@ -39,7 +39,7 @@ def _ensure_support_audit_table():
                 "entity_code TEXT NOT NULL, "
                 "details TEXT NOT NULL, "
                 "created_at DATETIME NOT NULL)"
-            )
+            ))
         )
 
 

@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.database import engine, get_db
+from app.database import engine, get_db, ensure_audit_ddl
 from app.engines.docx_exporter import create_certin_report_docx
 from app.engines.secops_triage import generate_cert_in_statutory_report_html, triage_security_incident
 from app.models.cybersecurity import (
@@ -55,7 +55,7 @@ HASH_RE = re.compile(r"^[a-fA-F0-9]{32,128}$")
 def _ensure_secops_tables() -> None:
     with engine.begin() as conn:
         conn.execute(
-            text(
+            text(ensure_audit_ddl(
                 """
                 CREATE TABLE IF NOT EXISTS secops_audit_logs (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -67,10 +67,10 @@ def _ensure_secops_tables() -> None:
                     created_at DATETIME NOT NULL
                 )
                 """
-            )
+            ))
         )
         conn.execute(
-            text(
+            text(ensure_audit_ddl(
                 """
                 CREATE TABLE IF NOT EXISTS secops_incident_notes (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -81,7 +81,7 @@ def _ensure_secops_tables() -> None:
                     created_at DATETIME NOT NULL
                 )
                 """
-            )
+            ))
         )
 
 
