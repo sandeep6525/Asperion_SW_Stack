@@ -88,6 +88,11 @@ API_PREFIX_MODULE_MAP: List[tuple[str, List[str]]] = [
     ("/api/v1/developer-platform/", ["infrastructure", "sdlc", "admin-users"]),
     ("/api/v1/system/health-status", ["secops", "itsm", "admin-users"]),
     ("/api/v1/system/", ["admin-users"]),
+    ("/api/v1/organization/", ["organization", "admin-users"]),
+    ("/api/v1/organization", ["organization", "admin-users"]),
+    ("/api/v1/employees/me", ["portal-employee", "hrms", "organization", "dashboard", "finance", "pmo", "secops"]),
+    ("/api/v1/employees/", ["hrms", "organization", "portal-employee", "finance", "pmo", "secops"]),
+    ("/api/v1/employees", ["hrms", "organization", "portal-employee", "finance", "pmo", "secops"]),
 ]
 
 DEFAULT_SEED_USERS: List[Dict[str, Any]] = [
@@ -254,8 +259,35 @@ def get_effective_module_permissions(
     custom_modules_json: Optional[str] = None,
     module_permissions_json: Optional[str] = None,
     default_data_scope: Optional[str] = None,
+    dept_permissions: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> Dict[str, Dict[str, Any]]:
+    is_super_admin = role.upper().strip() == "DIRECTOR"
     perms = get_default_role_module_permissions(role)
+    explicitly_denied: set = set()
+
+    if dept_permissions and not is_super_admin:
+        for mid, cfg in dept_permissions.items():
+            if not isinstance(cfg, dict):
+                continue
+            lvl = str(cfg.get("level", "NO_ACCESS")).upper()
+            is_deny = bool(cfg.get("is_explicit_deny", False)) or lvl == "NO_ACCESS"
+            if is_deny:
+                explicitly_denied.add(mid)
+                perms.pop(mid, None)
+                continue
+            if lvl not in PERMISSION_LEVELS or lvl == "SUPER_ADMIN":
+                lvl = "MANAGE" if lvl == "SUPER_ADMIN" else "VIEW"
+            raw_actions = cfg.get("actions")
+            actions = (
+                [str(a) for a in raw_actions if str(a) in ALL_ACTIONS]
+                if isinstance(raw_actions, list)
+                else list(LEVEL_DEFAULT_ACTIONS[lvl])
+            )
+            scope = str(cfg.get("scope") or default_data_scope or "DEPARTMENT").upper()
+            if scope not in DATA_SCOPES:
+                scope = "DEPARTMENT"
+            perms[mid] = {"level": lvl, "actions": actions, "scope": scope}
+
     if custom_modules_json and not module_permissions_json:
         try:
             parsed = json.loads(custom_modules_json)
@@ -263,8 +295,10 @@ def get_effective_module_permissions(
                 perms = {}
                 for mid in parsed:
                     mid_s = str(mid)
-                    if mid_s == "all":
+                    if mid_s == "all" and is_super_admin:
                         return get_default_role_module_permissions("DIRECTOR")
+                    if mid_s in explicitly_denied and not is_super_admin:
+                        continue
                     perms[mid_s] = {
                         "level": "EDIT",
                         "actions": list(LEVEL_DEFAULT_ACTIONS["EDIT"]),
@@ -280,16 +314,29 @@ def get_effective_module_permissions(
                 for mid, cfg in overrides.items():
                     if not isinstance(cfg, dict):
                         continue
+                    if mid in explicitly_denied and not is_super_admin:
+                        continue
+                    if not is_super_admin and dept_permissions and mid not in dept_permissions:
+                        # Individual overrides cannot grant modules outside configured department permissions
+                        continue
                     lvl = str(cfg.get("level", "NO_ACCESS")).upper()
                     if lvl not in PERMISSION_LEVELS:
                         lvl = "NO_ACCESS"
-                    if lvl == "NO_ACCESS":
+                    if not is_super_admin and lvl == "SUPER_ADMIN":
+                        lvl = "MANAGE"
+                    if lvl == "NO_ACCESS" or cfg.get("is_explicit_deny"):
                         perms.pop(mid, None)
                     else:
+                        capped = False
+                        if not is_super_admin and dept_permissions and mid in dept_permissions:
+                            dept_lvl = str(dept_permissions[mid].get("level", "NO_ACCESS")).upper()
+                            if dept_lvl in PERMISSION_LEVELS and PERMISSION_LEVELS.index(lvl) > PERMISSION_LEVELS.index(dept_lvl):
+                                lvl = dept_lvl
+                                capped = True
                         raw_actions = cfg.get("actions")
                         actions = (
                             [str(a) for a in raw_actions if str(a) in ALL_ACTIONS]
-                            if isinstance(raw_actions, list)
+                            if isinstance(raw_actions, list) and not capped
                             else list(LEVEL_DEFAULT_ACTIONS[lvl])
                         )
                         scope = str(cfg.get("scope") or default_data_scope or "ORGANIZATION").upper()
@@ -299,6 +346,81 @@ def get_effective_module_permissions(
         except Exception:
             pass
     return perms
+
+
+def resolve_user_permissions_with_departments(db_session, user) -> tuple:
+    """Resolve (modules, module_permissions, department_ids) with department inheritance."""
+    dept_perms: Dict[str, Dict[str, Any]] = {}
+    dept_ids: List[int] = []
+    role_upper = str(getattr(user, "role", "")).upper().strip()
+    if role_upper not in ("CLIENT", "VENDOR"):
+        try:
+            from app.models.hrms import Department
+            from app.models.organization import DepartmentMember, DepartmentPermission
+
+            memberships = (
+                db_session.query(DepartmentMember)
+                .filter(DepartmentMember.user_uid == user.user_uid)
+                .all()
+            )
+            dept_ids = [m.department_id for m in memberships]
+            if not dept_ids and getattr(user, "department", None):
+                d = (
+                    db_session.query(Department)
+                    .filter(Department.name == user.department, Department.is_active == True)
+                    .first()
+                )
+                if d:
+                    dept_ids = [d.id]
+            if dept_ids:
+                active_depts = {
+                    d.id
+                    for d in db_session.query(Department)
+                    .filter(Department.id.in_(dept_ids), Department.is_active == True)
+                    .all()
+                }
+                dept_ids = [did for did in dept_ids if did in active_depts]
+                if dept_ids:
+                    rows = (
+                        db_session.query(DepartmentPermission)
+                        .filter(DepartmentPermission.department_id.in_(dept_ids))
+                        .all()
+                    )
+                    for row in rows:
+                        try:
+                            actions = json.loads(row.actions_json or "[]")
+                        except Exception:
+                            actions = None
+                        is_deny = bool(row.is_explicit_deny) or str(row.permission_level).upper() == "NO_ACCESS"
+                        prev = dept_perms.get(row.module_id)
+                        if prev and prev.get("is_explicit_deny"):
+                            continue
+                        if not is_deny and prev:
+                            prev_rank = PERMISSION_LEVELS.index(prev["level"]) if prev.get("level") in PERMISSION_LEVELS else 0
+                            cur_lvl = str(row.permission_level).upper()
+                            cur_rank = PERMISSION_LEVELS.index(cur_lvl) if cur_lvl in PERMISSION_LEVELS else 0
+                            if cur_rank < prev_rank:
+                                continue
+                        dept_perms[row.module_id] = {
+                            "level": row.permission_level,
+                            "actions": actions,
+                            "scope": row.data_scope,
+                            "is_explicit_deny": is_deny,
+                        }
+        except Exception:
+            pass
+
+    perms = get_effective_module_permissions(
+        user.role,
+        user.custom_modules_json,
+        user.module_permissions_json,
+        getattr(user, "data_scope", None),
+        dept_permissions=dept_perms or None,
+    )
+    modules = [mid for mid, cfg in perms.items() if cfg.get("level") != "NO_ACCESS"]
+    if user.role.upper().strip() == "DIRECTOR" and "all" not in modules:
+        modules = ["all"] + modules
+    return modules, perms, dept_ids
 
 
 def get_effective_modules(

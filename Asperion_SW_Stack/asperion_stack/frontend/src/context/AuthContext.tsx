@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 
 export interface ModulePermissionConfig {
@@ -66,6 +66,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [token, setToken] = useState<string | null>(() => getStoredToken());
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState<boolean>(Boolean(getStoredToken()));
+  const hasLoadedRef = useRef(false);
 
   const clearSession = useCallback(() => {
     setStoredToken(null);
@@ -134,9 +135,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!activeToken) {
       setUser(null);
       setLoading(false);
+      hasLoadedRef.current = false;
       return;
     }
-    setLoading(true);
+    if (!hasLoadedRef.current) {
+      setLoading(true);
+    }
     try {
       const res = await axios.get<AuthUser>('/api/v1/auth/me', {
         headers: { Authorization: `Bearer ${activeToken}` },
@@ -146,6 +150,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       clearSession();
     } finally {
+      hasLoadedRef.current = true;
       setLoading(false);
     }
   }, [clearSession]);

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import axios from 'axios';
 import { formatINR, formatDate } from '../utils/formatters';
+import { downloadWithAuth } from '../utils/authenticatedDownload';
 
 type VendorTab = 'pos' | 'grns' | 'bills' | 'rfx' | 'contracts' | 'scorecards' | 'capas';
 
@@ -463,9 +464,9 @@ export const VendorPortalView: React.FC = () => {
                                 >
                                   + GRN
                                 </button>
-                                <a href={po.html_url || `/api/v1/portals/vendor/po/${encodeURIComponent(po.po_number)}`} target="_blank" rel="noreferrer" className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 rounded font-bold text-blue-700">
+                                <button type="button" onClick={() => downloadWithAuth(po.html_url || `/api/v1/portals/vendor/po/${encodeURIComponent(po.po_number)}`, undefined, true).catch(() => {})} className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 rounded font-bold text-blue-700">
                                   View PO
-                                </a>
+                                </button>
                               </td>
                             </tr>
                           ))
@@ -494,7 +495,7 @@ export const VendorPortalView: React.FC = () => {
                             <td className="p-3 font-mono">{g.quantity_accepted}/{g.quantity_ordered}</td>
                             <td className="p-3"><span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">{g.inspection_status}</span></td>
                             <td className="p-3 text-right">
-                              <a href={g.certificate_url || `/api/v1/portals/vendor/grn/${encodeURIComponent(g.grn_number)}/html`} target="_blank" rel="noreferrer" className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded font-bold text-slate-700">GRN Slip</a>
+                              <button type="button" onClick={() => downloadWithAuth(g.certificate_url || `/api/v1/portals/vendor/grn/${encodeURIComponent(g.grn_number)}/html`, undefined, true).catch(() => {})} className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded font-bold text-slate-700">GRN Slip</button>
                             </td>
                           </tr>
                         ))

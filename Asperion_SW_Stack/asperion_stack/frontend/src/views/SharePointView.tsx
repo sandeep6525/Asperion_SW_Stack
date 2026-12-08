@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
+import { downloadWithAuth } from '../utils/authenticatedDownload';
 
 type SPTab = 'sops' | 'thoughts' | 'methods' | 'community' | 'documents';
 
@@ -373,14 +374,13 @@ export const SharePointView: React.FC = () => {
                         <button onClick={() => setReadingArticle(a)} className="px-3.5 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg font-bold inline-flex items-center gap-1.5">
                           <i className="fa-solid fa-clipboard-list" /> View Procedure
                         </button>
-                        <a
-                          href={`/api/v1/sharepoint/articles/${a.id}/export-html`}
-                          target="_blank"
-                          rel="noreferrer"
+                        <button
+                          type="button"
+                          onClick={() => downloadWithAuth(`/api/v1/sharepoint/articles/${a.id}/export-html`, undefined, true).catch(() => {})}
                           className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold inline-flex items-center gap-1.5"
                         >
                           <i className="fa-solid fa-print" /> Printable
-                        </a>
+                        </button>
                       </div>
                     </div>
                   ))
@@ -432,14 +432,13 @@ export const SharePointView: React.FC = () => {
                             <i className="fa-regular fa-comment" /> Comments
                           </button>
                         </div>
-                        <a
-                          href={`/api/v1/sharepoint/articles/${a.id}/export-html`}
-                          target="_blank"
-                          rel="noreferrer"
+                        <button
+                          type="button"
+                          onClick={() => downloadWithAuth(`/api/v1/sharepoint/articles/${a.id}/export-html`, undefined, true).catch(() => {})}
                           className="text-slate-500 hover:text-slate-800 font-medium inline-flex items-center gap-1.5"
                         >
                           <i className="fa-solid fa-up-right-from-square" /> Export Printable
-                        </a>
+                        </button>
                       </div>
                     </div>
                   ))
@@ -598,9 +597,17 @@ export const SharePointView: React.FC = () => {
                           <td className="p-3 text-slate-700">{d.uploaded_by}</td>
                           <td className="p-3 text-right whitespace-nowrap">
                             {d.download_url ? (
-                              <a href={d.download_url} target="_blank" rel="noreferrer" className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  d.download_url.startsWith('/api/v1/')
+                                    ? downloadWithAuth(d.download_url, undefined, true).catch(() => {})
+                                    : window.open(d.download_url, '_blank', 'noopener,noreferrer')
+                                }
+                                className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold inline-flex items-center gap-1"
+                              >
                                 <i className="fa-regular fa-eye" /> View
-                              </a>
+                              </button>
                             ) : (
                               <span className="text-slate-400">--</span>
                             )}

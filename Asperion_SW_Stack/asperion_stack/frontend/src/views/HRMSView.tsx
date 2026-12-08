@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
+import { downloadWithAuth } from '../utils/authenticatedDownload';
 import {
   ResponsiveContainer,
   BarChart,
@@ -986,14 +987,13 @@ export const HRMSView: React.FC = () => {
           >
             <i className="fa-solid fa-calculator" /> Run Payroll
           </button>
-          <a
-            href="/api/v1/hrms/salary-statement/bank-neft-file?cycle=JUN-2026"
-            target="_blank"
-            rel="noreferrer"
+          <button
+            type="button"
+            onClick={() => downloadWithAuth('/api/v1/hrms/salary-statement/bank-neft-file?cycle=JUN-2026', 'ICICI_NEFT_JUN-2026.csv').catch(() => {})}
             className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white font-bold text-xs rounded-lg transition border border-slate-700 shadow flex items-center gap-1.5"
           >
             <i className="fa-solid fa-file-csv text-emerald-400" /> ICICI NEFT
-          </a>
+          </button>
         </div>
       </div>
 
@@ -1277,15 +1277,14 @@ export const HRMSView: React.FC = () => {
                                   >
                                     <i className="fa-solid fa-location-crosshairs" /> GPS
                                   </button>
-                                  <a
-                                    href={`/api/v1/hrms/salary-statement/payslip/${e.id}?cycle=JUN-2026`}
-                                    target="_blank"
-                                    rel="noreferrer"
+                                  <button
+                                    type="button"
+                                    onClick={() => downloadWithAuth(`/api/v1/hrms/salary-statement/payslip/${e.id}?cycle=JUN-2026`, undefined, true).catch(() => {})}
                                     title="Download Payslip"
                                     className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-white rounded text-[10px] font-bold transition flex items-center gap-1"
                                   >
                                     <i className="fa-solid fa-file-invoice" /> Payslip
-                                  </a>
+                                  </button>
                                 </div>
                               </td>
                             </tr>
@@ -1463,9 +1462,9 @@ export const HRMSView: React.FC = () => {
                                 {p.bank_utr_number && <div className="text-[10px] font-mono text-slate-400 mt-0.5">{p.bank_utr_number}</div>}
                               </td>
                               <td className="p-3 text-center">
-                                <a href={`/api/v1/hrms/salary-statement/payslip/${p.employee_id}?cycle=${encodeURIComponent(p.payroll_cycle)}`} target="_blank" rel="noreferrer" className="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded font-bold text-[11px]">
+                                <button type="button" onClick={() => downloadWithAuth(`/api/v1/hrms/salary-statement/payslip/${p.employee_id}?cycle=${encodeURIComponent(p.payroll_cycle)}`, undefined, true).catch(() => {})} className="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded font-bold text-[11px]">
                                   View HTML
-                                </a>
+                                </button>
                               </td>
                             </tr>
                           );
@@ -2222,8 +2221,8 @@ export const HRMSView: React.FC = () => {
                               <td className="p-3">{lt.recipient_name}</td>
                               <td className="p-3 font-mono">{lt.issue_date}</td>
                               <td className="p-3 text-center space-x-1.5">
-                                <a href={`/api/v1/hrms/letters/${lt.id}/html`} target="_blank" rel="noreferrer" className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded font-bold text-slate-700">HTML</a>
-                                <a href={`/api/v1/hrms/letters/${lt.id}/docx`} target="_blank" rel="noreferrer" className="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 rounded font-bold text-white">DOCX</a>
+                                <button type="button" onClick={() => downloadWithAuth(`/api/v1/hrms/letters/${lt.id}/html`, undefined, true).catch(() => {})} className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded font-bold text-slate-700">HTML</button>
+                                <button type="button" onClick={() => downloadWithAuth(`/api/v1/hrms/letters/${lt.id}/docx`, `HR_Letter_${lt.id}.docx`).catch(() => {})} className="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 rounded font-bold text-white">DOCX</button>
                               </td>
                             </tr>
                           ))
@@ -3029,8 +3028,8 @@ export const HRMSView: React.FC = () => {
                                   <span className="font-medium text-slate-800">{lt.title}</span>
                                 </div>
                                 <div className="flex items-center gap-1.5">
-                                  <a href={`/api/v1/hrms/letters/${lt.id}/html`} target="_blank" rel="noreferrer" className="px-2 py-0.5 bg-slate-100 rounded text-[10px] font-bold text-slate-700">HTML</a>
-                                  <a href={`/api/v1/hrms/letters/${lt.id}/docx`} target="_blank" rel="noreferrer" className="px-2 py-0.5 bg-blue-600 rounded text-[10px] font-bold text-white">DOCX</a>
+                                  <button type="button" onClick={() => downloadWithAuth(`/api/v1/hrms/letters/${lt.id}/html`, undefined, true).catch(() => {})} className="px-2 py-0.5 bg-slate-100 rounded text-[10px] font-bold text-slate-700">HTML</button>
+                                  <button type="button" onClick={() => downloadWithAuth(`/api/v1/hrms/letters/${lt.id}/docx`, `HR_Letter_${lt.id}.docx`).catch(() => {})} className="px-2 py-0.5 bg-blue-600 rounded text-[10px] font-bold text-white">DOCX</button>
                                 </div>
                               </div>
                             ))

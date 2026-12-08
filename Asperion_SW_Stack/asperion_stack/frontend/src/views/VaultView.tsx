@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
+import { downloadWithAuth } from '../utils/authenticatedDownload.ts';
 
 interface VaultCategory {
   category_id: string;
@@ -236,14 +237,13 @@ export const VaultView: React.FC = () => {
                         </td>
                         <td className="p-3 font-mono text-slate-500">{doc.file_size_kb} KB</td>
                         <td className="p-3 text-right">
-                          <a
-                            href={doc.download_url}
-                            target="_blank"
-                            rel="noreferrer"
+                          <button
+                            type="button"
+                            onClick={() => downloadWithAuth(doc.download_url, doc.filename).catch(() => {})}
                             className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white font-medium rounded-lg transition inline-flex items-center gap-1.5 shadow-sm"
                           >
                             <i className="fa-solid fa-download" /> Download
-                          </a>
+                          </button>
                         </td>
                       </tr>
                     );

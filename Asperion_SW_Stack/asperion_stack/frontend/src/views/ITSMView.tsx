@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { formatINR } from '../utils/formatters';
+import { downloadWithAuth } from '../utils/authenticatedDownload';
 
 type ITSMTab = 'cmdb' | 'problems' | 'cab' | 'runbooks' | 'loi';
 
@@ -1198,14 +1199,13 @@ export const ITSMView: React.FC<ITSMViewProps> = ({ persona = 'director@asperion
                                 >
                                   <i className="fa-solid fa-eye" /> View Formal LOI
                                 </button>
-                                <a
-                                  href={`/api/v1/itsm/procurement-lois/${l.id}/html`}
-                                  target="_blank"
-                                  rel="noreferrer"
+                                <button
+                                  type="button"
+                                  onClick={() => downloadWithAuth(`/api/v1/itsm/procurement-lois/${l.id}/html`, undefined, true).catch(() => {})}
                                   className="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded text-[10px] font-bold transition inline-flex items-center gap-1"
                                 >
                                   <i className="fa-solid fa-arrow-up-right-from-square" /> Open Tab
-                                </a>
+                                </button>
                                 {currentUser.isManager && (
                                   <button
                                     type="button"
@@ -1644,14 +1644,13 @@ export const ITSMView: React.FC<ITSMViewProps> = ({ persona = 'director@asperion
                 <p className="text-[11px] text-slate-400">Formal Legal Procurement Letter of Intent</p>
               </div>
               <div className="flex items-center gap-2">
-                <a
-                  href={`/api/v1/itsm/procurement-lois/${previewLoi.id}/html`}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onClick={() => downloadWithAuth(`/api/v1/itsm/procurement-lois/${previewLoi.id}/html`, undefined, true).catch(() => {})}
                   className="px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold"
                 >
                   Open Full Tab
-                </a>
+                </button>
                 <button type="button" onClick={() => setPreviewLoi(null)} className="text-slate-300 hover:text-white px-2">
                   <i className="fa-solid fa-xmark" />
                 </button>

@@ -24,6 +24,7 @@ from app.core.security import (
     ensure_user_account_columns,
     get_effective_module_permissions,
     get_effective_modules,
+    resolve_user_permissions_with_departments,
     seed_default_users,
     verify_password,
 )
@@ -146,10 +147,7 @@ def resolve_user_from_token(token: str, db: Session) -> Dict[str, Any]:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Session invalidated due to role or credential update. Please sign in again.",
         )
-    modules = get_effective_modules(user.role, user.custom_modules_json, user.module_permissions_json)
-    module_permissions = get_effective_module_permissions(
-        user.role, user.custom_modules_json, user.module_permissions_json, user.data_scope
-    )
+    modules, module_permissions, dept_ids = resolve_user_permissions_with_departments(db, user)
     return {
         "id": user.user_uid,
         "user_uid": user.user_uid,
@@ -158,6 +156,7 @@ def resolve_user_from_token(token: str, db: Session) -> Dict[str, Any]:
         "role": user.role,
         "title": user.title,
         "department": user.department,
+        "department_ids": dept_ids,
         "team": user.team,
         "data_scope": user.data_scope or "ORGANIZATION",
         "avatar_url": user.avatar_url or "/static/img/logo.png",
@@ -229,10 +228,7 @@ def login(creds: LoginRequest, db: Session = Depends(get_db)):
         user.last_login_at = datetime.utcnow()
         db.commit()
 
-        modules = get_effective_modules(user.role, user.custom_modules_json, user.module_permissions_json)
-        module_permissions = get_effective_module_permissions(
-            user.role, user.custom_modules_json, user.module_permissions_json, user.data_scope
-        )
+        modules, module_permissions, _ = resolve_user_permissions_with_departments(db, user)
         token, _, exp = create_access_token(
             user_uid=user.user_uid,
             email=user.email,
@@ -324,10 +320,7 @@ def impersonate_user(
     if not target.is_active:
         raise HTTPException(status_code=400, detail="Cannot impersonate an inactive user.")
 
-    modules = get_effective_modules(target.role, target.custom_modules_json, target.module_permissions_json)
-    module_permissions = get_effective_module_permissions(
-        target.role, target.custom_modules_json, target.module_permissions_json, target.data_scope
-    )
+    modules, module_permissions, _ = resolve_user_permissions_with_departments(db, target)
     token, _, exp = create_access_token(
         user_uid=target.user_uid,
         email=target.email,

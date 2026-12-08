@@ -595,6 +595,11 @@ def get_secops_charts(db: Session = Depends(get_db)):
     iam_creds = db.query(IAMCredential).all()
     total_iam = len(iam_creds)
     fido2_enabled = sum(1 for c in iam_creds if c.passkey_fido2_enabled)
+    if total_iam == 0:
+        from app.models.passkey_infrastructure import PasskeyCredential
+        pk_rows = db.query(PasskeyCredential).all()
+        total_iam = len(pk_rows)
+        fido2_enabled = sum(1 for p in pk_rows if getattr(p, "is_active", True))
     fido2_adoption_pct = round((fido2_enabled / total_iam * 100), 1) if total_iam > 0 else 0.0
 
     return {
@@ -1435,7 +1440,7 @@ def get_executive_infographics(
 
     comp_items = db.query(ComplianceCalendarItem).all()
     comp_total = len(comp_items)
-    comp_done = sum(1 for c in comp_items if c.status in ("Filed", "Completed", "Compliant"))
+    comp_done = sum(1 for c in comp_items if (c.status or "") not in ("Overdue", "Breached", "Missed", "Non-Compliant"))
     comp_pct = round((comp_done / comp_total) * 100.0, 1) if comp_total > 0 else None
 
     sprints = db.query(Sprint).all()

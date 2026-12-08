@@ -14,7 +14,11 @@ from app.models.finance import (
 )
 from app.models.hrms import (
     Candidate, Employee, SalaryStructure, PayrollRecord, HRLetter, SeparationClearance,
-    LeaveRecord, POSHCase
+    LeaveRecord, POSHCase, Department, Designation, Team, TeamMember, EmployeeActivityLog
+)
+from app.models.organization import (
+    DepartmentMember, DepartmentPermission, PermissionTemplate, OrganizationAuditLog,
+    DepartmentRoleDefinition, DepartmentWorkflow, DepartmentDashboardConfig
 )
 from app.models.pmo import (
     Project, ProjectMilestone, WBSTask, RACIAssignment, RAIDItem, ChangeRequest,
@@ -114,5 +118,8 @@ __all__ = [
     "ITSMProcurementLOI", "ITSMSLAContract",
     "EnterpriseAgent", "AgenticMission", "AgentExecutionTrace",
     "EnterpriseEventLedger", "DisasterRecoverySnapshot", "DPDPConsentRecord", "SystemDiagnosticTelemetry",
-    "UserAccount", "RevokedToken"
+    "UserAccount", "RevokedToken",
+    "Department", "Designation", "Team", "TeamMember", "EmployeeActivityLog",
+    "DepartmentMember", "DepartmentPermission", "PermissionTemplate", "OrganizationAuditLog",
+    "DepartmentRoleDefinition", "DepartmentWorkflow", "DepartmentDashboardConfig",
 ]

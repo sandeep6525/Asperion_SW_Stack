@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { formatINR, formatDate } from '../utils/formatters';
+import { downloadWithAuth } from '../utils/authenticatedDownload';
 
 type ClientTab = 'deliverables' | 'billing' | 'sla-tickets' | 'change-orders' | 'contracts';
 
@@ -282,14 +283,13 @@ export const ClientPortalView: React.FC = () => {
             >
               <i className="fa-solid fa-plus-circle" /> Log Support Ticket
             </button>
-            <a
-              href={`/api/v1/portals/client/statement-of-account?client_name=${encodeURIComponent(selectedClient)}`}
-              target="_blank"
-              rel="noreferrer"
+            <button
+              type="button"
+              onClick={() => downloadWithAuth(`/api/v1/portals/client/statement-of-account?client_name=${encodeURIComponent(selectedClient)}`, undefined, true).catch(() => {})}
               className="px-3.5 py-2 bg-slate-700/80 hover:bg-slate-700 text-white font-bold text-xs rounded-xl transition shadow flex items-center gap-1.5 border border-slate-600"
             >
               <i className="fa-solid fa-file-invoice" /> Statement of Account (SOA)
-            </a>
+            </button>
           </div>
         </div>
 
@@ -586,14 +586,13 @@ export const ClientPortalView: React.FC = () => {
                     <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
                       <i className="fa-solid fa-file-invoice-dollar text-emerald-600" /> Official Commercial B2B Tax Invoices
                     </h3>
-                    <a
-                      href={`/api/v1/portals/client/statement-of-account?client_name=${encodeURIComponent(selectedClient)}`}
-                      target="_blank"
-                      rel="noreferrer"
+                    <button
+                      type="button"
+                      onClick={() => downloadWithAuth(`/api/v1/portals/client/statement-of-account?client_name=${encodeURIComponent(selectedClient)}`, undefined, true).catch(() => {})}
                       className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs rounded-lg transition flex items-center gap-1.5 shadow"
                     >
                       <i className="fa-solid fa-print" /> Print Statement of Account (SOA)
-                    </a>
+                    </button>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
@@ -640,14 +639,13 @@ export const ClientPortalView: React.FC = () => {
                               </td>
                               <td className="p-3 text-center font-sans">
                                 <div className="flex items-center justify-center gap-1.5">
-                                  <a
-                                    href={`/api/v1/portals/client/invoices/${inv.id}/html`}
-                                    target="_blank"
-                                    rel="noreferrer"
+                                  <button
+                                    type="button"
+                                    onClick={() => downloadWithAuth(`/api/v1/portals/client/invoices/${inv.id}/html`, undefined, true).catch(() => {})}
                                     className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded font-bold text-[11px]"
                                   >
                                     View HTML
-                                  </a>
+                                  </button>
                                   {inv.status !== 'Paid' && Number(inv.balance || 0) > 0 && (
                                     <button
                                       type="button"

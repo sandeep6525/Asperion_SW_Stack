@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { formatDate } from '../utils/formatters.ts';
+import { downloadWithAuth } from '../utils/authenticatedDownload.ts';
 
 interface TeamsViewProps {
   persona?: string;
@@ -950,14 +951,17 @@ export const TeamsView: React.FC<TeamsViewProps> = ({ persona = 'director@asperi
                               </div>
                             </div>
                             {m.embed_url && (
-                              <a
-                                href={m.embed_url}
-                                target="_blank"
-                                rel="noreferrer"
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  m.embed_url.startsWith('/api/v1/')
+                                    ? downloadWithAuth(m.embed_url, undefined, true).catch(() => {})
+                                    : window.open(m.embed_url, '_blank', 'noopener,noreferrer')
+                                }
                                 className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-[10px] font-bold transition flex items-center gap-1 shrink-0"
                               >
                                 <i className="fa-solid fa-arrow-up-right-from-square"></i> Preview
-                              </a>
+                              </button>
                             )}
                           </div>
                         )}

@@ -218,6 +218,8 @@ def update_user(
         new_role = body.role.upper().strip()
         if new_role not in ROLE_MODULES:
             raise HTTPException(status_code=400, detail=f"Invalid role '{new_role}'.")
+        if user.user_uid == "USR-DIR-001" and new_role != "DIRECTOR":
+            raise HTTPException(status_code=400, detail="Protected Super Admin account (USR-DIR-001) cannot be downgraded.")
         if new_role != user.role:
             changes.append(f"role:{user.role}->{new_role}")
             user.role = new_role

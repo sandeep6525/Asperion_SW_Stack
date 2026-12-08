@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import axios from 'axios';
 import { formatDate } from '../utils/formatters';
+import { downloadWithAuth } from '../utils/authenticatedDownload';
 
 interface SecOpsViewProps {
   persona?: string;
@@ -780,22 +781,20 @@ export const SecOpsView: React.FC<SecOpsViewProps> = ({ persona = 'director' }) 
                                     >
                                       <i className="fa-solid fa-headset" /> War Room
                                     </button>
-                                    <a
-                                      href={`/api/v1/cybersecurity/cert-in-report/${i.incident_id}`}
-                                      target="_blank"
-                                      rel="noreferrer"
+                                    <button
+                                      type="button"
+                                      onClick={() => downloadWithAuth(`/api/v1/cybersecurity/cert-in-report/${i.incident_id}`, undefined, true).catch(() => {})}
                                       className="px-2 py-1 text-xs bg-slate-800 hover:bg-slate-900 text-white rounded inline-flex items-center gap-1 font-medium"
                                     >
                                       <i className="fa-solid fa-file-lines" /> Form
-                                    </a>
-                                    <a
-                                      href={`/api/v1/cybersecurity/incidents/${i.incident_id}/docx`}
-                                      target="_blank"
-                                      rel="noreferrer"
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => downloadWithAuth(`/api/v1/cybersecurity/incidents/${i.incident_id}/docx`, `CERTIn_${i.incident_id}.docx`).catch(() => {})}
                                       className="px-2 py-1 text-xs bg-red-700 hover:bg-red-800 text-white rounded inline-flex items-center gap-1 font-medium"
                                     >
                                       <i className="fa-solid fa-file-word" /> DOCX
-                                    </a>
+                                    </button>
                                     <button
                                       type="button"
                                       disabled={!canManage}
@@ -1239,14 +1238,13 @@ export const SecOpsView: React.FC<SecOpsViewProps> = ({ persona = 'director' }) 
                               >
                                 View Form
                               </button>
-                              <a
-                                href={`/api/v1/cybersecurity/incidents/${r.incident_id}/docx`}
-                                target="_blank"
-                                rel="noreferrer"
+                              <button
+                                type="button"
+                                onClick={() => downloadWithAuth(`/api/v1/cybersecurity/incidents/${r.incident_id}/docx`, `CERTIn_${r.incident_id}.docx`).catch(() => {})}
                                 className="px-2.5 py-1 bg-red-700 hover:bg-red-800 text-white rounded text-[11px] font-semibold inline-flex items-center gap-1"
                               >
                                 <i className="fa-solid fa-file-word" /> DOCX
-                              </a>
+                              </button>
                             </td>
                           </tr>
                         ))}
@@ -1334,22 +1332,20 @@ export const SecOpsView: React.FC<SecOpsViewProps> = ({ persona = 'director' }) 
                     Provision P1 War Room Bridge
                   </button>
                 )}
-                <a
-                  href={`/api/v1/cybersecurity/cert-in-report/${warRoomIncident.incident_id}`}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onClick={() => downloadWithAuth(`/api/v1/cybersecurity/cert-in-report/${warRoomIncident.incident_id}`, undefined, true).catch(() => {})}
                   className="px-3 py-1.5 bg-slate-800 text-white rounded-lg font-semibold"
                 >
                   View CERT-In Form
-                </a>
-                <a
-                  href={`/api/v1/cybersecurity/incidents/${warRoomIncident.incident_id}/docx`}
-                  target="_blank"
-                  rel="noreferrer"
+                </button>
+                <button
+                  type="button"
+                  onClick={() => downloadWithAuth(`/api/v1/cybersecurity/incidents/${warRoomIncident.incident_id}/docx`, `CERTIn_${warRoomIncident.incident_id}.docx`).catch(() => {})}
                   className="px-3 py-1.5 bg-red-700 text-white rounded-lg font-semibold"
                 >
                   Download DOCX
-                </a>
+                </button>
               </div>
               <div>
                 <div className="font-bold text-slate-800 mb-2">War Room Timeline &amp; Response Notes</div>
@@ -1631,14 +1627,13 @@ export const SecOpsView: React.FC<SecOpsViewProps> = ({ persona = 'director' }) 
               </div>
             </div>
             <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
-              <a
-                href={`/api/v1/cybersecurity/incidents/${selectedCertInReport.incident_id}/docx`}
-                target="_blank"
-                rel="noreferrer"
+              <button
+                type="button"
+                onClick={() => downloadWithAuth(`/api/v1/cybersecurity/incidents/${selectedCertInReport.incident_id}/docx`, `CERTIn_${selectedCertInReport.incident_id}.docx`).catch(() => {})}
                 className="px-4 py-1.5 bg-red-700 hover:bg-red-800 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1.5"
               >
                 <i className="fa-solid fa-file-word" /> Download DOCX
-              </a>
+              </button>
               <button type="button" onClick={() => setActiveModal(null)} className="px-4 py-1.5 bg-slate-800 text-white rounded-lg text-xs font-bold">Close</button>
             </div>
           </div>

@@ -16,12 +16,14 @@ from app.seed_data import seed_database
 # Import routers
 from app.api.auth import resolve_user_from_token, router as auth_router
 from app.api.admin_users import router as admin_users_router
+from app.api.organization import router as organization_router
 from app.api.dashboard import router as dashboard_router
 from app.api.governance import router as governance_router
 from app.api.crm_legal import router as crm_legal_router
 from app.api.finance import router as finance_router
 from app.api.finance_workbench import router as finance_workbench_router
 from app.api.hrms import router as hrms_router
+from app.api.employees import router as employees_router
 from app.api.pmo import router as pmo_router
 from app.api.procurement import router as procurement_router
 from app.api.infrastructure import router as infrastructure_router
@@ -151,12 +153,14 @@ async def rbac_auth_middleware(request: Request, call_next):
 v1_prefix = settings.API_V1_STR
 app.include_router(auth_router, prefix=v1_prefix)
 app.include_router(admin_users_router, prefix=v1_prefix)
+app.include_router(organization_router, prefix=v1_prefix)
 app.include_router(dashboard_router, prefix=v1_prefix)
 app.include_router(governance_router, prefix=v1_prefix)
 app.include_router(crm_legal_router, prefix=v1_prefix)
 app.include_router(finance_router, prefix=v1_prefix)
 app.include_router(finance_workbench_router, prefix=v1_prefix)
 app.include_router(hrms_router, prefix=v1_prefix)
+app.include_router(employees_router, prefix=v1_prefix)
 app.include_router(pmo_router, prefix=v1_prefix)
 app.include_router(procurement_router, prefix=v1_prefix)
 app.include_router(infrastructure_router, prefix=v1_prefix)

@@ -238,7 +238,8 @@ def create_adr(
         raise HTTPException(status_code=400, detail=f"ADR '{num}' already exists.")
     payload = adr_in.model_dump()
     payload["adr_number"] = num
-    adr = ArchitectureDecisionRecord(**payload, status="Proposed")
+    payload["status"] = (adr_in.status or "Proposed").strip()
+    adr = ArchitectureDecisionRecord(**payload)
     db.add(adr)
     _record_sdlc_audit(db, actor, "CREATE_ADR", num, f"Proposed ADR '{adr.title}'.")
     db.commit()

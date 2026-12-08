@@ -2,8 +2,11 @@
 Unit & Integration Tests for Visual Analytics & Multi-Capable Dashboard API
 """
 import pytest
-from app.database import SessionLocal, Base, engine
-from app.seed_data import seed_database
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+import app.database as app_db
+import app.seed_data as app_seed
+from app.database import Base
 from app.api.analytics import (
     get_executive_overview, get_financial_charts, get_delivery_charts,
     get_talent_charts, get_secops_charts, get_strategy_radar,
@@ -16,12 +19,23 @@ from app.api.analytics import (
 )
 
 @pytest.fixture(scope="module")
-def db_session():
-    Base.metadata.create_all(bind=engine)
-    seed_database()
-    db = SessionLocal()
+def db_session(tmp_path_factory):
+    db_file = tmp_path_factory.mktemp("analytics_db") / "test_analytics.db"
+    test_engine = create_engine(f"sqlite:///{db_file}", connect_args={"check_same_thread": False})
+    TestSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
+    Base.metadata.create_all(bind=test_engine)
+    orig_eng, orig_sl = app_db.engine, app_db.SessionLocal
+    orig_seng, orig_ssl = app_seed.engine, app_seed.SessionLocal
+    app_db.engine, app_db.SessionLocal = test_engine, TestSessionLocal
+    app_seed.engine, app_seed.SessionLocal = test_engine, TestSessionLocal
+    app_seed.seed_database()
+    app_seed.seed_database()
+    db = TestSessionLocal()
     yield db
     db.close()
+    test_engine.dispose()
+    app_db.engine, app_db.SessionLocal = orig_eng, orig_sl
+    app_seed.engine, app_seed.SessionLocal = orig_seng, orig_ssl
 
 def test_analytics_executive_overview(db_session):
     data = get_executive_overview(db=db_session)

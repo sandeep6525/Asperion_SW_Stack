@@ -311,12 +311,22 @@ MODULE_PERMISSION_REGISTRY: List[Dict[str, Any]] = [
         "parent_module": "governance",
     },
     {
+        "module_id": "organization",
+        "name": "Org, Departments & RBAC",
+        "route": "/organization",
+        "category": "Operating Modules",
+        "required_permissions": ["view"],
+        "allowed_roles": ["DIRECTOR", "HR_HEAD", "FINANCE_HEAD", "DELIVERY_HEAD", "SOC_LEAD"],
+        "data_scope": "DEPARTMENT",
+        "parent_module": "governance",
+    },
+    {
         "module_id": "portal-employee",
         "name": "Employee Portal (ESS)",
         "route": "/portal-employee",
         "category": "Dedicated Portals",
         "required_permissions": ["view"],
-        "allowed_roles": ["DIRECTOR", "EMPLOYEE"],
+        "allowed_roles": ["DIRECTOR", "FINANCE_HEAD", "HR_HEAD", "DELIVERY_HEAD", "SOC_LEAD", "EMPLOYEE"],
         "data_scope": "OWN",
         "parent_module": None,
     },
@@ -369,8 +379,11 @@ def get_default_role_module_permissions(role: str) -> Dict[str, Dict[str, Any]]:
         elif r == "FINANCE_HEAD" and mid in ("dashboard", "analytics", "vault"):
             level = "VIEW"
             scope = "DEPARTMENT" if mid == "vault" else "ORGANIZATION"
-        elif r == "HR_HEAD" and mid in ("hrms", "training"):
+        elif r == "HR_HEAD" and mid in ("hrms", "training", "organization"):
             level = "MANAGE"
+        elif r in ("FINANCE_HEAD", "DELIVERY_HEAD", "SOC_LEAD") and mid == "organization":
+            level = "EDIT"
+            scope = "DEPARTMENT"
         elif r == "HR_HEAD" and mid in ("vault", "sharepoint", "teams", "internal-support"):
             level = "EDIT"
         elif r == "DELIVERY_HEAD" and mid in ("pmo", "sdlc", "crm", "strategy"):

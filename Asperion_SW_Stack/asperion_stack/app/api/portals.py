@@ -158,17 +158,28 @@ def _haversine_distance_m(lat1: float, lon1: float, lat2: float, lon2: float) ->
     return round(R * c, 1)
 
 @router.get("/employee/dashboard-data")
-def get_employee_portal_data(emp_code: str = "ADT-EMP-001", request: Request = None, db: Session = Depends(get_db)) -> Dict[str, Any]:
+def get_employee_portal_data(emp_code: Optional[str] = None, request: Request = None, db: Session = Depends(get_db)) -> Dict[str, Any]:
     emp_code = _enforce_employee_scope(request, emp_code) or emp_code
     req_user = _get_request_user(request)
     is_emp_restricted = bool(req_user and str(req_user.get("role", "")).upper() == "EMPLOYEE")
-    emp = db.query(Employee).filter(Employee.emp_code == emp_code).first()
+    emp = None
+    if emp_code:
+        emp = db.query(Employee).filter(Employee.emp_code == emp_code).first()
+    elif req_user:
+        user_email = req_user.get("email")
+        scope = (req_user.get("tenant_scope") or "").strip()
+        if user_email:
+            emp = db.query(Employee).filter(Employee.official_email == user_email).first()
+        if not emp and scope and scope.upper() not in ("ALL", "INTERNAL"):
+            emp = db.query(Employee).filter(Employee.emp_code == scope).first()
     if is_emp_restricted:
         if not emp:
             raise HTTPException(status_code=404, detail="Employee profile not found")
         all_emps = [emp]
     else:
         all_emps = db.query(Employee).filter(Employee.employment_status == "Active").all()
+        if not emp and emp_code:
+            raise HTTPException(status_code=404, detail="Employee not found")
         if not emp:
             emp = all_emps[0] if all_emps else db.query(Employee).first()
     if not emp:
@@ -270,44 +281,44 @@ def get_employee_portal_data(emp_code: str = "ADT-EMP-001", request: Request = N
             "emp_code": emp.emp_code,
             "name": emp.full_name,
             "official_email": emp.official_email,
-            "phone": emp.phone or "+91-9876543210",
+            "phone": emp.phone,
             "designation": emp.designation,
             "department": emp.department,
-            "employment_type": emp.employment_type or "Full-Time Permanent",
-            "date_of_joining": str(emp.date_of_joining),
-            "probation_status": emp.probation_status or "Confirmed",
-            "reporting_manager": emp.reporting_manager or "Varadi Vijay (Sole Director)",
-            "work_location": emp.work_location or "Bangalore (Horamavu HQ)",
-            "pan_number": emp.pan_number or "AAACA1234D",
-            "aadhaar_number": emp.aadhaar_number or "•••• •••• 9012",
-            "uan_number": emp.uan_number or "101928374650",
-            "esic_number": emp.esic_number or "55001234560010001",
-            "bank_name": emp.bank_name or "ICICI Bank - Main Branch",
-            "bank_account_number": emp.bank_account_number or "000123456789",
-            "bank_ifsc": emp.bank_ifsc or "ICIC0001234"
+            "employment_type": emp.employment_type,
+            "date_of_joining": str(emp.date_of_joining) if emp.date_of_joining else None,
+            "probation_status": emp.probation_status,
+            "reporting_manager": emp.reporting_manager,
+            "work_location": emp.work_location,
+            "pan_number": emp.pan_number,
+            "aadhaar_number": emp.aadhaar_number,
+            "uan_number": emp.uan_number,
+            "esic_number": emp.esic_number,
+            "bank_name": emp.bank_name,
+            "bank_account_number": emp.bank_account_number,
+            "bank_ifsc": emp.bank_ifsc
         },
         "salary_overview": {
-            "annual_ctc": sal.annual_ctc if sal else 1200000.0,
-            "monthly_gross": sal.gross_salary if sal else 100000.0,
-            "basic_salary": sal.basic_salary if sal else 40000.0,
-            "hra": sal.hra if sal else 16000.0,
-            "special_allowance": sal.special_allowance if sal else 44000.0,
-            "employer_pf": sal.employer_pf if sal else 1800.0,
-            "gratuity_provision": sal.gratuity_provision if sal else 1923.0,
-            "employee_pf": sal.employee_pf if sal else 1800.0,
-            "professional_tax": sal.professional_tax if sal else 200.0,
-            "estimated_tds": sal.estimated_tds if sal else 0.0,
-            "total_deductions": sal.total_deductions if sal else 2000.0,
-            "net_in_hand": sal.net_in_hand if sal else 98000.0,
-            "tax_regime": "Section 115BAC Default (New Tax Regime - Nil Tax up to ₹7.75 Lakhs with ₹75k Standard Deduction)"
+            "annual_ctc": sal.annual_ctc if sal else None,
+            "monthly_gross": sal.gross_salary if sal else None,
+            "basic_salary": sal.basic_salary if sal else None,
+            "hra": sal.hra if sal else None,
+            "special_allowance": sal.special_allowance if sal else None,
+            "employer_pf": sal.employer_pf if sal else None,
+            "gratuity_provision": sal.gratuity_provision if sal else None,
+            "employee_pf": sal.employee_pf if sal else None,
+            "professional_tax": sal.professional_tax if sal else None,
+            "estimated_tds": sal.estimated_tds if sal else None,
+            "total_deductions": sal.total_deductions if sal else None,
+            "net_in_hand": sal.net_in_hand if sal else None,
+            "tax_regime": "Section 115BAC Default" if sal else None
         },
         "salary_breakup": {
-            "annual_ctc": sal.annual_ctc if sal else 1200000.0,
-            "monthly_gross": sal.gross_salary if sal else 100000.0,
-            "basic_salary": sal.basic_salary if sal else 40000.0,
-            "hra": sal.hra if sal else 16000.0,
-            "special_allowance": sal.special_allowance if sal else 44000.0,
-            "employer_pf": sal.employer_pf if sal else 1800.0,
+            "annual_ctc": sal.annual_ctc if sal else None,
+            "monthly_gross": sal.gross_salary if sal else None,
+            "basic_salary": sal.basic_salary if sal else None,
+            "hra": sal.hra if sal else None,
+            "special_allowance": sal.special_allowance if sal else None,
+            "employer_pf": sal.employer_pf if sal else None,
             "gratuity_provision": sal.gratuity_provision if sal else 1923.0,
             "employee_pf": sal.employee_pf if sal else 1800.0,
             "professional_tax": sal.professional_tax if sal else 200.0,

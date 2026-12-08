@@ -43,6 +43,7 @@ class ADRCreate(BaseModel):
     consequences: str
     compliance_impact: str = "ISO 27001 A.8.25 Secure Architecture"
     author: str = "Lead Architect"
+    status: str = "Proposed"
 
 class ADROut(ADRCreate):
     id: int

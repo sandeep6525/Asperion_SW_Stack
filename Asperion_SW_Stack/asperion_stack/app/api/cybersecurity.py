@@ -130,6 +130,16 @@ def _require_secops_manager(actor: dict) -> None:
 
 
 def _record_secops_audit(db: Session, actor: dict, action: str, target: str, details: str) -> None:
+    from app.database import ensure_audit_ddl
+    db.execute(
+        text(
+            ensure_audit_ddl(
+                "CREATE TABLE IF NOT EXISTS secops_audit_logs ("
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, actor_name TEXT, actor_role TEXT, "
+                "action TEXT, target TEXT, details TEXT, created_at DATETIME)"
+            )
+        )
+    )
     safe_actor = actor if isinstance(actor, dict) else {"name": "Priya Nair", "role": "CISO"}
     db.execute(
         text(

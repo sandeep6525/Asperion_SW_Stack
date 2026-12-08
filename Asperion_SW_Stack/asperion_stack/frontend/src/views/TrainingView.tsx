@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { downloadWithAuth } from '../utils/authenticatedDownload';
 import {
   ResponsiveContainer,
   BarChart,
@@ -1369,15 +1370,14 @@ export const TrainingView: React.FC<TrainingViewProps> = ({ persona = 'director@
                             <i className="fa-solid fa-eye text-slate-400 mr-0.5" /> {m.download_count} readers
                           </span>
                           <div className="flex items-center gap-1.5">
-                            <a
-                              href={`/api/v1/training/materials/${m.id}/export-html`}
-                              target="_blank"
-                              rel="noreferrer"
+                            <button
+                              type="button"
+                              onClick={() => downloadWithAuth(`/api/v1/training/materials/${m.id}/export-html`, undefined, true).catch(() => {})}
                               title="Printable Guide"
                               className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition flex items-center gap-1"
                             >
                               <i className="fa-solid fa-print" />
-                            </a>
+                            </button>
                             <button
                               onClick={() => handleReadMaterial(m.id)}
                               className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1"
@@ -1463,14 +1463,13 @@ export const TrainingView: React.FC<TrainingViewProps> = ({ persona = 'director@
                           </button>
                         ) : (
                           e.certificate_id && (
-                            <a
-                              href={`/api/v1/training/certificates/${e.certificate_id}/html`}
-                              target="_blank"
-                              rel="noreferrer"
+                            <button
+                              type="button"
+                              onClick={() => downloadWithAuth(`/api/v1/training/certificates/${e.certificate_id}/html`, undefined, true).catch(() => {})}
                               className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-bold transition shadow flex items-center gap-1"
                             >
                               <i className="fa-solid fa-certificate" /> Certificate
-                            </a>
+                            </button>
                           )
                         )}
                       </div>
@@ -1806,14 +1805,13 @@ export const TrainingView: React.FC<TrainingViewProps> = ({ persona = 'director@
               </div>
             </div>
             <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
-              <a
-                href={`/api/v1/training/materials/${viewingMaterial.id}/export-html`}
-                target="_blank"
-                rel="noreferrer"
+              <button
+                type="button"
+                onClick={() => downloadWithAuth(`/api/v1/training/materials/${viewingMaterial.id}/export-html`, undefined, true).catch(() => {})}
                 className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-bold transition"
               >
                 <i className="fa-solid fa-print mr-1" /> Printable HTML
-              </a>
+              </button>
               <button
                 onClick={() => setViewingMaterial(null)}
                 className="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-bold transition"
@@ -1853,14 +1851,13 @@ export const TrainingView: React.FC<TrainingViewProps> = ({ persona = 'director@
                   </div>
                   <p>{quizResult.feedback}</p>
                   {quizResult.certificate_id && (
-                    <a
-                      href={`/api/v1/training/certificates/${quizResult.certificate_id}/html`}
-                      target="_blank"
-                      rel="noreferrer"
+                    <button
+                      type="button"
+                      onClick={() => downloadWithAuth(`/api/v1/training/certificates/${quizResult.certificate_id}/html`, undefined, true).catch(() => {})}
                       className="inline-flex items-center gap-1.5 mt-3 px-3.5 py-1.5 bg-blue-600 text-white rounded-lg font-bold"
                     >
                       <i className="fa-solid fa-certificate" /> View Certificate ({quizResult.certificate_id})
-                    </a>
+                    </button>
                   )}
                 </div>
               ) : !quizTarget.mod.quiz || quizTarget.mod.quiz.length === 0 ? (
@@ -1988,14 +1985,13 @@ export const TrainingView: React.FC<TrainingViewProps> = ({ persona = 'director@
                                   {c.completed_at ? new Date(c.completed_at).toLocaleDateString() : '--'}
                                 </div>
                               </div>
-                              <a
-                                href={`/api/v1/training/certificates/${c.certificate_id}/html`}
-                                target="_blank"
-                                rel="noreferrer"
+                              <button
+                                type="button"
+                                onClick={() => downloadWithAuth(`/api/v1/training/certificates/${c.certificate_id}/html`, undefined, true).catch(() => {})}
                                 className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-bold transition flex items-center gap-1 shrink-0"
                               >
                                 <i className="fa-solid fa-print" /> Certificate
-                              </a>
+                              </button>
                             </div>
                           ))
                       )}

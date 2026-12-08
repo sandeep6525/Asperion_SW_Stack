@@ -356,7 +356,7 @@ export const Header: React.FC<HeaderProps> = ({
             <>
               <button
                 type="button"
-                onClick={() => onNavigate?.('admin-users')}
+                onClick={() => onNavigate?.('organization')}
                 className="px-2.5 py-1.5 bg-rose-600/90 hover:bg-rose-500 text-white rounded-lg text-xs font-semibold transition flex items-center gap-1.5 shadow-sm"
                 title="SuperAdmin User & Role Management"
               >

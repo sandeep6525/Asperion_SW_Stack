@@ -8,6 +8,7 @@ import LoginPage from './components/LoginPage.tsx';
 import UnauthorizedPage from './components/UnauthorizedPage.tsx';
 import { useAuth } from './context/AuthContext.tsx';
 import UserManagementView from './views/UserManagementView.tsx';
+import OrganizationView from './views/OrganizationView.tsx';
 
 // 24 Operating Modules Views
 import DashboardView from './views/DashboardView.tsx';
@@ -174,6 +175,8 @@ export default function App() {
         return <TrainingView persona={persona} />;
       case 'admin-users':
         return <UserManagementView onImpersonated={(mod) => handleSelectModule(mod)} />;
+      case 'organization':
+        return <OrganizationView />;
 
       // 3 Dedicated Portals
       case 'portal-employee':
