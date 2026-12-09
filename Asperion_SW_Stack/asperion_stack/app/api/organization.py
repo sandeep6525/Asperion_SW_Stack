@@ -832,6 +832,11 @@ def update_department_permissions(dept_id: int, body: DeptPermissionsUpdateIn, r
             existing_explicit_deny=bool(existing.is_explicit_deny) if existing else False,
         )
         lvl = entry.permission_level.upper().strip()
+        if lvl == "SUPER_ADMIN":
+            raise HTTPException(
+                status_code=400,
+                detail="SUPER_ADMIN cannot be assigned to departments; it is reserved for the Director account.",
+            )
         scope = entry.data_scope.upper().strip()
         if scope not in DATA_SCOPES:
             raise HTTPException(status_code=400, detail=f"Invalid data scope '{entry.data_scope}'.")

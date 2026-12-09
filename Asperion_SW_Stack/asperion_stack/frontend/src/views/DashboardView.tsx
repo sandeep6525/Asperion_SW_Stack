@@ -15,6 +15,8 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { formatINR } from '../utils/formatters';
+import { useAuth } from '../context/AuthContext';
+import { ScopeContextBar } from '../components/PermissionGate';
 
 interface DashboardViewProps {
   onNavigate?: (module: string) => void;
@@ -23,6 +25,7 @@ interface DashboardViewProps {
 const COST_COLORS = ['#3b82f6', '#8b5cf6', '#ec4899', '#f59e0b', '#10b981', '#64748b'];
 
 export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
+  const { canAccessModule } = useAuth();
   const [overview, setOverview] = useState<any>(null);
   const [analytics, setAnalytics] = useState<any>(null);
   const [chartsData, setChartsData] = useState<any>(null);
@@ -35,11 +38,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     setLoading(true);
     setError(null);
     try {
+      const allowAnalytics = canAccessModule('analytics') || canAccessModule('dashboard');
+      const allowFinCharts = canAccessModule('finance') || canAccessModule('analytics');
       const [ovRes, anRes, chRes, bscRes] = await Promise.all([
         axios.get('/api/v1/dashboard/overview'),
-        axios.get('/api/v1/analytics/overview').catch(() => ({ data: null })),
-        axios.get('/api/v1/analytics/financial-charts').catch(() => ({ data: null })),
-        axios.get('/api/v1/analytics/balanced-scorecard').catch(() => ({ data: null })),
+        allowAnalytics ? axios.get('/api/v1/analytics/overview').catch(() => ({ data: null })) : Promise.resolve({ data: null }),
+        allowFinCharts ? axios.get('/api/v1/analytics/financial-charts').catch(() => ({ data: null })) : Promise.resolve({ data: null }),
+        allowAnalytics ? axios.get('/api/v1/analytics/balanced-scorecard').catch(() => ({ data: null })) : Promise.resolve({ data: null }),
       ]);
 
       setOverview(ovRes.data || null);
@@ -170,123 +175,143 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         </div>
       )}
 
-      {/* Top 4 Financial Stat Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <button
-          type="button"
-          onClick={() => onNavigate?.('finance')}
-          className="text-left stat-card bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:border-blue-300 transition"
-        >
-          <div className="text-xs font-semibold uppercase text-slate-400 mb-1">Total Revenue Invoiced</div>
-          <div className="text-2xl font-bold text-slate-900">
-            {loading ? '...' : formatINR(fin.total_invoiced_inr ?? 0)}
-          </div>
-          <div className="text-xs text-emerald-600 mt-2 font-medium">
-            <i className="fa-solid fa-arrow-trend-up" /> Client Billing Active
-          </div>
-        </button>
+      <ScopeContextBar module="dashboard" title="Executive MIS & Role Dashboard" />
 
-        <button
-          type="button"
-          onClick={() => onNavigate?.('finance')}
-          className="text-left stat-card bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:border-emerald-300 transition"
-        >
-          <div className="text-xs font-semibold uppercase text-slate-400 mb-1">Collections Received</div>
-          <div className="text-2xl font-bold text-emerald-700">
-            {loading ? '...' : formatINR(fin.collections_received_inr ?? 0)}
-          </div>
-          <div className="text-xs text-slate-500 mt-2">Treasury Bank Inflows</div>
-        </button>
+      {/* Top Authorized Financial / Cloud Stat Cards */}
+      {(kpis.financials || kpis.infrastructure) && (
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          {kpis.financials && (
+            <>
+              <button
+                type="button"
+                onClick={() => onNavigate?.('finance')}
+                className="text-left stat-card bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:border-blue-300 transition"
+              >
+                <div className="text-xs font-semibold uppercase text-slate-400 mb-1">Total Revenue Invoiced</div>
+                <div className="text-2xl font-bold text-slate-900">
+                  {loading ? '...' : formatINR(fin.total_invoiced_inr ?? 0)}
+                </div>
+                <div className="text-xs text-emerald-600 mt-2 font-medium">
+                  <i className="fa-solid fa-arrow-trend-up" /> Client Billing Active
+                </div>
+              </button>
 
-        <button
-          type="button"
-          onClick={() => onNavigate?.('finance')}
-          className="text-left stat-card bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:border-amber-300 transition"
-        >
-          <div className="text-xs font-semibold uppercase text-slate-400 mb-1">Accounts Receivable (AR)</div>
-          <div className="text-2xl font-bold text-amber-600">
-            {loading ? '...' : formatINR(fin.accounts_receivable_outstanding_inr ?? 0)}
-          </div>
-          <div className="text-xs text-slate-500 mt-2">Due under Net 30 Terms</div>
-        </button>
+              <button
+                type="button"
+                onClick={() => onNavigate?.('finance')}
+                className="text-left stat-card bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:border-emerald-300 transition"
+              >
+                <div className="text-xs font-semibold uppercase text-slate-400 mb-1">Collections Received</div>
+                <div className="text-2xl font-bold text-emerald-700">
+                  {loading ? '...' : formatINR(fin.collections_received_inr ?? 0)}
+                </div>
+                <div className="text-xs text-slate-500 mt-2">Treasury Bank Inflows</div>
+              </button>
 
-        <button
-          type="button"
-          onClick={() => onNavigate?.('infrastructure')}
-          className="text-left stat-card bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:border-blue-300 transition"
-        >
-          <div className="text-xs font-semibold uppercase text-slate-400 mb-1">Monthly Cloud Spend</div>
-          <div className="text-2xl font-bold text-blue-700">
-            {loading ? '...' : formatINR(infra.monthly_cloud_spend_inr ?? 0)}
-          </div>
-          <div className="text-xs text-emerald-600 mt-2 font-medium">
-            {infra.cloud_accounts ? `${infra.cloud_accounts} Active Cloud Accounts` : 'Cloud FinOps Monitored'}
-          </div>
-        </button>
-      </div>
+              <button
+                type="button"
+                onClick={() => onNavigate?.('finance')}
+                className="text-left stat-card bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:border-amber-300 transition"
+              >
+                <div className="text-xs font-semibold uppercase text-slate-400 mb-1">Accounts Receivable (AR)</div>
+                <div className="text-2xl font-bold text-amber-600">
+                  {loading ? '...' : formatINR(fin.accounts_receivable_outstanding_inr ?? 0)}
+                </div>
+                <div className="text-xs text-slate-500 mt-2">Due under Net 30 Terms</div>
+              </button>
+            </>
+          )}
 
-      {/* Second Row of 4 Operational Stat Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <button
-          type="button"
-          onClick={() => onNavigate?.('hrms')}
-          className="text-left stat-card bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:border-blue-300 transition flex items-center justify-between"
-        >
-          <div>
-            <div className="text-xs text-slate-400 font-semibold uppercase">Active Employees</div>
-            <div className="text-xl font-bold text-slate-800">{loading ? '...' : hrms.active_headcount ?? 0}</div>
-          </div>
-          <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
-            <i className="fa-solid fa-user-group" />
-          </div>
-        </button>
+          {kpis.infrastructure && (
+            <button
+              type="button"
+              onClick={() => onNavigate?.('infrastructure')}
+              className="text-left stat-card bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:border-blue-300 transition"
+            >
+              <div className="text-xs font-semibold uppercase text-slate-400 mb-1">Monthly Cloud Spend</div>
+              <div className="text-2xl font-bold text-blue-700">
+                {loading ? '...' : formatINR(infra.monthly_cloud_spend_inr ?? 0)}
+              </div>
+              <div className="text-xs text-emerald-600 mt-2 font-medium">
+                {infra.cloud_accounts ? `${infra.cloud_accounts} Active Cloud Accounts` : 'Cloud FinOps Monitored'}
+              </div>
+            </button>
+          )}
+        </div>
+      )}
 
-        <button
-          type="button"
-          onClick={() => onNavigate?.('pmo')}
-          className="text-left stat-card bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:border-purple-300 transition flex items-center justify-between"
-        >
-          <div>
-            <div className="text-xs text-slate-400 font-semibold uppercase">Active Projects</div>
-            <div className="text-xl font-bold text-slate-800">{loading ? '...' : pmo.active_projects ?? 0}</div>
-          </div>
-          <div className="w-10 h-10 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center text-lg">
-            <i className="fa-solid fa-folder-open" />
-          </div>
-        </button>
+      {/* Second Row of Authorized Operational Stat Cards */}
+      {(kpis.people_hrms || kpis.delivery_pmo || kpis.governance_compliance || kpis.secops) && (
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          {kpis.people_hrms && (
+            <button
+              type="button"
+              onClick={() => onNavigate?.('hrms')}
+              className="text-left stat-card bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:border-blue-300 transition flex items-center justify-between"
+            >
+              <div>
+                <div className="text-xs text-slate-400 font-semibold uppercase">Active Employees</div>
+                <div className="text-xl font-bold text-slate-800">{loading ? '...' : hrms.active_headcount ?? 0}</div>
+              </div>
+              <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
+                <i className="fa-solid fa-user-group" />
+              </div>
+            </button>
+          )}
 
-        <button
-          type="button"
-          onClick={() => onNavigate?.('governance')}
-          className="text-left stat-card bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:border-amber-300 transition flex items-center justify-between"
-        >
-          <div>
-            <div className="text-xs text-slate-400 font-semibold uppercase">Upcoming Filings</div>
-            <div className="text-xl font-bold text-amber-600">
-              {loading ? '...' : gov.upcoming_statutory_filings ?? 0}
-            </div>
-          </div>
-          <div className="w-10 h-10 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center text-lg">
-            <i className="fa-solid fa-calendar-check" />
-          </div>
-        </button>
+          {kpis.delivery_pmo && (
+            <button
+              type="button"
+              onClick={() => onNavigate?.('pmo')}
+              className="text-left stat-card bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:border-purple-300 transition flex items-center justify-between"
+            >
+              <div>
+                <div className="text-xs text-slate-400 font-semibold uppercase">Active Projects</div>
+                <div className="text-xl font-bold text-slate-800">{loading ? '...' : pmo.active_projects ?? 0}</div>
+              </div>
+              <div className="w-10 h-10 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center text-lg">
+                <i className="fa-solid fa-folder-open" />
+              </div>
+            </button>
+          )}
 
-        <button
-          type="button"
-          onClick={() => onNavigate?.('secops')}
-          className="text-left stat-card bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:border-rose-300 transition flex items-center justify-between"
-        >
-          <div>
-            <div className="text-xs text-slate-400 font-semibold uppercase">Security Incidents</div>
-            <div className="text-xl font-bold text-rose-600">
-              {loading ? '...' : sec.active_security_incidents ?? 0}
-            </div>
-          </div>
-          <div className="w-10 h-10 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center text-lg">
-            <i className="fa-solid fa-shield-virus" />
-          </div>
-        </button>
-      </div>
+          {kpis.governance_compliance && (
+            <button
+              type="button"
+              onClick={() => onNavigate?.('governance')}
+              className="text-left stat-card bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:border-amber-300 transition flex items-center justify-between"
+            >
+              <div>
+                <div className="text-xs text-slate-400 font-semibold uppercase">Upcoming Filings</div>
+                <div className="text-xl font-bold text-amber-600">
+                  {loading ? '...' : gov.upcoming_statutory_filings ?? 0}
+                </div>
+              </div>
+              <div className="w-10 h-10 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center text-lg">
+                <i className="fa-solid fa-calendar-check" />
+              </div>
+            </button>
+          )}
+
+          {kpis.secops && (
+            <button
+              type="button"
+              onClick={() => onNavigate?.('secops')}
+              className="text-left stat-card bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:border-rose-300 transition flex items-center justify-between"
+            >
+              <div>
+                <div className="text-xs text-slate-400 font-semibold uppercase">Security Incidents</div>
+                <div className="text-xl font-bold text-rose-600">
+                  {loading ? '...' : sec.active_security_incidents ?? 0}
+                </div>
+              </div>
+              <div className="w-10 h-10 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center text-lg">
+                <i className="fa-solid fa-shield-virus" />
+              </div>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Dynamic Calculated Executive Ratios & Key Indicators */}
       <div className="bg-gradient-to-r from-slate-900 to-blue-950 text-white rounded-xl p-5 shadow-md border border-slate-800">

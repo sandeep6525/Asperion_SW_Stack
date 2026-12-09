@@ -24,6 +24,7 @@ from app.core.security import (
     ensure_user_account_columns,
     get_effective_module_permissions,
     get_effective_modules,
+    resolve_identity_context,
     resolve_user_permissions_with_departments,
     seed_default_users,
     verify_password,
@@ -64,6 +65,13 @@ class LoginResponse(BaseModel):
     role: str
     title: str
     department: Optional[str] = None
+    department_id: Optional[int] = None
+    department_ids: List[int] = []
+    managed_department_ids: List[int] = []
+    designation: Optional[str] = None
+    reporting_manager: Optional[str] = None
+    employee_id: Optional[str] = None
+    is_active: bool = True
     team: Optional[str] = None
     data_scope: str = "ORGANIZATION"
     avatar_url: Optional[str] = None
@@ -82,6 +90,13 @@ class UserProfileOut(BaseModel):
     role: str
     title: str
     department: Optional[str] = None
+    department_id: Optional[int] = None
+    department_ids: List[int] = []
+    managed_department_ids: List[int] = []
+    designation: Optional[str] = None
+    reporting_manager: Optional[str] = None
+    employee_id: Optional[str] = None
+    is_active: bool = True
     team: Optional[str] = None
     data_scope: str = "ORGANIZATION"
     avatar_url: Optional[str] = None
@@ -148,6 +163,7 @@ def resolve_user_from_token(token: str, db: Session) -> Dict[str, Any]:
             detail="Session invalidated due to role or credential update. Please sign in again.",
         )
     modules, module_permissions, dept_ids = resolve_user_permissions_with_departments(db, user)
+    id_ctx = resolve_identity_context(db, user)
     return {
         "id": user.user_uid,
         "user_uid": user.user_uid,
@@ -156,7 +172,13 @@ def resolve_user_from_token(token: str, db: Session) -> Dict[str, Any]:
         "role": user.role,
         "title": user.title,
         "department": user.department,
-        "department_ids": dept_ids,
+        "department_id": id_ctx["department_id"],
+        "department_ids": dept_ids or id_ctx["department_ids"],
+        "managed_department_ids": id_ctx["managed_department_ids"],
+        "designation": id_ctx["designation"],
+        "reporting_manager": id_ctx["reporting_manager"],
+        "employee_id": id_ctx["employee_id"],
+        "is_active": id_ctx["is_active"],
         "team": user.team,
         "data_scope": user.data_scope or "ORGANIZATION",
         "avatar_url": user.avatar_url or "/static/img/logo.png",
@@ -228,7 +250,8 @@ def login(creds: LoginRequest, db: Session = Depends(get_db)):
         user.last_login_at = datetime.utcnow()
         db.commit()
 
-        modules, module_permissions, _ = resolve_user_permissions_with_departments(db, user)
+        modules, module_permissions, dept_ids = resolve_user_permissions_with_departments(db, user)
+        id_ctx = resolve_identity_context(db, user)
         token, _, exp = create_access_token(
             user_uid=user.user_uid,
             email=user.email,
@@ -250,6 +273,13 @@ def login(creds: LoginRequest, db: Session = Depends(get_db)):
             role=user.role,
             title=user.title,
             department=user.department,
+            department_id=id_ctx["department_id"],
+            department_ids=dept_ids or id_ctx["department_ids"],
+            managed_department_ids=id_ctx["managed_department_ids"],
+            designation=id_ctx["designation"],
+            reporting_manager=id_ctx["reporting_manager"],
+            employee_id=id_ctx["employee_id"],
+            is_active=id_ctx["is_active"],
             team=user.team,
             data_scope=user.data_scope or "ORGANIZATION",
             avatar_url=user.avatar_url or "/static/img/logo.png",
@@ -320,7 +350,8 @@ def impersonate_user(
     if not target.is_active:
         raise HTTPException(status_code=400, detail="Cannot impersonate an inactive user.")
 
-    modules, module_permissions, _ = resolve_user_permissions_with_departments(db, target)
+    modules, module_permissions, dept_ids = resolve_user_permissions_with_departments(db, target)
+    id_ctx = resolve_identity_context(db, target)
     token, _, exp = create_access_token(
         user_uid=target.user_uid,
         email=target.email,
@@ -345,6 +376,13 @@ def impersonate_user(
         role=target.role,
         title=target.title,
         department=target.department,
+        department_id=id_ctx["department_id"],
+        department_ids=dept_ids or id_ctx["department_ids"],
+        managed_department_ids=id_ctx["managed_department_ids"],
+        designation=id_ctx["designation"],
+        reporting_manager=id_ctx["reporting_manager"],
+        employee_id=id_ctx["employee_id"],
+        is_active=id_ctx["is_active"],
         team=target.team,
         data_scope=target.data_scope or "ORGANIZATION",
         avatar_url=target.avatar_url or "/static/img/logo.png",

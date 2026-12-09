@@ -2,12 +2,14 @@ import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { formatINR, formatDate } from '../utils/formatters';
 import { downloadWithAuth } from '../utils/authenticatedDownload';
+import { useAuth } from '../context/AuthContext';
 
 type ClientTab = 'deliverables' | 'billing' | 'sla-tickets' | 'change-orders' | 'contracts';
 
 export const ClientPortalView: React.FC = () => {
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<ClientTab>('deliverables');
-  const [selectedClient, setSelectedClient] = useState('Zenith Global Corp');
+  const [selectedClient, setSelectedClient] = useState(() => user?.tenant_scope || '');
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -18,7 +20,7 @@ export const ClientPortalView: React.FC = () => {
   // Modals
   const [ticketModalOpen, setTicketModalOpen] = useState(false);
   const [ticketForm, setTicketForm] = useState({
-    contact_email: 'cto@zenithglobal.com',
+    contact_email: user?.email || '',
     subject: '',
     category: 'Technical Support',
     severity: 'P2-High',

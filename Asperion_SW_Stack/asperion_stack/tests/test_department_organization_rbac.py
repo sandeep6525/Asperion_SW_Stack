@@ -549,3 +549,31 @@ def test_external_accounts_blocked_from_internal_depts_and_ceiling_strict(org_cl
     me_emp = org_client.get("/api/v1/auth/me", headers=emp_hdr).json()
     assert "finance" not in me_emp["modules"]
     assert org_client.get("/api/v1/finance/summary", headers=emp_hdr).status_code == 403
+
+
+def test_department_permission_isolation_matrix(org_client: TestClient):
+    dir_hdr = _hdr(_login(org_client, "director@asperion.in")["access_token"])
+    fin_hdr = _hdr(_login(org_client, "finance@asperion.in")["access_token"])
+    hr_hdr = _hdr(_login(org_client, "hr@asperion.in")["access_token"])
+    del_hdr = _hdr(_login(org_client, "delivery@asperion.in")["access_token"])
+    soc_hdr = _hdr(_login(org_client, "soc@asperion.in")["access_token"])
+    emp_hdr = _hdr(_login(org_client, "employee@asperion.in")["access_token"])
+
+    # Director has global SUPER_ADMIN; departments cannot be assigned SUPER_ADMIN
+    d_fin = org_client.post(
+        "/api/v1/organization/departments",
+        json={"code": "ISO-FIN", "name": "Isolated Finance", "head_user_uid": "USR-FIN-002"},
+        headers=dir_hdr,
+    ).json()["id"]
+    assert org_client.put(
+        f"/api/v1/organization/departments/{d_fin}/permissions",
+        json={"permissions": [{"module_id": "finance", "permission_level": "SUPER_ADMIN", "data_scope": "ORGANIZATION"}]},
+        headers=dir_hdr,
+    ).status_code == 400
+
+    # Cross-role isolation
+    assert org_client.get("/api/v1/hrms/employees", headers=fin_hdr).status_code == 403
+    assert org_client.get("/api/v1/finance/invoices", headers=hr_hdr).status_code == 403
+    assert org_client.get("/api/v1/cybersecurity/incidents", headers=del_hdr).status_code == 403
+    assert org_client.get("/api/v1/finance/invoices", headers=soc_hdr).status_code == 403
+    assert org_client.get("/api/v1/admin/users", headers=emp_hdr).status_code == 403

@@ -37,13 +37,35 @@ from app.schemas.procurement import (
     VendorCAPACreate
 )
 
+import os
+import shutil
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+import app.database as app_db
+import app.seed_data as app_seed
+
 @pytest.fixture(scope="module")
-def db_session():
-    Base.metadata.create_all(bind=engine)
-    seed_database()
-    db = SessionLocal()
-    yield db
-    db.close()
+def db_session(tmp_path_factory):
+    db_dir = tmp_path_factory.mktemp("proc_test_db")
+    db_path = db_dir / "test_proc.db"
+    if os.path.exists("asperion.db"):
+        shutil.copy2("asperion.db", db_path)
+    test_engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
+    TestingSession = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
+    Base.metadata.create_all(bind=test_engine)
+
+    orig_engine, orig_sl = app_db.engine, app_db.SessionLocal
+    orig_seng, orig_ssl = app_seed.engine, app_seed.SessionLocal
+    app_db.engine, app_db.SessionLocal = test_engine, TestingSession
+    app_seed.engine, app_seed.SessionLocal = test_engine, TestingSession
+    try:
+        app_seed.seed_database()
+        db = TestingSession()
+        yield db
+        db.close()
+    finally:
+        app_db.engine, app_db.SessionLocal = orig_engine, orig_sl
+        app_seed.engine, app_seed.SessionLocal = orig_seng, orig_ssl
 
 
 def test_sourcing_categories_and_spend_planning(db_session):
@@ -154,7 +176,7 @@ def test_strategic_sourcing_events_and_awarded_savings(db_session):
     assert ev1.savings_realized_inr >= 50000.0
 
     # 2. Create Event
-    uniq_ev = f"ADT-RFX-TEST-{uuid.uuid4().hex[:4].upper()}"
+    uniq_ev = f"ADT-RFX-TEST-{uuid.uuid4().hex[:8].upper()}"
     new_ev = StrategicSourcingEventCreate(
         event_code=uniq_ev,
         event_type="RFP",

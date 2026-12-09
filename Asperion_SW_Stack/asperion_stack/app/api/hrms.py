@@ -10,6 +10,7 @@ from typing import List, Optional, Dict, Any
 from datetime import date, datetime, timedelta
 from pydantic import BaseModel
 from app.database import get_db, engine, Base
+from app.core.security import get_data_scope_context, filter_records_by_scope
 from app.models.auth import UserAccount
 from app.models.hrms import (
     Candidate, Employee, SalaryStructure, PayrollRecord, HRLetter, SeparationClearance,
@@ -243,8 +244,14 @@ def hire_candidate(candidate_id: int, req: Optional[CandidateHireRequest] = None
     }
 
 @router.get("/employees", response_model=List[EmployeeOut])
-def list_employees(db: Session = Depends(get_db)):
-    return db.query(Employee).order_by(Employee.emp_code.asc()).all()
+def list_employees(request: Request = None, db: Session = Depends(get_db)):
+    rows = db.query(Employee).order_by(Employee.emp_code.asc()).all()
+    actor = getattr(request.state, "user", None) if request is not None else None
+    if actor and str(actor.get("role", "")).upper() not in ("DIRECTOR", "HR_HEAD"):
+        scope_ctx = get_data_scope_context(db, actor, "hrms")
+        if not scope_ctx["is_global"]:
+            rows = filter_records_by_scope(rows, scope_ctx)
+    return rows
 
 @router.post("/employees", response_model=EmployeeOut)
 def create_employee(emp_in: EmployeeCreate, db: Session = Depends(get_db)):
@@ -585,8 +592,18 @@ def list_geofence_locations(db: Session = Depends(get_db)):
     }
 
 @router.get("/leaves", response_model=List[LeaveRecordOut])
-def list_leaves(db: Session = Depends(get_db)):
-    return db.query(LeaveRecord).order_by(LeaveRecord.created_at.desc()).all()
+def list_leaves(request: Request = None, db: Session = Depends(get_db)):
+    rows = db.query(LeaveRecord).order_by(LeaveRecord.created_at.desc()).all()
+    actor = getattr(request.state, "user", None) if request is not None else None
+    if actor and str(actor.get("role", "")).upper() not in ("DIRECTOR", "HR_HEAD"):
+        scope_ctx = get_data_scope_context(db, actor, "hrms")
+        if not scope_ctx["is_global"]:
+            emp_ids = {
+                e.id
+                for e in filter_records_by_scope(db.query(Employee).all(), scope_ctx)
+            }
+            rows = [r for r in rows if r.employee_id in emp_ids]
+    return rows
 
 @router.post("/leaves", response_model=LeaveRecordOut)
 def apply_leave(leave_in: LeaveApplyRequest, db: Session = Depends(get_db)):

@@ -4,6 +4,8 @@ import Header from './components/Header.tsx';
 import ModuleErrorBoundary from './components/ModuleErrorBoundary.tsx';
 import Sidebar from './components/Sidebar.tsx';
 import MainContentShell from './components/MainContentShell.tsx';
+import { ScopeContextBar } from './components/PermissionGate.tsx';
+import { FloatingCopilotTrigger } from './components/FloatingCopilotTrigger.tsx';
 import LoginPage from './components/LoginPage.tsx';
 import UnauthorizedPage from './components/UnauthorizedPage.tsx';
 import { useAuth } from './context/AuthContext.tsx';
@@ -237,6 +239,11 @@ export default function App() {
               <button onClick={() => setShellToast(null)} className="text-slate-400 hover:text-white"><i className="fa-solid fa-xmark" /></button>
             </div>
           )}
+          {activeModule !== 'dashboard' && activeModule !== 'portal-employee' && (
+            <div className="mb-4">
+              <ScopeContextBar module={activeModule} title={currentMeta.label} />
+            </div>
+          )}
           <ModuleErrorBoundary resetKey={activeModule}>
             {renderActiveView()}
           </ModuleErrorBoundary>
@@ -280,23 +287,12 @@ export default function App() {
       )}
       {/* Floating Autonomous Agent Copilot Quick Trigger */}
       {canAccessModule('agentic-ai') && (
-      <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-2">
-        <button
-          type="button"
-          onClick={() => {
+        <FloatingCopilotTrigger
+          onOpen={() => {
             setActiveModule('agentic-ai');
             navigate('/agentic-ai?tab=chat');
           }}
-          className="group flex items-center gap-2.5 px-4 py-3 bg-gradient-to-r from-purple-700 via-indigo-700 to-purple-800 hover:from-purple-600 hover:to-indigo-600 text-white font-bold rounded-full shadow-2xl transition-all transform hover:scale-105 border-2 border-purple-300/40"
-        >
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-          <i className="fa-solid fa-robot text-base text-purple-200" />
-          <span className="text-xs tracking-wide">Asperion Swarm Copilot</span>
-          <span className="px-1.5 py-0.5 rounded text-[9px] bg-purple-950/60 font-mono text-purple-200 border border-purple-400/30">
-            AI
-          </span>
-        </button>
-      </div>
+        />
       )}
     </div>
   );

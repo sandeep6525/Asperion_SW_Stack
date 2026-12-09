@@ -29,14 +29,90 @@ export const DashboardPage: React.FC = () => {
     setTimeout(() => setIsRefreshing(false), 500);
   };
 
+  const isDayInRange = (dayStr: string, range: DateFilterRange): boolean => {
+    if (range === 'all') return true;
+    if (!dayStr) return false;
+    const d = new Date(`${dayStr.slice(0, 10)}T00:00:00`);
+    if (Number.isNaN(d.getTime())) return false;
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (range === 'today') {
+      return d.getTime() === todayStart.getTime();
+    }
+    if (range === 'this_week') {
+      const dayOfWeek = todayStart.getDay();
+      const diffToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+      const weekStart = new Date(todayStart);
+      weekStart.setDate(todayStart.getDate() - diffToMonday);
+      return d >= weekStart && d <= todayStart;
+    }
+    if (range === 'this_month') {
+      return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+    }
+    if (range === 'this_quarter') {
+      const qStartMonth = Math.floor(now.getMonth() / 3) * 3;
+      const qStart = new Date(now.getFullYear(), qStartMonth, 1);
+      return d >= qStart && d <= todayStart;
+    }
+    // Indian FY: Apr 1 to Mar 31
+    const fyStartYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+    if (range === 'this_fy') {
+      const fyStart = new Date(fyStartYear, 3, 1);
+      const fyEnd = new Date(fyStartYear + 1, 2, 31);
+      return d >= fyStart && d <= fyEnd;
+    }
+    if (range === 'prev_fy') {
+      const prevStart = new Date(fyStartYear - 1, 3, 1);
+      const prevEnd = new Date(fyStartYear, 2, 31);
+      return d >= prevStart && d <= prevEnd;
+    }
+    return true;
+  };
+
+  const filteredJournals = useMemo(() => {
+    const all = state?.journals || [];
+    return all.filter(
+      j =>
+        isDayInRange(j.day, selectedRange) &&
+        (selectedSegment === 'ALL' || j.segment === selectedSegment)
+    );
+  }, [state?.journals, selectedRange, selectedSegment]);
+
   // Derive consolidated trial balance & financials
   const trialBalance = useMemo(() => {
     if (!state) return [];
-    if (selectedSegment !== 'ALL' && state.segments && state.segments[selectedSegment]) {
-      return state.segments[selectedSegment].trial_balance || [];
+    if (selectedRange === 'all') {
+      if (selectedSegment !== 'ALL' && state.segments && state.segments[selectedSegment]) {
+        return state.segments[selectedSegment].trial_balance || [];
+      }
+      return state.statements?.trial_balance || [];
     }
-    return state.statements?.trial_balance || [];
-  }, [state, selectedSegment]);
+    const map = new Map<
+      string,
+      { account: string; name: string; kind: string; debit: number; credit: number; balance: number }
+    >();
+    for (const j of filteredJournals) {
+      for (const line of j.lines || []) {
+        const existing = map.get(line.account) || {
+          account: line.account,
+          name: line.name,
+          kind: line.kind,
+          debit: 0,
+          credit: 0,
+          balance: 0,
+        };
+        existing.debit += Number(line.debit || 0);
+        existing.credit += Number(line.credit || 0);
+        const k = (existing.kind || '').toLowerCase();
+        existing.balance =
+          k === 'asset' || k === 'expense'
+            ? existing.debit - existing.credit
+            : existing.credit - existing.debit;
+        map.set(line.account, existing);
+      }
+    }
+    return Array.from(map.values());
+  }, [state, selectedSegment, selectedRange, filteredJournals]);
 
   // Financial KPI calculations derived from real state with robust case-insensitive kind matching
   const cashBalance = useMemo(() => {
@@ -337,7 +413,7 @@ export const DashboardPage: React.FC = () => {
       </div>
 
       {/* 7. Recent Financial Activity Table */}
-      <RecentActivity journals={state?.journals || []} />
+      <RecentActivity journals={filteredJournals} />
 
       {/* Metric Detail Drilldown Modal */}
       <MetricDetailModal data={modalData} onClose={() => setModalData(null)} />

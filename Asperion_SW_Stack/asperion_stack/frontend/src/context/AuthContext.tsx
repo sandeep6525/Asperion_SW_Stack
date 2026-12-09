@@ -14,6 +14,13 @@ export interface AuthUser {
   role: string;
   title: string;
   department?: string | null;
+  department_id?: number | null;
+  department_ids?: number[];
+  managed_department_ids?: number[];
+  designation?: string | null;
+  reporting_manager?: string | null;
+  employee_id?: string | null;
+  is_active?: boolean;
   team?: string | null;
   data_scope?: string;
   avatar_url?: string | null;
@@ -172,6 +179,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       role: data.role,
       title: data.title,
       department: data.department,
+      department_id: data.department_id ?? null,
+      department_ids: Array.isArray(data.department_ids) ? data.department_ids : [],
+      managed_department_ids: Array.isArray(data.managed_department_ids) ? data.managed_department_ids : [],
+      designation: data.designation ?? data.title,
+      reporting_manager: data.reporting_manager ?? null,
+      employee_id: data.employee_id ?? data.user_id,
+      is_active: data.is_active ?? true,
       team: data.team,
       data_scope: data.data_scope,
       avatar_url: data.avatar_url,
@@ -222,6 +236,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       role: data.role,
       title: data.title,
       department: data.department,
+      department_id: data.department_id ?? null,
+      department_ids: Array.isArray(data.department_ids) ? data.department_ids : [],
+      managed_department_ids: Array.isArray(data.managed_department_ids) ? data.managed_department_ids : [],
+      designation: data.designation ?? data.title,
+      reporting_manager: data.reporting_manager ?? null,
+      employee_id: data.employee_id ?? data.user_id,
+      is_active: data.is_active ?? true,
       team: data.team,
       data_scope: data.data_scope,
       avatar_url: data.avatar_url,
@@ -296,4 +317,20 @@ export function useAuth(): AuthContextValue {
     throw new Error('useAuth must be used within an AuthProvider');
   }
   return ctx;
+}
+
+export function useModuleAccess(moduleId: string) {
+  const { user, isSuperAdmin, canAccessModule, hasPermission, getModuleScope } = useAuth();
+  const perm = user?.module_permissions?.[moduleId];
+  return {
+    isSuperAdmin,
+    level: isSuperAdmin ? 'SUPER_ADMIN' : perm?.level || 'NO_ACCESS',
+    scope: isSuperAdmin ? 'GLOBAL' : getModuleScope(moduleId),
+    canView: canAccessModule(moduleId) && hasPermission(moduleId, 'view'),
+    canCreate: hasPermission(moduleId, 'create'),
+    canEdit: hasPermission(moduleId, 'edit'),
+    canApprove: hasPermission(moduleId, 'approve'),
+    canManage: hasPermission(moduleId, 'manage'),
+    canDelete: hasPermission(moduleId, 'delete'),
+  };
 }

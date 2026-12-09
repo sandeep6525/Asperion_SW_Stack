@@ -387,6 +387,12 @@ def resolve_user_permissions_with_departments(db_session, user) -> tuple:
                         .all()
                     )
                     for row in rows:
+                        if (
+                            row.module_id == "organization"
+                            and role_upper == "EMPLOYEE"
+                            and all(getattr(m, "department_role", "MEMBER") == "MEMBER" for m in memberships)
+                        ):
+                            continue
                         try:
                             actions = json.loads(row.actions_json or "[]")
                         except Exception:
@@ -445,6 +451,146 @@ def is_module_allowed(modules: List[str], required_any: List[str]) -> bool:
     if "all" in modules:
         return True
     return any(req in modules for req in required_any)
+
+
+def resolve_identity_context(db_session, user) -> Dict[str, Any]:
+    """Resolve enriched central identity metadata for an authenticated UserAccount."""
+    from app.models.hrms import Department, Employee
+    from app.models.organization import DepartmentMember
+
+    dept_id: Optional[int] = None
+    dept_ids: List[int] = []
+    managed_dept_ids: List[int] = []
+    designation: Optional[str] = getattr(user, "title", None)
+    reporting_manager: Optional[str] = None
+    employee_id: str = user.user_uid
+
+    role_upper = str(getattr(user, "role", "")).upper().strip()
+    if role_upper not in ("CLIENT", "VENDOR"):
+        try:
+            memberships = (
+                db_session.query(DepartmentMember)
+                .filter(DepartmentMember.user_uid == user.user_uid)
+                .all()
+            )
+            dept_ids = [m.department_id for m in memberships]
+            managed_dept_ids = [
+                m.department_id for m in memberships if m.department_role in ("HEAD", "ADMIN", "MANAGER")
+            ]
+            if getattr(user, "department", None):
+                primary_dept = (
+                    db_session.query(Department)
+                    .filter(Department.name == user.department, Department.is_active == True)
+                    .first()
+                )
+                if primary_dept:
+                    dept_id = primary_dept.id
+                    if primary_dept.id not in dept_ids:
+                        dept_ids.append(primary_dept.id)
+                    if primary_dept.head_name and primary_dept.head_name != user.name:
+                        reporting_manager = primary_dept.head_name
+            if dept_id is None and dept_ids:
+                dept_id = dept_ids[0]
+
+            emp = db_session.query(Employee).filter(Employee.official_email == user.email).first()
+            if not emp:
+                scope = (getattr(user, "tenant_scope", None) or "").strip()
+                if scope and scope.upper() not in ("ALL", "INTERNAL"):
+                    emp = db_session.query(Employee).filter(Employee.emp_code == scope).first()
+            if emp:
+                employee_id = emp.emp_code or employee_id
+                if emp.designation:
+                    designation = emp.designation
+                if emp.reporting_manager:
+                    reporting_manager = emp.reporting_manager
+        except Exception:
+            pass
+
+    return {
+        "department_id": dept_id,
+        "department_ids": dept_ids,
+        "managed_department_ids": managed_dept_ids,
+        "designation": designation,
+        "reporting_manager": reporting_manager,
+        "employee_id": employee_id,
+        "is_active": bool(getattr(user, "is_active", True)),
+    }
+
+
+def get_data_scope_context(db_session, actor: Dict[str, Any], module_id: str) -> Dict[str, Any]:
+    """Compute effective data-scope context for record-level filtering inside any module."""
+    role = str(actor.get("role", "")).upper().strip()
+    mperms = actor.get("module_permissions") or {}
+    mod_cfg = mperms.get(module_id, {})
+    scope = str(mod_cfg.get("scope") or actor.get("data_scope") or "OWN").upper()
+    if role == "DIRECTOR" or scope == "GLOBAL":
+        scope = "GLOBAL"
+    dept_ids = list(actor.get("department_ids") or [])
+    dept_names: set[str] = set()
+    if actor.get("department"):
+        dept_names.add(str(actor["department"]))
+    if dept_ids:
+        try:
+            from app.models.hrms import Department
+
+            for d in db_session.query(Department).filter(Department.id.in_(dept_ids), Department.is_active == True).all():
+                dept_names.add(d.name)
+        except Exception:
+            pass
+    return {
+        "scope": scope,
+        "is_global": scope in ("GLOBAL", "ORGANIZATION"),
+        "role": role,
+        "user_uid": actor.get("user_uid") or actor.get("id"),
+        "email": (actor.get("email") or "").lower(),
+        "name": (actor.get("name") or "").lower(),
+        "employee_id": (actor.get("employee_id") or "").upper(),
+        "team": (actor.get("team") or "").lower(),
+        "department_ids": dept_ids,
+        "department_names": {n.lower() for n in dept_names if n},
+    }
+
+
+def filter_records_by_scope(
+    records: List[Any],
+    scope_ctx: Dict[str, Any],
+    owner_email_attrs: tuple[str, ...] = ("official_email", "email", "requester_email", "owner_email", "created_by"),
+    owner_name_attrs: tuple[str, ...] = ("full_name", "assigned_to", "owner", "project_manager", "lead"),
+    dept_attrs: tuple[str, ...] = ("department", "department_name"),
+    team_attrs: tuple[str, ...] = ("team",),
+) -> List[Any]:
+    """Filter ORM/dict records according to OWN / ASSIGNED / TEAM / DEPARTMENT / ORGANIZATION / GLOBAL."""
+    if scope_ctx["is_global"]:
+        return records
+
+    scope = scope_ctx["scope"]
+    email = scope_ctx["email"]
+    name = scope_ctx["name"]
+    dept_names = scope_ctx["department_names"]
+    team = scope_ctx["team"]
+
+    def _get(obj: Any, attr: str) -> str:
+        val = obj.get(attr) if isinstance(obj, dict) else getattr(obj, attr, None)
+        return str(val).strip().lower() if val is not None else ""
+
+    out = []
+    for rec in records:
+        if scope == "DEPARTMENT" and dept_names:
+            rec_depts = {_get(rec, a) for a in dept_attrs} - {""}
+            if rec_depts & dept_names:
+                out.append(rec)
+                continue
+        if scope == "TEAM" and team:
+            if any(_get(rec, a) == team for a in team_attrs):
+                out.append(rec)
+                continue
+        if any(_get(rec, a) == email for a in owner_email_attrs if email):
+            out.append(rec)
+            continue
+        if any(_get(rec, a) == name for a in owner_name_attrs if name):
+            out.append(rec)
+            continue
+    return out
 
 
 def is_action_allowed(
