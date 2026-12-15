@@ -246,3 +246,225 @@ def create_enterprise_risk(risk_in: EnterpriseRiskCreate, db: Session = Depends(
     db.commit()
     db.refresh(risk)
     return risk
+
+
+# --- COMPLETE CRUD EXTENSIONS (EDIT & DELETE) ---
+@router.patch("/opportunities/{opp_id}")
+def update_opportunity(opp_id: int, payload: dict, db: Session = Depends(get_db)):
+    opp = db.query(Opportunity).filter(Opportunity.id == opp_id).first()
+    if not opp:
+        raise HTTPException(status_code=404, detail="Opportunity not found")
+    for k in ("client_name", "title", "deal_value_inr", "stage", "probability_pct", "expected_close_date", "owner_name", "description"):
+        if k in payload and payload[k] is not None and hasattr(opp, k):
+            setattr(opp, k, payload[k])
+    db.commit()
+    db.refresh(opp)
+    return opp
+
+
+@router.delete("/opportunities/{opp_id}")
+def delete_opportunity(opp_id: int, db: Session = Depends(get_db)):
+    opp = db.query(Opportunity).filter(Opportunity.id == opp_id).first()
+    if not opp:
+        raise HTTPException(status_code=404, detail="Opportunity not found")
+    db.delete(opp)
+    db.commit()
+    return {"status": "deleted", "id": opp_id}
+
+
+@router.patch("/accounts/{account_id}")
+def update_customer_account(account_id: int, payload: dict, db: Session = Depends(get_db)):
+    acc = db.query(CustomerAccount).filter(CustomerAccount.id == account_id).first()
+    if not acc:
+        raise HTTPException(status_code=404, detail="Customer account not found")
+    for k in ("client_name", "tier", "annual_recurring_revenue_inr", "health_score", "primary_csm", "renewal_date", "name", "company_name", "industry", "arr_inr", "status"):
+        if k in payload and payload[k] is not None and hasattr(acc, k):
+            setattr(acc, k, payload[k])
+    db.commit()
+    db.refresh(acc)
+    return acc
+
+
+@router.delete("/accounts/{account_id}")
+def delete_customer_account(account_id: int, db: Session = Depends(get_db)):
+    acc = db.query(CustomerAccount).filter(CustomerAccount.id == account_id).first()
+    if not acc:
+        raise HTTPException(status_code=404, detail="Customer account not found")
+    db.delete(acc)
+    db.commit()
+    return {"status": "deleted", "id": account_id}
+
+
+@router.delete("/tickets/{ticket_id}")
+def delete_support_ticket(ticket_id: int, db: Session = Depends(get_db)):
+    t = db.query(SupportTicket).filter(SupportTicket.id == ticket_id).first()
+    if not t:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    db.delete(t)
+    db.commit()
+    return {"status": "deleted", "id": ticket_id}
+
+
+# --- ENTERPRISE RISKS UPDATE/DELETE + PROSPECTS & CLIENT CONTRACTS FULL CRUD ---
+from sqlalchemy import Column, Float, Integer, String, Text
+from app.database import Base, engine
+
+
+class CRMProspectModel(Base):
+    __tablename__ = "crm_prospects"
+    id = Column(Integer, primary_key=True, index=True)
+    prospect_code = Column(String(50), unique=True, index=True, nullable=False)
+    company_name = Column(String(200), nullable=False)
+    contact_person = Column(String(150), default="")
+    email = Column(String(150), default="")
+    phone = Column(String(50), default="")
+    lead_source = Column(String(100), default="Inbound")
+    interested_service = Column(String(200), default="")
+    estimated_deal_value = Column(Float, default=0.0)
+    follow_up_date = Column(String(50), default="")
+    assigned_salesperson = Column(String(150), default="")
+    status = Column(String(50), default="New")
+    notes = Column(Text, default="")
+
+
+class CRMContractModel(Base):
+    __tablename__ = "crm_contracts"
+    id = Column(Integer, primary_key=True, index=True)
+    contract_code = Column(String(50), unique=True, index=True, nullable=False)
+    contract_number = Column(String(100), default="")
+    client_name = Column(String(200), nullable=False)
+    contract_type = Column(String(100), default="MSA")
+    contract_value = Column(Float, default=0.0)
+    start_date = Column(String(50), default="")
+    end_date = Column(String(50), default="")
+    renewal_date = Column(String(50), default="")
+    payment_terms = Column(String(100), default="Net 30")
+    status = Column(String(50), default="Active")
+    description = Column(Text, default="")
+
+
+Base.metadata.create_all(bind=engine)
+
+
+@router.patch("/enterprise-risks/{risk_id}")
+def update_enterprise_risk(risk_id: int, payload: dict, db: Session = Depends(get_db)):
+    r = db.query(EnterpriseRisk).filter(EnterpriseRisk.id == risk_id).first()
+    if not r:
+        raise HTTPException(status_code=404, detail="Risk not found")
+    for k in ("risk_category", "risk_title", "risk_description", "inherent_severity", "inherent_probability", "controls_in_place", "residual_severity", "residual_probability", "mitigation_strategy", "risk_owner", "status", "title", "category", "description", "probability", "impact", "mitigation_plan", "owner_name"):
+        if k in payload and payload[k] is not None and hasattr(r, k):
+            setattr(r, k, payload[k])
+    r.inherent_rpn = (r.inherent_severity or 1) * (r.inherent_probability or 1)
+    r.residual_rpn = (r.residual_severity or 1) * (r.residual_probability or 1)
+    db.commit()
+    db.refresh(r)
+    return r
+
+
+@router.delete("/enterprise-risks/{risk_id}")
+def delete_enterprise_risk(risk_id: int, db: Session = Depends(get_db)):
+    r = db.query(EnterpriseRisk).filter(EnterpriseRisk.id == risk_id).first()
+    if not r:
+        raise HTTPException(status_code=404, detail="Risk not found")
+    db.delete(r)
+    db.commit()
+    return {"status": "deleted", "id": risk_id}
+
+
+@router.get("/prospects")
+def list_prospects(db: Session = Depends(get_db)):
+    return db.query(CRMProspectModel).order_by(CRMProspectModel.id.desc()).all()
+
+
+@router.post("/prospects", status_code=201)
+def create_prospect(payload: dict, db: Session = Depends(get_db)):
+    p = CRMProspectModel(
+        prospect_code=payload.get("prospect_code") or f"PROS-{db.query(CRMProspectModel).count() + 1:04d}",
+        company_name=payload.get("company_name", "New Prospect"),
+        contact_person=payload.get("contact_person", ""),
+        email=payload.get("email", ""),
+        phone=payload.get("phone", ""),
+        lead_source=payload.get("lead_source", "Inbound"),
+        interested_service=payload.get("interested_service", ""),
+        estimated_deal_value=float(payload.get("estimated_deal_value") or 0),
+        follow_up_date=payload.get("follow_up_date", ""),
+        assigned_salesperson=payload.get("assigned_salesperson", ""),
+        status=payload.get("status", "New"),
+        notes=payload.get("notes", ""),
+    )
+    db.add(p)
+    db.commit()
+    db.refresh(p)
+    return p
+
+
+@router.patch("/prospects/{prospect_id}")
+def update_prospect(prospect_id: int, payload: dict, db: Session = Depends(get_db)):
+    p = db.query(CRMProspectModel).filter(CRMProspectModel.id == prospect_id).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Prospect not found")
+    for k in ("company_name", "contact_person", "email", "phone", "lead_source", "interested_service", "estimated_deal_value", "follow_up_date", "assigned_salesperson", "status", "notes"):
+        if k in payload and payload[k] is not None:
+            setattr(p, k, payload[k])
+    db.commit()
+    db.refresh(p)
+    return p
+
+
+@router.delete("/prospects/{prospect_id}")
+def delete_prospect(prospect_id: int, db: Session = Depends(get_db)):
+    p = db.query(CRMProspectModel).filter(CRMProspectModel.id == prospect_id).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Prospect not found")
+    db.delete(p)
+    db.commit()
+    return {"status": "deleted", "id": prospect_id}
+
+
+@router.get("/contracts")
+def list_contracts(db: Session = Depends(get_db)):
+    return db.query(CRMContractModel).order_by(CRMContractModel.id.desc()).all()
+
+
+@router.post("/contracts", status_code=201)
+def create_contract(payload: dict, db: Session = Depends(get_db)):
+    c = CRMContractModel(
+        contract_code=payload.get("contract_code") or f"CTR-{db.query(CRMContractModel).count() + 1:04d}",
+        contract_number=payload.get("contract_number", ""),
+        client_name=payload.get("client_name", "New Client"),
+        contract_type=payload.get("contract_type", "MSA"),
+        contract_value=float(payload.get("contract_value") or 0),
+        start_date=payload.get("start_date", ""),
+        end_date=payload.get("end_date", ""),
+        renewal_date=payload.get("renewal_date", ""),
+        payment_terms=payload.get("payment_terms", "Net 30"),
+        status=payload.get("status", "Active"),
+        description=payload.get("description", ""),
+    )
+    db.add(c)
+    db.commit()
+    db.refresh(c)
+    return c
+
+
+@router.patch("/contracts/{contract_id}")
+def update_contract(contract_id: int, payload: dict, db: Session = Depends(get_db)):
+    c = db.query(CRMContractModel).filter(CRMContractModel.id == contract_id).first()
+    if not c:
+        raise HTTPException(status_code=404, detail="Contract not found")
+    for k in ("contract_number", "client_name", "contract_type", "contract_value", "start_date", "end_date", "renewal_date", "payment_terms", "status", "description"):
+        if k in payload and payload[k] is not None:
+            setattr(c, k, payload[k])
+    db.commit()
+    db.refresh(c)
+    return c
+
+
+@router.delete("/contracts/{contract_id}")
+def delete_contract(contract_id: int, db: Session = Depends(get_db)):
+    c = db.query(CRMContractModel).filter(CRMContractModel.id == contract_id).first()
+    if not c:
+        raise HTTPException(status_code=404, detail="Contract not found")
+    db.delete(c)
+    db.commit()
+    return {"status": "deleted", "id": contract_id}

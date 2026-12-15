@@ -22,6 +22,8 @@ export const ProcurementView: React.FC = () => {
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const [activeModal, setActiveModal] = useState<'pr' | 'event' | 'vendor' | 'grn' | 'award' | 'contract' | 'vendor_detail' | null>(null);
+  const [procModal, setProcModal] = useState<'qbr' | 'tprm' | 'capa' | 'category' | 'rfp' | null>(null);
+  const [procForm, setProcForm] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
   const [eventSearch, setEventSearch] = useState('');
@@ -896,6 +898,12 @@ export const ProcurementView: React.FC = () => {
 
         {/* Scorecards, TPRM, CAPA */}
         {activeTab === 'qbr_risk' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-2 justify-end">
+            <button type="button" onClick={() => { setProcForm({}); setProcModal('qbr'); }} className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg">+ Create QBR Scorecard</button>
+            <button type="button" onClick={() => { setProcForm({}); setProcModal('tprm'); }} className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg">+ Add Third-Party Risk Assessment</button>
+            <button type="button" onClick={() => { setProcForm({}); setProcModal('capa'); }} className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-lg">+ Create Vendor CAPA</button>
+          </div>
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
             <h3 className="font-bold text-slate-800 mb-3 text-sm">QBR Scorecards</h3>
@@ -998,10 +1006,16 @@ export const ProcurementView: React.FC = () => {
             </table>
           </div>
         </div>
+        </div>
         )}
 
         {/* Sourcing Categories & 3-Quote RFP Comparisons */}
         {activeTab === 'categories_rfp' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-2 justify-end">
+            <button type="button" onClick={() => { setProcForm({}); setProcModal('category'); }} className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded-lg">+ Add Procurement Category</button>
+            <button type="button" onClick={() => { setProcForm({}); setProcModal('rfp'); }} className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg">+ Create 3-Quote RFP</button>
+          </div>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
             <h3 className="font-bold text-slate-800 mb-3 text-sm">Sourcing Categories &amp; ESG Weights</h3>
@@ -1068,6 +1082,7 @@ export const ProcurementView: React.FC = () => {
               </table>
             </div>
           </div>
+        </div>
         </div>
         )}
       </section>
@@ -1416,6 +1431,232 @@ export const ProcurementView: React.FC = () => {
               <button onClick={() => setActiveModal(null)} className="px-4 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-bold">Close</button>
             </div>
           </div>
+        </div>
+      )}
+      {procModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (saving) return;
+              setSaving(true);
+              try {
+                if (procModal === 'qbr') {
+                  const rating = Math.min(100, Math.max(0, Number(procForm.overall_rating || 90)));
+                  const computedTier = rating >= 90 ? 'Strategic' : rating >= 75 ? 'Preferred' : 'Watchlist';
+                  await axios.post('/api/v1/procurement/scorecards', {
+                    vendor_id: Number(procForm.vendor_id),
+                    evaluation_period: procForm.evaluation_period || 'Q4 2026',
+                    overall_rating: rating,
+                    tier: computedTier,
+                  });
+                } else if (procModal === 'tprm') {
+                  await axios.post('/api/v1/procurement/risk-assessments', {
+                    vendor_id: Number(procForm.vendor_id),
+                    data_access_level: procForm.data_access_level || 'Restricted',
+                    risk_severity: procForm.risk_severity || 'Medium',
+                    iso_27001_certified: procForm.iso_27001_certified === 'true',
+                    findings: procForm.findings || '',
+                  });
+                } else if (procModal === 'capa') {
+                  await axios.post('/api/v1/procurement/capas', {
+                    vendor_id: Number(procForm.vendor_id),
+                    issue_description: procForm.issue_description || 'CAPA Issue',
+                    corrective_action: procForm.corrective_action || '',
+                    status: procForm.status || 'Open',
+                    target_date: procForm.target_date || '',
+                  });
+                } else if (procModal === 'category') {
+                  await axios.post('/api/v1/procurement/categories', {
+                    category_code: procForm.category_code || 'CAT-01',
+                    name: procForm.name || 'New Category',
+                    annual_budget_inr: Number(procForm.annual_budget_inr || 0),
+                    strategy: procForm.strategy || 'Competitive Bidding',
+                  });
+                } else if (procModal === 'rfp') {
+                  await axios.post('/api/v1/procurement/rfp-comparisons', {
+                    rfp_title: procForm.rfp_title || 'New 3-Quote RFP',
+                    estimated_budget: Number(procForm.estimated_budget || 0),
+                    deadline: procForm.deadline || '',
+                  });
+                }
+                setProcModal(null);
+                setProcForm({});
+                loadData();
+              } finally {
+                setSaving(false);
+              }
+            }}
+            className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
+          >
+            <h3 className="font-bold text-slate-900 text-sm">
+              {procModal === 'qbr' && 'Create QBR Scorecard'}
+              {procModal === 'tprm' && 'Add Third-Party Risk Assessment'}
+              {procModal === 'capa' && 'Create Vendor CAPA'}
+              {procModal === 'category' && 'Add Procurement Category'}
+              {procModal === 'rfp' && 'Create 3-Quote RFP'}
+            </h3>
+            {(procModal === 'qbr' || procModal === 'tprm' || procModal === 'capa') && (
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Vendor *</label>
+                <select required value={procForm.vendor_id || ''} onChange={(e) => setProcForm({ ...procForm, vendor_id: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                  <option value="">Select Vendor from Master...</option>
+                  {vendors.map((v) => (
+                    <option key={v.id} value={String(v.id)}>{v.vendor_code || `VND-${v.id}`} &mdash; {v.legal_name || v.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {procModal === 'qbr' && (
+              <>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Review Period *</label>
+                  <input required placeholder="e.g. Q4 2026" value={procForm.evaluation_period || ''} onChange={(e) => setProcForm({ ...procForm, evaluation_period: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Overall Rating (0-100) *</label>
+                  <input type="number" min={0} max={100} required placeholder="0-100" value={procForm.overall_rating || ''} onChange={(e) => setProcForm({ ...procForm, overall_rating: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+              </>
+            )}
+            {procModal === 'tprm' && (
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Data Access Level *</label>
+                    <select value={procForm.data_access_level || 'Restricted'} onChange={(e) => setProcForm({ ...procForm, data_access_level: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                      <option value="None">None</option>
+                      <option value="Public">Public</option>
+                      <option value="Internal">Internal</option>
+                      <option value="Restricted">Restricted</option>
+                      <option value="PII / Confidential">PII / Confidential</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">ISO 27001 Certified *</label>
+                    <select value={procForm.iso_27001_certified || 'true'} onChange={(e) => setProcForm({ ...procForm, iso_27001_certified: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                      <option value="true">Yes (Verified)</option>
+                      <option value="false">No / Pending</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Risk Level *</label>
+                  <select value={procForm.risk_severity || 'Medium'} onChange={(e) => setProcForm({ ...procForm, risk_severity: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                    <option value="Low">Low</option>
+                    <option value="Medium">Medium</option>
+                    <option value="High">High</option>
+                    <option value="Critical">Critical</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Identified Risks &amp; Mitigation</label>
+                  <textarea rows={2} placeholder="Describe risks and mitigation controls..." value={procForm.findings || ''} onChange={(e) => setProcForm({ ...procForm, findings: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+              </>
+            )}
+            {procModal === 'capa' && (
+              <>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Problem Description *</label>
+                  <textarea rows={2} required placeholder="Describe non-conformance or SLA breach..." value={procForm.issue_description || ''} onChange={(e) => setProcForm({ ...procForm, issue_description: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Corrective &amp; Preventive Action *</label>
+                  <textarea rows={2} required placeholder="Action plan..." value={procForm.corrective_action || ''} onChange={(e) => setProcForm({ ...procForm, corrective_action: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Status</label>
+                  <select value={procForm.status || 'Open'} onChange={(e) => setProcForm({ ...procForm, status: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                    <option value="Open">Open</option>
+                    <option value="In Progress">In Progress</option>
+                    <option value="Verified">Verified</option>
+                    <option value="Closed">Closed</option>
+                  </select>
+                </div>
+              </>
+            )}
+            {procModal === 'category' && (
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Category Code *</label>
+                    <input required placeholder="e.g. CAT-CLOUD-01" value={procForm.category_code || ''} onChange={(e) => setProcForm({ ...procForm, category_code: e.target.value })} className="w-full border rounded-lg px-3 py-2 font-mono" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Annual Budget (INR) *</label>
+                    <input type="number" min={0} required placeholder="0" value={procForm.annual_budget_inr || ''} onChange={(e) => setProcForm({ ...procForm, annual_budget_inr: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Category Name *</label>
+                  <input required placeholder="e.g. Cloud Infrastructure & SaaS" value={procForm.name || ''} onChange={(e) => setProcForm({ ...procForm, name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Sourcing Strategy</label>
+                    <select value={procForm.strategy || 'Competitive Bidding'} onChange={(e) => setProcForm({ ...procForm, strategy: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                      <option value="Competitive Bidding">Competitive Bidding</option>
+                      <option value="Strategic Partnership">Strategic Partnership</option>
+                      <option value="Consolidated Volume">Consolidated Volume</option>
+                      <option value="Single Source / OEM">Single Source / OEM</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Lead Buyer</label>
+                    <input placeholder="e.g. Varadi Vijay" value={procForm.lead_buyer || ''} onChange={(e) => setProcForm({ ...procForm, lead_buyer: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                </div>
+              </>
+            )}
+            {procModal === 'rfp' && (
+              <>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">RFP Title / Item *</label>
+                  <input required placeholder="e.g. Enterprise SIEM & EDR Renewal" value={procForm.rfp_title || ''} onChange={(e) => setProcForm({ ...procForm, rfp_title: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Procurement Category</label>
+                    <select value={procForm.category_id || ''} onChange={(e) => setProcForm({ ...procForm, category_id: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                      <option value="">Select Category...</option>
+                      {categories.map((c) => (
+                        <option key={c.id} value={String(c.id)}>{c.category_code} &mdash; {c.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Estimated Budget (INR) *</label>
+                    <input type="number" min={0} required placeholder="0" value={procForm.estimated_budget || ''} onChange={(e) => setProcForm({ ...procForm, estimated_budget: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Quote A (INR)</label>
+                    <input type="number" min={0} placeholder="0" value={procForm.quote_a_inr || ''} onChange={(e) => setProcForm({ ...procForm, quote_a_inr: e.target.value })} className="w-full border rounded-lg px-2 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Quote B (INR)</label>
+                    <input type="number" min={0} placeholder="0" value={procForm.quote_b_inr || ''} onChange={(e) => setProcForm({ ...procForm, quote_b_inr: e.target.value })} className="w-full border rounded-lg px-2 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Quote C (INR)</label>
+                    <input type="number" min={0} placeholder="0" value={procForm.quote_c_inr || ''} onChange={(e) => setProcForm({ ...procForm, quote_c_inr: e.target.value })} className="w-full border rounded-lg px-2 py-2" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Selection Rationale</label>
+                  <textarea rows={2} placeholder="Technical & commercial evaluation notes..." value={procForm.rationale || ''} onChange={(e) => setProcForm({ ...procForm, rationale: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+              </>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setProcModal(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
+              <button type="submit" disabled={saving} className="px-3 py-1.5 bg-blue-600 text-white rounded-lg font-semibold">
+                {saving ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

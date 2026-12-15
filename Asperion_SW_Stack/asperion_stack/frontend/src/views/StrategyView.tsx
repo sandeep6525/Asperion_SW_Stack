@@ -131,6 +131,16 @@ export const StrategyView: React.FC<StrategyViewProps> = ({ persona = 'director'
   const [kpis, setKpis] = useState<KPIItem[]>([]);
   const [functions, setFunctions] = useState<StrategicFunction[]>([]);
   const [capabilities, setCapabilities] = useState<CapabilityCapacity[]>([]);
+  const [showCapabilityModal, setShowCapabilityModal] = useState(false);
+  const [savingCapability, setSavingCapability] = useState(false);
+  const [capForm, setCapForm] = useState({
+    capability_name: '',
+    current_capacity: '',
+    target_capacity: '',
+    primary_constraint: '',
+    people_requirement: '',
+    priority: 'High',
+  });
   const [thoughts, setThoughts] = useState<StrategicThought[]>([]);
   const [roadmap, setRoadmap] = useState<RoadmapItem[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
@@ -981,9 +991,18 @@ export const StrategyView: React.FC<StrategyViewProps> = ({ persona = 'director'
         {/* Capability Capacity Constraints */}
         {activeTab === 'capacity' && (
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-          <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
-            <i className="fa-solid fa-gauge-high text-amber-600" /> Capability Capacity &amp; Bottleneck Analysis
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h3 className="font-bold text-slate-800 flex items-center gap-2">
+              <i className="fa-solid fa-gauge-high text-amber-600" /> Capability Capacity &amp; Bottleneck Analysis
+            </h3>
+            <button
+              type="button"
+              onClick={() => setShowCapabilityModal(true)}
+              className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-bold transition shadow-sm flex items-center gap-1.5"
+            >
+              <i className="fa-solid fa-plus" /> + Add Capability Constraint
+            </button>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-slate-600 uppercase text-xs border-b">
@@ -1814,6 +1833,87 @@ export const StrategyView: React.FC<StrategyViewProps> = ({ persona = 'director'
               </button>
               <button type="submit" disabled={savingRm} className="px-4 py-1.5 bg-cyan-600 text-white rounded-lg text-xs font-bold">
                 {savingRm ? 'Saving...' : 'Save Milestone'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+      {/* Modal: Add Capability Constraint */}
+      {showCapabilityModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setSavingCapability(true);
+              try {
+                await axios.post('/api/v1/strategy/capabilities', capForm, { headers: authHeaders });
+                setShowCapabilityModal(false);
+                setCapForm({
+                  capability_name: '',
+                  current_capacity: '',
+                  target_capacity: '',
+                  primary_constraint: '',
+                  people_requirement: '',
+                  priority: 'High',
+                });
+                await loadData();
+                showFeedback('success', 'Added capability constraint.');
+              } catch (err: any) {
+                showFeedback('error', err?.response?.data?.detail || 'Failed to add capability constraint.');
+              } finally {
+                setSavingCapability(false);
+              }
+            }}
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden"
+          >
+            <div className="bg-gradient-to-r from-slate-900 via-amber-950 to-slate-900 text-white px-6 py-4 flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-sm sm:text-base flex items-center gap-2">
+                  <i className="fa-solid fa-gauge-high text-amber-400" /> Add Capability Constraint
+                </h3>
+                <p className="text-[11px] text-slate-300 mt-0.5">Record capability capacity, target capacity, bottlenecks, and staffing requirements.</p>
+              </div>
+              <button type="button" onClick={() => setShowCapabilityModal(false)} className="text-slate-300 hover:text-white p-1">
+                <i className="fa-solid fa-xmark" />
+              </button>
+            </div>
+            <div className="p-6 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Capability Name *</label>
+                <input required value={capForm.capability_name} onChange={(e) => setCapForm({ ...capForm, capability_name: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" placeholder="e.g. Cloud SecOps & Incident Response" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Current Capacity *</label>
+                <input required value={capForm.current_capacity} onChange={(e) => setCapForm({ ...capForm, current_capacity: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" placeholder="e.g. 60% / 2 Engineers" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Target Capacity *</label>
+                <input required value={capForm.target_capacity} onChange={(e) => setCapForm({ ...capForm, target_capacity: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" placeholder="e.g. 95% / 5 Engineers" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Primary Constraint *</label>
+                <input required value={capForm.primary_constraint} onChange={(e) => setCapForm({ ...capForm, primary_constraint: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" placeholder="e.g. Limited senior SRE coverage for 24x7 rotation" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">People Requirement</label>
+                <input value={capForm.people_requirement} onChange={(e) => setCapForm({ ...capForm, people_requirement: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" placeholder="e.g. +2 Senior SecOps" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Priority</label>
+                <select value={capForm.priority} onChange={(e) => setCapForm({ ...capForm, priority: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
+                  <option value="Critical">Critical</option>
+                  <option value="High">High</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Low">Low</option>
+                </select>
+              </div>
+            </div>
+            <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+              <button type="button" onClick={() => setShowCapabilityModal(false)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">
+                Cancel
+              </button>
+              <button type="submit" disabled={savingCapability} className="px-4 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-bold disabled:opacity-50">
+                {savingCapability ? 'Saving...' : 'Save Constraint'}
               </button>
             </div>
           </form>

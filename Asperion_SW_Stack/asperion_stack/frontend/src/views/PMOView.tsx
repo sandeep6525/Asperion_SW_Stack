@@ -1259,12 +1259,74 @@ export const PMOView: React.FC<PMOViewProps> = ({ persona = 'director' }) => {
               <h3 className="font-bold text-sm">Create Active Project</h3>
               <button type="button" onClick={() => setModal(null)}><i className="fa-solid fa-xmark" /></button>
             </div>
-            <div className="p-6 grid grid-cols-2 gap-3 text-xs">
-              <div><label className="block font-bold mb-1">Code</label><input value={projectForm.project_code} onChange={(e) => setProjectForm({ ...projectForm, project_code: e.target.value })} placeholder="PRJ-2026-01" className="w-full px-3 py-2 border rounded-lg" /></div>
-              <div><label className="block font-bold mb-1">Client</label><input value={projectForm.client_name} onChange={(e) => setProjectForm({ ...projectForm, client_name: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
-              <div className="col-span-2"><label className="block font-bold mb-1">Project Name *</label><input required value={projectForm.name} onChange={(e) => setProjectForm({ ...projectForm, name: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
-              <div><label className="block font-bold mb-1">Delivery Lead</label><input value={projectForm.project_manager} onChange={(e) => setProjectForm({ ...projectForm, project_manager: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
-              <div><label className="block font-bold mb-1">Budget (INR)</label><input type="number" value={projectForm.budget_inr} onChange={(e) => setProjectForm({ ...projectForm, budget_inr: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+            <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs max-h-[75vh] overflow-y-auto">
+              <div>
+                <label className="block font-bold mb-1">Project Code (Auto)</label>
+                <input readOnly value={projectForm.project_code || 'Auto-generated'} className="w-full px-3 py-2 border rounded-lg bg-slate-50 text-slate-500 font-mono" />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Client *</label>
+                <input list="pmo-client-list" required placeholder="Select or enter Client..." value={projectForm.client_name} onChange={(e) => setProjectForm({ ...projectForm, client_name: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+                <datalist id="pmo-client-list">
+                  <option value="Asperion Internal" />
+                </datalist>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold mb-1">Project Name *</label>
+                <input required placeholder="e.g. Enterprise Cloud Migration" value={projectForm.name} onChange={(e) => setProjectForm({ ...projectForm, name: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Delivery Lead *</label>
+                <input required placeholder="e.g. Varadi Vijay" value={projectForm.project_manager} onChange={(e) => setProjectForm({ ...projectForm, project_manager: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Project Status</label>
+                <select value={(projectForm as any).status || 'Active'} onChange={(e) => setProjectForm({ ...projectForm, status: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg bg-white">
+                  <option value="Draft">Draft</option>
+                  <option value="Planning">Planning</option>
+                  <option value="Active">Active</option>
+                  <option value="On Hold">On Hold</option>
+                  <option value="Completed">Completed</option>
+                  <option value="Cancelled">Cancelled</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Project Start Date</label>
+                <input type="date" value={(projectForm as any).start_date || ''} onChange={(e) => setProjectForm({ ...projectForm, start_date: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Planned End Date</label>
+                <input type="date" value={(projectForm as any).end_date || ''} onChange={(e) => setProjectForm({ ...projectForm, end_date: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Contract Value (INR) *</label>
+                <input type="number" min={0} required value={(projectForm as any).contract_value_inr ?? projectForm.budget_inr} onChange={(e) => setProjectForm({ ...projectForm, contract_value_inr: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Approved Budget (INR) *</label>
+                <input type="number" min={0} required value={projectForm.budget_inr} onChange={(e) => setProjectForm({ ...projectForm, budget_inr: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Billing Type</label>
+                <select value={(projectForm as any).billing_type || 'Fixed Price'} onChange={(e) => setProjectForm({ ...projectForm, billing_type: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg bg-white">
+                  <option value="Fixed Price">Fixed Price</option>
+                  <option value="Time & Material">Time &amp; Material</option>
+                  <option value="Milestone Based">Milestone Based</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Project Priority</label>
+                <select value={(projectForm as any).priority || 'High'} onChange={(e) => setProjectForm({ ...projectForm, priority: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg bg-white">
+                  <option value="Low">Low</option>
+                  <option value="Medium">Medium</option>
+                  <option value="High">High</option>
+                  <option value="Critical">Critical</option>
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold mb-1">Project Description</label>
+                <textarea rows={2} placeholder="Scope and deliverables..." value={(projectForm as any).description || ''} onChange={(e) => setProjectForm({ ...projectForm, description: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg" />
+              </div>
             </div>
             <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
               <button type="button" onClick={() => setModal(null)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
@@ -1298,17 +1360,38 @@ export const PMOView: React.FC<PMOViewProps> = ({ persona = 'director' }) => {
               <h3 className="font-bold text-sm">Add Sprint WBS Task</h3>
               <button type="button" onClick={() => setModal(null)}><i className="fa-solid fa-xmark" /></button>
             </div>
-            <div className="p-6 space-y-3 text-xs">
+            <div className="p-6 space-y-3 text-xs max-h-[75vh] overflow-y-auto">
               <div>
                 <label className="block font-bold mb-1">Project *</label>
-                <select required value={taskForm.project_id} onChange={(e) => setTaskForm({ ...taskForm, project_id: e.target.value })} className="w-full px-3 py-2 border rounded-lg">
+                <select required value={taskForm.project_id} onChange={(e) => setTaskForm({ ...taskForm, project_id: e.target.value })} className="w-full px-3 py-2 border rounded-lg bg-white">
+                  <option value="">Select Active Project...</option>
                   {projects.map((p) => <option key={p.id} value={p.id}>{p.project_code} &mdash; {p.name}</option>)}
                 </select>
               </div>
-              <div><label className="block font-bold mb-1">Task Name *</label><input required value={taskForm.task_name} onChange={(e) => setTaskForm({ ...taskForm, task_name: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+              <div>
+                <label className="block font-bold mb-1">Task Name *</label>
+                <input required placeholder="e.g. Implement OAuth2 Token Refresh" value={taskForm.task_name} onChange={(e) => setTaskForm({ ...taskForm, task_name: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Task Description</label>
+                <textarea rows={2} placeholder="Acceptance criteria and notes..." value={(taskForm as any).description || ''} onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg" />
+              </div>
               <div className="grid grid-cols-2 gap-3">
-                <div><label className="block font-bold mb-1">Assigned To</label><input value={taskForm.assigned_to} onChange={(e) => setTaskForm({ ...taskForm, assigned_to: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
-                <div><label className="block font-bold mb-1">Est. Hours</label><input type="number" value={taskForm.estimated_hours} onChange={(e) => setTaskForm({ ...taskForm, estimated_hours: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                <div><label className="block font-bold mb-1">Assigned To *</label><input required placeholder="e.g. Varadi Vijay" value={taskForm.assigned_to} onChange={(e) => setTaskForm({ ...taskForm, assigned_to: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                <div><label className="block font-bold mb-1">Estimated Hours *</label><input type="number" min={0.5} step="0.5" required value={taskForm.estimated_hours} onChange={(e) => setTaskForm({ ...taskForm, estimated_hours: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Priority</label>
+                  <select value={(taskForm as any).priority || 'Medium'} onChange={(e) => setTaskForm({ ...taskForm, priority: e.target.value } as any)} className="w-full px-2 py-2 border rounded-lg bg-white">
+                    <option value="Low">Low</option>
+                    <option value="Medium">Medium</option>
+                    <option value="High">High</option>
+                    <option value="Critical">Critical</option>
+                  </select>
+                </div>
+                <div><label className="block font-bold mb-1">Start Date</label><input type="date" value={(taskForm as any).start_date || ''} onChange={(e) => setTaskForm({ ...taskForm, start_date: e.target.value } as any)} className="w-full px-2 py-2 border rounded-lg" /></div>
+                <div><label className="block font-bold mb-1">Due Date</label><input type="date" value={(taskForm as any).due_date || ''} onChange={(e) => setTaskForm({ ...taskForm, due_date: e.target.value } as any)} className="w-full px-2 py-2 border rounded-lg" /></div>
               </div>
             </div>
             <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
@@ -1440,31 +1523,102 @@ export const PMOView: React.FC<PMOViewProps> = ({ persona = 'director' }) => {
               </div>
               {modal === 'charter' && (
                 <>
-                  <div><label className="block font-bold mb-1">Problem Statement *</label><input required value={charterForm.problem_statement} onChange={(e) => setCharterForm({ ...charterForm, problem_statement: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
-                  <div><label className="block font-bold mb-1">Success Criteria *</label><input required value={charterForm.measurable_success_criteria} onChange={(e) => setCharterForm({ ...charterForm, measurable_success_criteria: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
-                  <div><label className="block font-bold mb-1">Scope Included *</label><input required value={charterForm.scope_included} onChange={(e) => setCharterForm({ ...charterForm, scope_included: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-bold mb-1">Charter Ref (Auto)</label>
+                      <input readOnly value={charterForm.charter_code || 'Auto-generated'} className="w-full px-3 py-2 border rounded-lg bg-slate-50 text-slate-500 font-mono" />
+                    </div>
+                    <div>
+                      <label className="block font-bold mb-1">Priority</label>
+                      <select value={(charterForm as any).priority || 'High'} onChange={(e) => setCharterForm({ ...charterForm, priority: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg bg-white">
+                        <option value="Low">Low</option>
+                        <option value="Medium">Medium</option>
+                        <option value="High">High</option>
+                        <option value="Critical">Critical</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div><label className="block font-bold mb-1">Problem Statement *</label><textarea required rows={2} placeholder="Describe the business problem or opportunity..." value={charterForm.problem_statement} onChange={(e) => setCharterForm({ ...charterForm, problem_statement: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                  <div><label className="block font-bold mb-1">Success Criteria *</label><textarea required rows={2} placeholder="Measurable KPIs and acceptance criteria..." value={charterForm.measurable_success_criteria} onChange={(e) => setCharterForm({ ...charterForm, measurable_success_criteria: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                  <div><label className="block font-bold mb-1">Scope Included *</label><textarea required rows={2} placeholder="In-scope deliverables..." value={charterForm.scope_included} onChange={(e) => setCharterForm({ ...charterForm, scope_included: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                  <div><label className="block font-bold mb-1">Scope Excluded</label><textarea rows={2} placeholder="Out-of-scope items..." value={(charterForm as any).scope_excluded || ''} onChange={(e) => setCharterForm({ ...charterForm, scope_excluded: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg" /></div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div><label className="block font-bold mb-1">Target Start Date</label><input type="date" value={(charterForm as any).target_start_date || ''} onChange={(e) => setCharterForm({ ...charterForm, target_start_date: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg" /></div>
+                    <div><label className="block font-bold mb-1">Target Completion Date</label><input type="date" value={(charterForm as any).target_end_date || ''} onChange={(e) => setCharterForm({ ...charterForm, target_end_date: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg" /></div>
+                  </div>
+                  <div><label className="block font-bold mb-1">Estimated Budget (INR)</label><input type="number" min={0} value={(charterForm as any).estimated_budget_inr || ''} onChange={(e) => setCharterForm({ ...charterForm, estimated_budget_inr: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg" /></div>
                 </>
               )}
               {modal === 'capacity' && (
                 <>
-                  <div><label className="block font-bold mb-1">Resource Name *</label><input required value={capForm.person_or_vendor} onChange={(e) => setCapForm({ ...capForm, person_or_vendor: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
-                  <div><label className="block font-bold mb-1">Role Title</label><input value={capForm.role_title} onChange={(e) => setCapForm({ ...capForm, role_title: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                  <div><label className="block font-bold mb-1">Resource Name *</label><input required placeholder="e.g. Varadi Vijay" value={capForm.person_or_vendor} onChange={(e) => setCapForm({ ...capForm, person_or_vendor: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                  <div><label className="block font-bold mb-1">Role Title *</label><input required placeholder="e.g. Principal Architect" value={capForm.role_title} onChange={(e) => setCapForm({ ...capForm, role_title: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
                   <div className="grid grid-cols-2 gap-2">
-                    <div><label className="block font-bold mb-1">Required (h)</label><input type="number" value={capForm.required_hours} onChange={(e) => setCapForm({ ...capForm, required_hours: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
-                    <div><label className="block font-bold mb-1">Available (h)</label><input type="number" value={capForm.available_hours} onChange={(e) => setCapForm({ ...capForm, available_hours: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                    <div><label className="block font-bold mb-1">Required (h) *</label><input type="number" min={0} step="0.5" required value={capForm.required_hours} onChange={(e) => setCapForm({ ...capForm, required_hours: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                    <div><label className="block font-bold mb-1">Available (h) *</label><input type="number" min={0} step="0.5" required value={capForm.available_hours} onChange={(e) => setCapForm({ ...capForm, available_hours: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
                   </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div><label className="block font-bold mb-1">Allocation Start Date</label><input type="date" value={(capForm as any).start_date || ''} onChange={(e) => setCapForm({ ...capForm, start_date: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg" /></div>
+                    <div><label className="block font-bold mb-1">Allocation End Date</label><input type="date" value={(capForm as any).end_date || ''} onChange={(e) => setCapForm({ ...capForm, end_date: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg" /></div>
+                  </div>
+                  <div><label className="block font-bold mb-1">Allocation Notes</label><textarea rows={2} placeholder="Optional allocation notes..." value={(capForm as any).notes || ''} onChange={(e) => setCapForm({ ...capForm, notes: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg" /></div>
                 </>
               )}
               {modal === 'uat' && (
                 <>
                   <div><label className="block font-bold mb-1">Deliverable Name *</label><input required value={uatForm.deliverable_name} onChange={(e) => setUatForm({ ...uatForm, deliverable_name: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
                   <div><label className="block font-bold mb-1">Acceptance Criteria *</label><input required value={uatForm.acceptance_criteria} onChange={(e) => setUatForm({ ...uatForm, acceptance_criteria: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block font-bold mb-1">Review Type *</label>
+                      <select value={(uatForm as any).review_type || 'UAT Sign-off'} onChange={(e) => setUatForm({ ...uatForm, review_type: e.target.value } as any)} className="w-full px-2 py-2 border rounded-lg bg-white">
+                        <option value="UAT Sign-off">UAT Sign-off</option>
+                        <option value="QA Regression">QA Regression</option>
+                        <option value="Security Gate">Security Gate</option>
+                        <option value="Go-Live Readiness">Go-Live Readiness</option>
+                      </select>
+                    </div>
+                    <div><label className="block font-bold mb-1">QA Lead *</label><input required placeholder="e.g. Priya Nair" value={(uatForm as any).qa_lead || ''} onChange={(e) => setUatForm({ ...uatForm, qa_lead: e.target.value } as any)} className="w-full px-2 py-2 border rounded-lg" /></div>
+                    <div><label className="block font-bold mb-1">Client Reviewer *</label><input required placeholder="e.g. Client Sponsor" value={(uatForm as any).client_reviewer || ''} onChange={(e) => setUatForm({ ...uatForm, client_reviewer: e.target.value } as any)} className="w-full px-2 py-2 border rounded-lg" /></div>
+                  </div>
                 </>
               )}
               {modal === 'raid' && (
                 <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-bold mb-1">Type *</label>
+                      <select value={(raidForm as any).raid_type || 'Risk'} onChange={(e) => setRaidForm({ ...raidForm, raid_type: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg bg-white">
+                        <option value="Risk">Risk</option>
+                        <option value="Assumption">Assumption</option>
+                        <option value="Issue">Issue</option>
+                        <option value="Dependency">Dependency</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-bold mb-1">Severity *</label>
+                      <select value={(raidForm as any).severity || 'High'} onChange={(e) => setRaidForm({ ...raidForm, severity: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg bg-white">
+                        <option value="Low">Low</option>
+                        <option value="Medium">Medium</option>
+                        <option value="High">High</option>
+                        <option value="Critical">Critical</option>
+                      </select>
+                    </div>
+                  </div>
                   <div><label className="block font-bold mb-1">Title *</label><input required value={raidForm.title} onChange={(e) => setRaidForm({ ...raidForm, title: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
-                  <div><label className="block font-bold mb-1">Mitigation Plan</label><input value={raidForm.mitigation_plan} onChange={(e) => setRaidForm({ ...raidForm, mitigation_plan: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                  <div><label className="block font-bold mb-1">Description</label><textarea rows={2} value={(raidForm as any).description || ''} onChange={(e) => setRaidForm({ ...raidForm, description: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg" /></div>
+                  <div><label className="block font-bold mb-1">Mitigation Plan</label><textarea rows={2} value={raidForm.mitigation_plan} onChange={(e) => setRaidForm({ ...raidForm, mitigation_plan: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div><label className="block font-bold mb-1">Owner</label><input value={(raidForm as any).owner || ''} onChange={(e) => setRaidForm({ ...raidForm, owner: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg" placeholder="e.g. Varadi Vijay" /></div>
+                    <div>
+                      <label className="block font-bold mb-1">Status</label>
+                      <select value={(raidForm as any).status || 'Open'} onChange={(e) => setRaidForm({ ...raidForm, status: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg bg-white">
+                        <option value="Open">Open</option>
+                        <option value="Mitigating">Mitigating</option>
+                        <option value="Closed">Closed</option>
+                      </select>
+                    </div>
+                  </div>
                 </>
               )}
             </div>
@@ -1528,9 +1682,22 @@ export const PMOView: React.FC<PMOViewProps> = ({ persona = 'director' }) => {
                   {projects.map((p) => <option key={p.id} value={p.id}>{p.project_code} &mdash; {p.name}</option>)}
                 </select>
               </div>
-              <div><label className="block font-bold mb-1">Closure Area *</label><input required value={closureForm.closure_area} onChange={(e) => setClosureForm({ ...closureForm, closure_area: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+              <div>
+                <label className="block font-bold mb-1">Closure Area *</label>
+                <select value={closureForm.closure_area} onChange={(e) => setClosureForm({ ...closureForm, closure_area: e.target.value })} className="w-full px-3 py-2 border rounded-lg bg-white">
+                  <option value="Client Handover & Sign-off">Client Handover &amp; Sign-off</option>
+                  <option value="Financial & Billing Closure">Financial &amp; Billing Closure</option>
+                  <option value="Resource Release & KT">Resource Release &amp; KT</option>
+                  <option value="Post-Implementation Review">Post-Implementation Review</option>
+                  <option value="Archive & Compliance">Archive &amp; Compliance</option>
+                </select>
+              </div>
               <div><label className="block font-bold mb-1">Description *</label><textarea required rows={2} value={closureForm.description} onChange={(e) => setClosureForm({ ...closureForm, description: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
-              <div><label className="block font-bold mb-1">Lessons Learned</label><input value={closureForm.lessons_learned_summary} onChange={(e) => setClosureForm({ ...closureForm, lessons_learned_summary: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+              <div className="grid grid-cols-2 gap-2">
+                <div><label className="block font-bold mb-1">Evidence / Sign-off *</label><input required value={closureForm.evidence_signoff} onChange={(e) => setClosureForm({ ...closureForm, evidence_signoff: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+                <div><label className="block font-bold mb-1">Owner *</label><input required value={closureForm.owner} onChange={(e) => setClosureForm({ ...closureForm, owner: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+              </div>
+              <div><label className="block font-bold mb-1">Lessons Learned</label><textarea rows={2} value={closureForm.lessons_learned_summary} onChange={(e) => setClosureForm({ ...closureForm, lessons_learned_summary: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
             </div>
             <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
               <button type="button" onClick={() => setModal(null)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>

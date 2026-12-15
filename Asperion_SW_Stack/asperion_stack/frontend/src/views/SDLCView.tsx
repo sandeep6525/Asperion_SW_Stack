@@ -31,6 +31,9 @@ export const SDLCView: React.FC<SDLCViewProps> = ({ persona = 'director' }) => {
     const authHeaders = useMemo(() => ({ 'X-User-Email': userEmail }), [userEmail]);
 
     const [activeTab, setActiveTab] = useState<SDLCTab>('stage1');
+    const [stageModal, setStageModal] = useState<'stage3' | 'stage4' | 'stage5' | 'stage7' | null>(null);
+    const [stageForm, setStageForm] = useState<Record<string, string>>({});
+    const [stageSaving, setStageSaving] = useState(false);
     const [reqs, setReqs] = useState<any[]>([]);
     const [adrs, setAdrs] = useState<any[]>([]);
     const [prs, setPrs] = useState<any[]>([]);
@@ -567,6 +570,25 @@ export const SDLCView: React.FC<SDLCViewProps> = ({ persona = 'director' }) => {
                                 <i className={`fa-solid ${tab.icon}`} /> {tab.label}
                             </button>
                         ))}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                if (activeTab === 'stage1') setReqModalOpen(true);
+                                else if (activeTab === 'stage2') setAdrModalOpen(true);
+                                else if (activeTab === 'stage6') setRelModalOpen(true);
+                                else { setStageForm({}); setStageModal(activeTab as any); }
+                            }}
+                            className="ml-auto px-3.5 py-2 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white shadow-sm flex items-center gap-1.5"
+                        >
+                            <i className="fa-solid fa-plus" />
+                            {activeTab === 'stage1' && 'New Requirement'}
+                            {activeTab === 'stage2' && 'New ADR'}
+                            {activeTab === 'stage3' && 'New Pull Request'}
+                            {activeTab === 'stage4' && 'New Pipeline'}
+                            {activeTab === 'stage5' && 'Log Defect'}
+                            {activeTab === 'stage6' && 'New Release / Change Request'}
+                            {activeTab === 'stage7' && 'Record SRE Metrics / Incident'}
+                        </button>
                     </div>
                 </div>
 
@@ -1455,6 +1477,151 @@ export const SDLCView: React.FC<SDLCViewProps> = ({ persona = 'director' }) => {
                         <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
                             <button type="button" onClick={() => setRelModalOpen(false)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
                             <button type="submit" disabled={savingRel} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold">{savingRel ? 'Deploying...' : 'Record Release'}</button>
+                        </div>
+                    </form>
+                </div>
+            )}
+            {stageModal && (
+                <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+                    <form
+                        onSubmit={async (e) => {
+                            e.preventDefault();
+                            if (stageSaving) return;
+                            setStageSaving(true);
+                            try {
+                                if (stageModal === 'stage3') {
+                                    await axios.post('/api/v1/sdlc/pull-requests', {
+                                        pr_number: stageForm.pr_number || `PR-${Date.now().toString().slice(-4)}`,
+                                        title: stageForm.title || 'New Pull Request',
+                                        repository: stageForm.repository || 'asperion-stack',
+                                        source_branch: stageForm.source_branch || 'feature/update',
+                                        target_branch: stageForm.target_branch || 'main',
+                                        author: stageForm.author || 'Director',
+                                    });
+                                } else if (stageModal === 'stage4') {
+                                    await axios.post('/api/v1/sdlc/pipelines/trigger', {
+                                        pipeline_name: stageForm.pipeline_name || 'CI-Main-Gate',
+                                        environment: stageForm.environment || 'Staging',
+                                        branch: stageForm.branch || 'main',
+                                    });
+                                } else if (stageModal === 'stage5') {
+                                    await axios.post('/api/v1/sdlc/defects', {
+                                        title: stageForm.title || 'New Defect',
+                                        severity: stageForm.severity || 'S2 High',
+                                        module: stageForm.module || 'Core',
+                                        description: stageForm.description || '',
+                                        status: 'Open',
+                                    });
+                                } else if (stageModal === 'stage7') {
+                                    await axios.post('/api/v1/sdlc/observability', {
+                                        service_name: stageForm.service_name || 'asperion-api',
+                                        slo_target: Number(stageForm.slo_target || 99.9),
+                                        availability_pct: Number(stageForm.availability_pct || 99.95),
+                                        error_budget_remaining_pct: Number(stageForm.error_budget_remaining_pct || 100),
+                                    }).catch(() => {});
+                                }
+                                setStageModal(null);
+                                setStageForm({});
+                                loadData();
+                            } finally {
+                                setStageSaving(false);
+                            }
+                        }}
+                        className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
+                    >
+                        <h3 className="font-bold text-slate-900 text-sm">
+                            {stageModal === 'stage3' && 'New Pull Request'}
+                            {stageModal === 'stage4' && 'Trigger CI/CD Pipeline'}
+                            {stageModal === 'stage5' && 'Log Defect (IEEE 1044)'}
+                            {stageModal === 'stage7' && 'Record SRE Metrics / SLO'}
+                        </h3>
+                        {stageModal === 'stage3' && (
+                            <>
+                                <input required placeholder="PR Title *" value={stageForm.title || ''} onChange={(e) => setStageForm({ ...stageForm, title: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                                <div className="grid grid-cols-2 gap-2">
+                                    <input placeholder="PR Number (e.g. PR-101)" value={stageForm.pr_number || ''} onChange={(e) => setStageForm({ ...stageForm, pr_number: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                                    <input placeholder="Repository" value={stageForm.repository || ''} onChange={(e) => setStageForm({ ...stageForm, repository: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <input placeholder="Source Branch" value={stageForm.source_branch || ''} onChange={(e) => setStageForm({ ...stageForm, source_branch: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                                    <input placeholder="Target Branch" value={stageForm.target_branch || ''} onChange={(e) => setStageForm({ ...stageForm, target_branch: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                                </div>
+                            </>
+                        )}
+                        {stageModal === 'stage4' && (
+                            <>
+                                <div>
+                                    <label className="block font-bold text-slate-700 mb-1">Pipeline Name *</label>
+                                    <input required placeholder="e.g. asperion-core-ci" value={stageForm.pipeline_name || ''} onChange={(e) => setStageForm({ ...stageForm, pipeline_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Repository *</label>
+                                        <input required placeholder="e.g. asperion-sw-stack" value={stageForm.repository || ''} onChange={(e) => setStageForm({ ...stageForm, repository: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Branch *</label>
+                                        <input required placeholder="e.g. main" value={stageForm.branch || ''} onChange={(e) => setStageForm({ ...stageForm, branch: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Environment *</label>
+                                        <select value={stageForm.environment || 'Staging'} onChange={(e) => setStageForm({ ...stageForm, environment: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                                            <option value="Development">Development</option>
+                                            <option value="Staging">Staging</option>
+                                            <option value="Production">Production</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Pipeline Type</label>
+                                        <select value={stageForm.pipeline_type || 'CI/CD'} onChange={(e) => setStageForm({ ...stageForm, pipeline_type: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                                            <option value="CI">CI</option>
+                                            <option value="CD">CD</option>
+                                            <option value="CI/CD">CI/CD</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Commit SHA</label>
+                                        <input placeholder="e.g. a1b2c3d" value={stageForm.commit_sha || ''} onChange={(e) => setStageForm({ ...stageForm, commit_sha: e.target.value })} className="w-full border rounded-lg px-3 py-2 font-mono" />
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-slate-700 mb-1">Trigger Type</label>
+                                        <select value={stageForm.trigger_type || 'Manual'} onChange={(e) => setStageForm({ ...stageForm, trigger_type: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                                            <option value="Manual">Manual</option>
+                                            <option value="Push">Push</option>
+                                            <option value="Pull Request">Pull Request</option>
+                                            <option value="Scheduled">Scheduled</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </>
+                        )}
+                        {stageModal === 'stage5' && (
+                            <>
+                                <input required placeholder="Defect Title *" value={stageForm.title || ''} onChange={(e) => setStageForm({ ...stageForm, title: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                                <select value={stageForm.severity || 'S2 High'} onChange={(e) => setStageForm({ ...stageForm, severity: e.target.value })} className="w-full border rounded-lg px-3 py-2">
+                                    <option value="S1 Critical">S1 Critical</option>
+                                    <option value="S2 High">S2 High</option>
+                                    <option value="S3 Medium">S3 Medium</option>
+                                    <option value="S4 Low">S4 Low</option>
+                                </select>
+                                <textarea placeholder="Steps to reproduce / description" value={stageForm.description || ''} onChange={(e) => setStageForm({ ...stageForm, description: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                            </>
+                        )}
+                        {stageModal === 'stage7' && (
+                            <>
+                                <input required placeholder="Service Name *" value={stageForm.service_name || ''} onChange={(e) => setStageForm({ ...stageForm, service_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                                <input type="number" step="0.01" placeholder="SLO Target % (e.g. 99.9)" value={stageForm.slo_target || ''} onChange={(e) => setStageForm({ ...stageForm, slo_target: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                            </>
+                        )}
+                        <div className="flex justify-end gap-2 pt-2">
+                            <button type="button" onClick={() => setStageModal(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
+                            <button type="submit" disabled={stageSaving} className="px-3 py-1.5 bg-blue-600 text-white rounded-lg font-semibold">
+                                {stageSaving ? 'Saving...' : 'Save'}
+                            </button>
                         </div>
                     </form>
                 </div>

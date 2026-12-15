@@ -390,9 +390,35 @@ export const SharePointView: React.FC = () => {
 
             {activeTab === 'thoughts' && (
               <div className="max-w-3xl mx-auto space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                  <div>
+                    <h3 className="font-bold text-sm text-slate-800">Employee Thoughts &amp; Reflections</h3>
+                    <p className="text-xs text-slate-500">Share ideas, engineering reflections, and team learnings.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setArticleForm((prev) => ({ ...prev, category: 'Employee Thoughts' }));
+                      setModal('article');
+                    }}
+                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold transition shadow-sm flex items-center gap-1.5"
+                  >
+                    <i className="fa-solid fa-lightbulb" /> + Share Employee Thought
+                  </button>
+                </div>
                 {articles.length === 0 ? (
-                  <div className="text-center p-8 bg-white rounded-xl border border-dashed text-xs text-slate-500">
-                    No employee thoughts found matching your filters.
+                  <div className="text-center p-8 bg-white rounded-xl border border-dashed text-xs text-slate-500 space-y-3">
+                    <p>No employee thoughts found matching your filters.</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setArticleForm((prev) => ({ ...prev, category: 'Employee Thoughts' }));
+                        setModal('article');
+                      }}
+                      className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold transition shadow-sm inline-flex items-center gap-1.5"
+                    >
+                      <i className="fa-solid fa-lightbulb" /> + Share First Thought
+                    </button>
                   </div>
                 ) : (
                   articles.map((a) => (
@@ -448,9 +474,35 @@ export const SharePointView: React.FC = () => {
 
             {activeTab === 'methods' && (
               <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                  <div>
+                    <h3 className="font-bold text-sm text-slate-800">Methods, Mechanisms &amp; Blueprints</h3>
+                    <p className="text-xs text-slate-500">Document technical architectures, operational frameworks, and execution mechanisms.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setArticleForm((prev) => ({ ...prev, category: 'Methods & Mechanisms' }));
+                      setModal('article');
+                    }}
+                    className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-lg text-xs font-bold transition shadow-sm flex items-center gap-1.5"
+                  >
+                    <i className="fa-solid fa-diagram-project" /> + Publish Method / Blueprint
+                  </button>
+                </div>
                 {articles.length === 0 ? (
-                  <div className="text-center p-8 bg-white rounded-xl border border-dashed text-xs text-slate-500">
-                    No methods or architectural blueprints found matching your filters.
+                  <div className="text-center p-8 bg-white rounded-xl border border-dashed text-xs text-slate-500 space-y-3">
+                    <p>No methods or architectural blueprints found matching your filters.</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setArticleForm((prev) => ({ ...prev, category: 'Methods & Mechanisms' }));
+                        setModal('article');
+                      }}
+                      className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-lg text-xs font-bold transition shadow-sm inline-flex items-center gap-1.5"
+                    >
+                      <i className="fa-solid fa-diagram-project" /> + Publish First Method / Blueprint
+                    </button>
                   </div>
                 ) : (
                   articles.map((a) => (

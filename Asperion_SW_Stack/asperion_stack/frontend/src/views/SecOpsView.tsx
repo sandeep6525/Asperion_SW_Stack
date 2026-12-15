@@ -90,8 +90,52 @@ export const SecOpsView: React.FC<SecOpsViewProps> = ({ persona = 'director' }) 
 
   // Modals
   const [activeModal, setActiveModal] = useState<
-    'incident' | 'alert' | 'ioc' | 'war-room' | 'incident-war-room' | 'status' | 'certin-form' | 'lodge-certin' | 'playbook' | null
+    'incident' | 'alert' | 'ioc' | 'war-room' | 'incident-war-room' | 'status' | 'certin-form' | 'lodge-certin' | 'playbook' | 'create-playbook' | 'evidence' | 'vuln' | 'drill' | null
   >(null);
+  const [pbForm, setPbForm] = useState({
+    playbook_code: '',
+    title: '',
+    threat_category: 'NIST SP 800-61 Containment',
+    triggers: '',
+    immediate_containment: '',
+    investigation_steps: 'Collect volatile memory, audit IAM/CloudTrail logs, and preserve SHA-256 evidence.',
+    eradication_and_recovery: 'Revoke compromised credentials, patch root cause, and restore from clean snapshot.',
+    regulatory_mandate: 'CERT-In Cybersecurity Directions 2022',
+    owner: 'CISO / IT Security Lead',
+    last_reviewed_date: new Date().toISOString().slice(0, 10),
+  });
+  const [evForm, setEvForm] = useState({
+    incident_id: '',
+    evidence_type: 'Log Export',
+    title: '',
+    sha256_hash: '',
+    collected_by: 'Priya Nair (SecOps Lead)',
+    storage_location: 's3://asperion-forensic-locker/object-lock/',
+    chain_of_custody: '',
+    description: '',
+  });
+  const [vulnForm, setVulnForm] = useState({
+    cve_id: '',
+    title: '',
+    affected_package_or_asset: '',
+    cvss_score: 7.5,
+    severity: 'High',
+    remediation_action: '',
+    patch_version: '',
+    assigned_engineer: '',
+    target_date: '',
+    status: 'Open',
+  });
+  const [drillForm, setDrillForm] = useState({
+    drill_name: '',
+    scenario_type: 'Ransomware Isolation',
+    objective: '',
+    conducted_at: new Date().toISOString().slice(0, 16),
+    participants: '',
+    coordinator: '',
+    outcome_status: 'Passed',
+    lessons_learned: '',
+  });
   const [selectedCertInReport, setSelectedCertInReport] = useState<any>(null);
   const [selectedPlaybook, setSelectedPlaybook] = useState<any>(null);
   const [warRoomIncident, setWarRoomIncident] = useState<any>(null);
@@ -908,13 +952,22 @@ export const SecOpsView: React.FC<SecOpsViewProps> = ({ persona = 'director' }) 
                       </h3>
                       <p className="text-xs text-slate-500">Tamper-evident evidence storage with cryptographic SHA-256 verification and AWS S3 Object Lock compliance.</p>
                     </div>
-                    <input
-                      type="text"
-                      value={tabSearch}
-                      onChange={(e) => setTabSearch(e.target.value)}
-                      placeholder="Search evidence..."
-                      className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs w-48"
-                    />
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={tabSearch}
+                        onChange={(e) => setTabSearch(e.target.value)}
+                        placeholder="Search evidence..."
+                        className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setActiveModal('evidence')}
+                        className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold transition shadow-sm whitespace-nowrap"
+                      >
+                        <i className="fa-solid fa-plus mr-1" /> Add Forensic Evidence
+                      </button>
+                    </div>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
@@ -1049,7 +1102,23 @@ export const SecOpsView: React.FC<SecOpsViewProps> = ({ persona = 'director' }) 
               )}
 
               {activeTab === 'playbooks' && (
-                <div className="overflow-x-auto">
+                <div className="space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                    <div>
+                      <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                        <i className="fa-solid fa-book-medical text-indigo-600" /> NIST SP 800-61 Playbook Library
+                      </h3>
+                      <p className="text-xs text-slate-500">Standardized incident response runbooks, trigger conditions, and immediate containment steps.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveModal('create-playbook')}
+                      className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold transition shadow-sm whitespace-nowrap"
+                    >
+                      <i className="fa-solid fa-plus mr-1" /> Add / Create Playbook
+                    </button>
+                  </div>
+                  <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] border-b">
                       <tr>
@@ -1091,10 +1160,27 @@ export const SecOpsView: React.FC<SecOpsViewProps> = ({ persona = 'director' }) 
                     </tbody>
                   </table>
                 </div>
+                </div>
               )}
 
               {activeTab === 'vulns' && (
-                <div className="overflow-x-auto">
+                <div className="space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                    <div>
+                      <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                        <i className="fa-solid fa-shield-virus text-amber-600" /> Vulnerability &amp; CVSS Patch Management
+                      </h3>
+                      <p className="text-xs text-slate-500">Track CVEs, CVSS scores, affected assets, and remediation patch status.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveModal('vuln')}
+                      className="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-bold transition shadow-sm whitespace-nowrap"
+                    >
+                      <i className="fa-solid fa-plus mr-1" /> Add Vulnerability / Patch Record
+                    </button>
+                  </div>
+                  <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] border-b">
                       <tr>
@@ -1138,6 +1224,7 @@ export const SecOpsView: React.FC<SecOpsViewProps> = ({ persona = 'director' }) 
                     </tbody>
                   </table>
                 </div>
+                </div>
               )}
 
               {activeTab === 'drills' && (
@@ -1149,6 +1236,13 @@ export const SecOpsView: React.FC<SecOpsViewProps> = ({ persona = 'director' }) 
                       </h3>
                       <p className="text-xs text-slate-500">Simulated cyber crises, ransomware isolation exercises, and CERT-In regulatory drills.</p>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveModal('drill')}
+                      className="px-3.5 py-1.5 bg-teal-600 hover:bg-teal-500 text-white rounded-lg text-xs font-bold transition shadow-sm whitespace-nowrap"
+                    >
+                      <i className="fa-solid fa-plus mr-1" /> Create Cyber Drill
+                    </button>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
@@ -1637,6 +1731,309 @@ export const SecOpsView: React.FC<SecOpsViewProps> = ({ persona = 'director' }) 
               <button type="button" onClick={() => setActiveModal(null)} className="px-4 py-1.5 bg-slate-800 text-white rounded-lg text-xs font-bold">Close</button>
             </div>
           </div>
+        </div>
+      )}
+      {/* Modal: Add Forensic Evidence */}
+      {activeModal === 'evidence' && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setSaving(true);
+              try {
+                await axios.post('/api/v1/cybersecurity/evidence', evForm, { headers: authHeaders });
+                setActiveModal(null);
+                await loadData();
+              } catch (err: any) {
+                console.error(err);
+              } finally {
+                setSaving(false);
+              }
+            }}
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden"
+          >
+            <div className="bg-gradient-to-r from-slate-900 via-emerald-950 to-slate-900 text-white px-6 py-4 flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-sm sm:text-base flex items-center gap-2">
+                  <i className="fa-solid fa-box-archive text-emerald-400" /> Add Forensic Evidence
+                </h3>
+                <p className="text-[11px] text-slate-300 mt-0.5">Register tamper-evident forensic artifacts with SHA-256 integrity hash and chain of custody.</p>
+              </div>
+              <button type="button" onClick={() => setActiveModal(null)} className="text-slate-300 hover:text-white p-1">
+                <i className="fa-solid fa-xmark" />
+              </button>
+            </div>
+            <div className="p-6 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Evidence Title *</label>
+                <input required value={evForm.title} onChange={(e) => setEvForm({ ...evForm, title: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" placeholder="e.g. CloudTrail IAM Privilege Escalation Logs" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Related Incident ID</label>
+                <input value={evForm.incident_id} onChange={(e) => setEvForm({ ...evForm, incident_id: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" placeholder="e.g. INC-2026-001" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Evidence Type *</label>
+                <select value={evForm.evidence_type} onChange={(e) => setEvForm({ ...evForm, evidence_type: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
+                  <option value="Log Export">Log Export</option>
+                  <option value="Memory Dump">Memory Dump</option>
+                  <option value="Disk Image">Disk Image</option>
+                  <option value="PCAP Network Capture">PCAP Network Capture</option>
+                  <option value="Malware Sample">Malware Sample</option>
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">SHA-256 Hash *</label>
+                <input required value={evForm.sha256_hash} onChange={(e) => setEvForm({ ...evForm, sha256_hash: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono" placeholder="64-character SHA-256 digest" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Collected By *</label>
+                <input required value={evForm.collected_by} onChange={(e) => setEvForm({ ...evForm, collected_by: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Storage Location *</label>
+                <input required value={evForm.storage_location} onChange={(e) => setEvForm({ ...evForm, storage_location: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Chain-of-Custody Details</label>
+                <textarea rows={2} value={evForm.chain_of_custody} onChange={(e) => setEvForm({ ...evForm, chain_of_custody: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+            </div>
+            <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+              <button type="button" onClick={() => setActiveModal(null)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
+              <button type="submit" disabled={saving} className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold disabled:opacity-50">{saving ? 'Saving...' : 'Save Evidence'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Add Vulnerability / Patch Record */}
+      {activeModal === 'vuln' && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setSaving(true);
+              try {
+                await axios.post('/api/v1/cybersecurity/vulnerabilities', vulnForm, { headers: authHeaders });
+                setActiveModal(null);
+                await loadData();
+              } catch (err: any) {
+                console.error(err);
+              } finally {
+                setSaving(false);
+              }
+            }}
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden"
+          >
+            <div className="bg-gradient-to-r from-slate-900 via-amber-950 to-slate-900 text-white px-6 py-4 flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-sm sm:text-base flex items-center gap-2">
+                  <i className="fa-solid fa-shield-virus text-amber-400" /> Add Vulnerability / Patch Record
+                </h3>
+                <p className="text-[11px] text-slate-300 mt-0.5">Log CVE details, CVSS score, affected assets, and remediation patch plan.</p>
+              </div>
+              <button type="button" onClick={() => setActiveModal(null)} className="text-slate-300 hover:text-white p-1">
+                <i className="fa-solid fa-xmark" />
+              </button>
+            </div>
+            <div className="p-6 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Vulnerability ID / CVE *</label>
+                <input required value={vulnForm.cve_id} onChange={(e) => setVulnForm({ ...vulnForm, cve_id: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono" placeholder="e.g. CVE-2026-12345" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">CVSS Score *</label>
+                <input type="number" step="0.1" min={0} max={10} required value={vulnForm.cvss_score} onChange={(e) => setVulnForm({ ...vulnForm, cvss_score: Number(e.target.value) })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Affected Asset / Package *</label>
+                <input required value={vulnForm.affected_package_or_asset} onChange={(e) => setVulnForm({ ...vulnForm, affected_package_or_asset: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" placeholder="e.g. openssl 3.0.11 / prod-api-gateway" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Severity</label>
+                <select value={vulnForm.severity} onChange={(e) => setVulnForm({ ...vulnForm, severity: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
+                  <option value="Critical">Critical</option>
+                  <option value="High">High</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Low">Low</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Verification Status</label>
+                <select value={vulnForm.status} onChange={(e) => setVulnForm({ ...vulnForm, status: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
+                  <option value="Open">Open</option>
+                  <option value="Patched">Patched</option>
+                  <option value="Mitigated">Mitigated</option>
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Remediation Steps *</label>
+                <textarea rows={2} required value={vulnForm.remediation_action} onChange={(e) => setVulnForm({ ...vulnForm, remediation_action: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" placeholder="Upgrade to patched version and restart ingress..." />
+              </div>
+            </div>
+            <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+              <button type="button" onClick={() => setActiveModal(null)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
+              <button type="submit" disabled={saving} className="px-4 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-bold disabled:opacity-50">{saving ? 'Saving...' : 'Save Vulnerability'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Create Cyber Drill */}
+      {activeModal === 'drill' && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setSaving(true);
+              try {
+                await axios.post('/api/v1/cybersecurity/drills', drillForm, { headers: authHeaders });
+                setActiveModal(null);
+                await loadData();
+              } catch (err: any) {
+                console.error(err);
+              } finally {
+                setSaving(false);
+              }
+            }}
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden"
+          >
+            <div className="bg-gradient-to-r from-slate-900 via-teal-950 to-slate-900 text-white px-6 py-4 flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-sm sm:text-base flex items-center gap-2">
+                  <i className="fa-solid fa-person-running text-teal-400" /> Create Cyber Drill
+                </h3>
+                <p className="text-[11px] text-slate-300 mt-0.5">Schedule or record a tabletop cyber crisis drill and lessons learned.</p>
+              </div>
+              <button type="button" onClick={() => setActiveModal(null)} className="text-slate-300 hover:text-white p-1">
+                <i className="fa-solid fa-xmark" />
+              </button>
+            </div>
+            <div className="p-6 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Drill Title *</label>
+                <input required value={drillForm.drill_name} onChange={(e) => setDrillForm({ ...drillForm, drill_name: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" placeholder="e.g. Q4 Ransomware Containment & CERT-In 6h Drill" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Scenario Category *</label>
+                <select value={drillForm.scenario_type} onChange={(e) => setDrillForm({ ...drillForm, scenario_type: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
+                  <option value="Ransomware Isolation">Ransomware Isolation</option>
+                  <option value="Cloud Credential Leak">Cloud Credential Leak</option>
+                  <option value="DDoS Mitigation">DDoS Mitigation</option>
+                  <option value="CERT-In 6h Reporting">CERT-In 6h Reporting</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Result</label>
+                <select value={drillForm.outcome_status} onChange={(e) => setDrillForm({ ...drillForm, outcome_status: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
+                  <option value="Passed">Passed</option>
+                  <option value="Passed with Observations">Passed with Observations</option>
+                  <option value="Needs Remediation">Needs Remediation</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Participants</label>
+                <input value={drillForm.participants} onChange={(e) => setDrillForm({ ...drillForm, participants: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" placeholder="SecOps, SRE, Legal, Director" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Exercise Coordinator</label>
+                <input value={drillForm.coordinator} onChange={(e) => setDrillForm({ ...drillForm, coordinator: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Lessons Learned</label>
+                <textarea rows={2} value={drillForm.lessons_learned} onChange={(e) => setDrillForm({ ...drillForm, lessons_learned: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+            </div>
+            <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+              <button type="button" onClick={() => setActiveModal(null)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
+              <button type="submit" disabled={saving} className="px-4 py-1.5 bg-teal-600 hover:bg-teal-500 text-white rounded-lg text-xs font-bold disabled:opacity-50">{saving ? 'Saving...' : 'Save Drill'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+      {/* Modal: Add / Create Playbook */}
+      {activeModal === 'create-playbook' && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setSaving(true);
+              try {
+                await axios.post('/api/v1/cybersecurity/playbooks', pbForm, { headers: authHeaders });
+                setActiveModal(null);
+                await loadData();
+              } catch (err: any) {
+                console.error(err);
+              } finally {
+                setSaving(false);
+              }
+            }}
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden"
+          >
+            <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white px-6 py-4 flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-sm sm:text-base flex items-center gap-2">
+                  <i className="fa-solid fa-book-medical text-indigo-400" /> Add / Create NIST Playbook
+                </h3>
+                <p className="text-[11px] text-slate-300 mt-0.5">Define incident response trigger conditions, containment steps, and escalation mandates.</p>
+              </div>
+              <button type="button" onClick={() => setActiveModal(null)} className="text-slate-300 hover:text-white p-1">
+                <i className="fa-solid fa-xmark" />
+              </button>
+            </div>
+            <div className="p-6 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Playbook ID / Code *</label>
+                <input required value={pbForm.playbook_code} onChange={(e) => setPbForm({ ...pbForm, playbook_code: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono" placeholder="e.g. PB-NIST-001" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">NIST Category *</label>
+                <select value={pbForm.threat_category} onChange={(e) => setPbForm({ ...pbForm, threat_category: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
+                  <option value="NIST SP 800-61 Containment">NIST SP 800-61 Containment</option>
+                  <option value="Ransomware & Malware">Ransomware &amp; Malware</option>
+                  <option value="Cloud & IAM Compromise">Cloud &amp; IAM Compromise</option>
+                  <option value="Data Exfiltration & DPDP">Data Exfiltration &amp; DPDP</option>
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Playbook Name / Title *</label>
+                <input required value={pbForm.title} onChange={(e) => setPbForm({ ...pbForm, title: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" placeholder="e.g. Ransomware Endpoint Isolation & CERT-In 6h Escalation" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Trigger Conditions *</label>
+                <textarea rows={2} required value={pbForm.triggers} onChange={(e) => setPbForm({ ...pbForm, triggers: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" placeholder="EDR ransomware detection or anomalous mass file encryption..." />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Immediate Containment Steps *</label>
+                <textarea rows={2} required value={pbForm.immediate_containment} onChange={(e) => setPbForm({ ...pbForm, immediate_containment: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" placeholder="Isolate host via EDR, revoke IAM sessions, snapshot memory..." />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Investigation Steps *</label>
+                <textarea rows={2} required value={pbForm.investigation_steps} onChange={(e) => setPbForm({ ...pbForm, investigation_steps: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Eradication &amp; Recovery *</label>
+                <textarea rows={2} required value={pbForm.eradication_and_recovery} onChange={(e) => setPbForm({ ...pbForm, eradication_and_recovery: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Regulatory Mandate</label>
+                <input value={pbForm.regulatory_mandate} onChange={(e) => setPbForm({ ...pbForm, regulatory_mandate: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Responsible Team / Owner</label>
+                <input value={pbForm.owner} onChange={(e) => setPbForm({ ...pbForm, owner: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Last Reviewed Date *</label>
+                <input type="date" required value={pbForm.last_reviewed_date} onChange={(e) => setPbForm({ ...pbForm, last_reviewed_date: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+            </div>
+            <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+              <button type="button" onClick={() => setActiveModal(null)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
+              <button type="submit" disabled={saving} className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold disabled:opacity-50">{saving ? 'Saving...' : 'Save Playbook'}</button>
+            </div>
+          </form>
         </div>
       )}
     </div>

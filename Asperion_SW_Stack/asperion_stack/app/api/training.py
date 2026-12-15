@@ -3,6 +3,7 @@ Asperion Enterprise OS - Learning & Training Academy API Router
 """
 import os
 import json
+from pydantic import BaseModel
 import uuid
 import hashlib
 from pathlib import Path
@@ -655,6 +656,101 @@ def enroll_employee_in_module(enroll_in: TrainingEnrollmentCreate, db: Session =
     return _format_enrollment_out(enroll)
 
 
+class EnrollmentEditPayload(BaseModel):
+    status: Optional[str] = None
+    progress_pct: Optional[float] = None
+    hours_spent: Optional[float] = None
+    due_date: Optional[str] = None
+
+
+@router.patch("/enrollments/{enrollment_id}", response_model=TrainingEnrollmentOut)
+def update_enrollment_details(
+    enrollment_id: int,
+    payload: EnrollmentEditPayload,
+    db: Session = Depends(get_db),
+):
+    """Update enrollment status, due date, progress, or hours spent."""
+    enroll = db.query(EmployeeTrainingEnrollment).filter(
+        EmployeeTrainingEnrollment.id == enrollment_id
+    ).first()
+    if not enroll:
+        raise HTTPException(status_code=404, detail="Enrollment not found")
+
+    if payload.status is not None:
+        enroll.status = payload.status
+    if payload.progress_pct is not None:
+        enroll.progress_pct = min(100.0, max(0.0, payload.progress_pct))
+    if payload.hours_spent is not None:
+        enroll.hours_spent = max(0.0, payload.hours_spent)
+    if payload.due_date:
+        try:
+            enroll.due_date = datetime.strptime(payload.due_date, "%Y-%m-%d").date()
+        except ValueError:
+            pass
+
+    db.commit()
+    db.refresh(enroll)
+    return _format_enrollment_out(enroll)
+
+
+class ProbationUpdatePayload(BaseModel):
+    employee_id: Optional[int] = None
+    employee_name: str
+    employee_email: str
+    employee_role: str = "Employee"
+    department: str = "Engineering"
+    module_id: Optional[int] = None
+    completed_hours: float = 0.0
+    probation_clearance_status: str = "In Progress"
+
+
+@router.post("/probation", status_code=status.HTTP_200_OK)
+def upsert_probation_record(
+    payload: ProbationUpdatePayload,
+    db: Session = Depends(get_db),
+):
+    """Create or update probation compliance & training hours for an employee."""
+    from app.models.hrms import Employee
+
+    if payload.employee_id:
+        emp = db.query(Employee).filter(Employee.id == payload.employee_id).first()
+        if emp:
+            emp.probation_status = payload.probation_clearance_status
+
+    if payload.module_id:
+        enroll = db.query(EmployeeTrainingEnrollment).filter(
+            EmployeeTrainingEnrollment.employee_email == payload.employee_email,
+            EmployeeTrainingEnrollment.module_id == payload.module_id,
+        ).first()
+        if not enroll:
+            enroll = EmployeeTrainingEnrollment(
+                employee_id=payload.employee_id,
+                employee_name=payload.employee_name,
+                employee_email=payload.employee_email,
+                employee_role=payload.employee_role,
+                department=payload.department,
+                module_id=payload.module_id,
+                status="COMPLETED" if payload.probation_clearance_status == "Confirmed" else "IN_PROGRESS",
+                progress_pct=100.0 if payload.probation_clearance_status == "Confirmed" else 50.0,
+                hours_spent=max(0.0, payload.completed_hours),
+                enrolled_at=datetime.utcnow(),
+            )
+            db.add(enroll)
+        else:
+            enroll.hours_spent = max(0.0, payload.completed_hours)
+            if payload.probation_clearance_status == "Confirmed":
+                enroll.status = "COMPLETED"
+                enroll.progress_pct = 100.0
+
+    db.commit()
+    return {
+        "status": "ok",
+        "employee_email": payload.employee_email,
+        "probation_clearance_status": payload.probation_clearance_status,
+        "completed_hours": payload.completed_hours,
+    }
+
+
 @router.patch("/enrollments/{enrollment_id}/progress", response_model=TrainingEnrollmentOut)
 def update_enrollment_progress(
     enrollment_id: int,
@@ -676,6 +772,101 @@ def update_enrollment_progress(
     db.commit()
     db.refresh(enroll)
     return _format_enrollment_out(enroll)
+
+
+class EnrollmentEditPayload(BaseModel):
+    status: Optional[str] = None
+    progress_pct: Optional[float] = None
+    hours_spent: Optional[float] = None
+    due_date: Optional[str] = None
+
+
+@router.patch("/enrollments/{enrollment_id}", response_model=TrainingEnrollmentOut)
+def update_enrollment_details(
+    enrollment_id: int,
+    payload: EnrollmentEditPayload,
+    db: Session = Depends(get_db),
+):
+    """Update enrollment status, due date, progress, or hours spent."""
+    enroll = db.query(EmployeeTrainingEnrollment).filter(
+        EmployeeTrainingEnrollment.id == enrollment_id
+    ).first()
+    if not enroll:
+        raise HTTPException(status_code=404, detail="Enrollment not found")
+
+    if payload.status is not None:
+        enroll.status = payload.status
+    if payload.progress_pct is not None:
+        enroll.progress_pct = min(100.0, max(0.0, payload.progress_pct))
+    if payload.hours_spent is not None:
+        enroll.hours_spent = max(0.0, payload.hours_spent)
+    if payload.due_date:
+        try:
+            enroll.due_date = datetime.strptime(payload.due_date, "%Y-%m-%d").date()
+        except ValueError:
+            pass
+
+    db.commit()
+    db.refresh(enroll)
+    return _format_enrollment_out(enroll)
+
+
+class ProbationUpdatePayload(BaseModel):
+    employee_id: Optional[int] = None
+    employee_name: str
+    employee_email: str
+    employee_role: str = "Employee"
+    department: str = "Engineering"
+    module_id: Optional[int] = None
+    completed_hours: float = 0.0
+    probation_clearance_status: str = "In Progress"
+
+
+@router.post("/probation", status_code=status.HTTP_200_OK)
+def upsert_probation_record(
+    payload: ProbationUpdatePayload,
+    db: Session = Depends(get_db),
+):
+    """Create or update probation compliance & training hours for an employee."""
+    from app.models.hrms import Employee
+
+    if payload.employee_id:
+        emp = db.query(Employee).filter(Employee.id == payload.employee_id).first()
+        if emp:
+            emp.probation_status = payload.probation_clearance_status
+
+    if payload.module_id:
+        enroll = db.query(EmployeeTrainingEnrollment).filter(
+            EmployeeTrainingEnrollment.employee_email == payload.employee_email,
+            EmployeeTrainingEnrollment.module_id == payload.module_id,
+        ).first()
+        if not enroll:
+            enroll = EmployeeTrainingEnrollment(
+                employee_id=payload.employee_id,
+                employee_name=payload.employee_name,
+                employee_email=payload.employee_email,
+                employee_role=payload.employee_role,
+                department=payload.department,
+                module_id=payload.module_id,
+                status="COMPLETED" if payload.probation_clearance_status == "Confirmed" else "IN_PROGRESS",
+                progress_pct=100.0 if payload.probation_clearance_status == "Confirmed" else 50.0,
+                hours_spent=max(0.0, payload.completed_hours),
+                enrolled_at=datetime.utcnow(),
+            )
+            db.add(enroll)
+        else:
+            enroll.hours_spent = max(0.0, payload.completed_hours)
+            if payload.probation_clearance_status == "Confirmed":
+                enroll.status = "COMPLETED"
+                enroll.progress_pct = 100.0
+
+    db.commit()
+    return {
+        "status": "ok",
+        "employee_email": payload.employee_email,
+        "probation_clearance_status": payload.probation_clearance_status,
+        "completed_hours": payload.completed_hours,
+    }
 
 
 @router.post("/enrollments/{enrollment_id}/submit-quiz", response_model=TrainingQuizResultOut)

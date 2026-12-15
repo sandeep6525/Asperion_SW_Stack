@@ -143,6 +143,188 @@ export const TrainingView: React.FC<TrainingViewProps> = ({ persona = 'director@
   const [trackModalOpen, setTrackModalOpen] = useState<boolean>(false);
   const [editingTrackId, setEditingTrackId] = useState<number | null>(null);
   const [savingTrack, setSavingTrack] = useState<boolean>(false);
+
+  const [employeesList, setEmployeesList] = useState<any[]>([]);
+  const [empSearch, setEmpSearch] = useState<string>('');
+  const [enrollModalOpen, setEnrollModalOpen] = useState<boolean>(false);
+  const [editingEnrollmentId, setEditingEnrollmentId] = useState<number | null>(null);
+  const [savingEnrollment, setSavingEnrollment] = useState<boolean>(false);
+  const [enrollmentForm, setEnrollmentForm] = useState({
+    employee_id: '',
+    employee_code: '',
+    employee_name: '',
+    employee_email: '',
+    department: 'Engineering',
+    employee_role: '',
+    track_id: '',
+    module_id: '',
+    enrollment_date: new Date().toISOString().slice(0, 10),
+    start_date: new Date().toISOString().slice(0, 10),
+    due_date: '',
+    min_hours: 16,
+    max_hours: 40,
+    assigned_trainer: '',
+    status: 'ENROLLED',
+    remarks: '',
+  });
+
+  const [probationModalOpen, setProbationModalOpen] = useState<boolean>(false);
+  const [savingProbation, setSavingProbation] = useState<boolean>(false);
+  const [probationForm, setProbationForm] = useState({
+    employee_id: '',
+    employee_code: '',
+    employee_name: '',
+    employee_email: '',
+    department: 'Engineering',
+    employee_role: '',
+    joining_date: '',
+    probation_start_date: '',
+    probation_end_date: '',
+    assigned_curriculum: '',
+    module_id: '',
+    min_hours: 16,
+    max_hours: 40,
+    completed_hours: 0,
+    compliance_status: 'In Progress',
+    assessment_status: 'Pending',
+    reviewer: '',
+    review_date: new Date().toISOString().slice(0, 10),
+    probation_clearance_status: 'In Progress',
+    reviewer_comments: '',
+    final_remarks: '',
+  });
+
+  const loadEmployeesForTraining = async () => {
+    try {
+      const token = localStorage.getItem('asperion_access_token') || '';
+      const res = await fetch('/api/v1/hrms/employees', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const data = res.ok ? await res.json() : [];
+      setEmployeesList(Array.isArray(data) ? data : []);
+    } catch {
+      setEmployeesList([]);
+    }
+  };
+
+  const handleSelectEmployeeForEnroll = (empIdStr: string) => {
+    const emp = employeesList.find((x) => String(x.id) === empIdStr);
+    if (emp) {
+      setEnrollmentForm((prev) => ({
+        ...prev,
+        employee_id: String(emp.id),
+        employee_code: emp.employee_id || `EMP-${emp.id}`,
+        employee_name: `${emp.first_name || ''} ${emp.last_name || ''}`.trim() || emp.email,
+        employee_email: emp.email || '',
+        department: emp.department || 'Engineering',
+        employee_role: emp.designation || 'Employee',
+      }));
+    }
+  };
+
+  const handleSelectEmployeeForProbation = (empIdStr: string) => {
+    const emp = employeesList.find((x) => String(x.id) === empIdStr);
+    if (emp) {
+      setProbationForm((prev) => ({
+        ...prev,
+        employee_id: String(emp.id),
+        employee_code: emp.employee_id || `EMP-${emp.id}`,
+        employee_name: `${emp.first_name || ''} ${emp.last_name || ''}`.trim() || emp.email,
+        employee_email: emp.email || '',
+        department: emp.department || 'Engineering',
+        employee_role: emp.designation || 'Employee',
+        joining_date: emp.date_of_joining ? String(emp.date_of_joining).slice(0, 10) : '',
+        probation_start_date: emp.date_of_joining ? String(emp.date_of_joining).slice(0, 10) : '',
+        probation_clearance_status: emp.probation_status || 'In Progress',
+      }));
+    }
+  };
+
+  const handleSaveEnrollment = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (!enrollmentForm.employee_email || !enrollmentForm.module_id) {
+      setError('Please select an employee and a training module.');
+      return;
+    }
+    setSavingEnrollment(true);
+    setError('');
+    try {
+      const token = localStorage.getItem('asperion_access_token') || '';
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const res = editingEnrollmentId
+        ? await fetch(`/api/v1/training/enrollments/${editingEnrollmentId}`, {
+            method: 'PATCH',
+            headers,
+            body: JSON.stringify({
+              status: enrollmentForm.status,
+              due_date: enrollmentForm.due_date || null,
+            }),
+          })
+        : await fetch('/api/v1/training/enrollments', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              employee_id: enrollmentForm.employee_id ? Number(enrollmentForm.employee_id) : null,
+              employee_name: enrollmentForm.employee_name,
+              employee_email: enrollmentForm.employee_email,
+              employee_role: enrollmentForm.employee_role || 'Employee',
+              department: enrollmentForm.department || 'Engineering',
+              module_id: Number(enrollmentForm.module_id),
+            }),
+          });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData?.detail || 'Failed to save enrollment.');
+      }
+      setEnrollModalOpen(false);
+      setEditingEnrollmentId(null);
+      await loadTabData();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to save enrollment.');
+    } finally {
+      setSavingEnrollment(false);
+    }
+  };
+
+  const handleSaveProbation = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (!probationForm.employee_email) {
+      setError('Please select an employee.');
+      return;
+    }
+    setSavingProbation(true);
+    setError('');
+    try {
+      const token = localStorage.getItem('asperion_access_token') || '';
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const res = await fetch('/api/v1/training/probation', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          employee_id: probationForm.employee_id ? Number(probationForm.employee_id) : null,
+          employee_name: probationForm.employee_name,
+          employee_email: probationForm.employee_email,
+          employee_role: probationForm.employee_role || 'Employee',
+          department: probationForm.department || 'Engineering',
+          module_id: probationForm.module_id ? Number(probationForm.module_id) : null,
+          completed_hours: Number(probationForm.completed_hours) || 0,
+          probation_clearance_status: probationForm.probation_clearance_status,
+        }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData?.detail || 'Failed to save probation record.');
+      }
+      setProbationModalOpen(false);
+      await loadTabData();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to save probation record.');
+    } finally {
+      setSavingProbation(false);
+    }
+  };
   const [trackForm, setTrackForm] = useState({
     track_code: '',
     name: '',
@@ -1396,9 +1578,34 @@ export const TrainingView: React.FC<TrainingViewProps> = ({ persona = 'director@
             {/* Tab 4: My Enrolled Courses */}
             {activeTab === 'my-learning' && (
               <div className="space-y-4 max-w-4xl mx-auto">
+                <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                  <div>
+                    <h3 className="font-bold text-sm text-slate-800">My Enrolled Courses</h3>
+                    <p className="text-xs text-slate-500">Track active course enrollments, study progress, and quiz certifications.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      loadEmployeesForTraining();
+                      setEditingEnrollmentId(null);
+                      setEmpSearch('');
+                      setEnrollModalOpen(true);
+                    }}
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold transition shadow-sm flex items-center gap-1.5"
+                  >
+                    <i className="fa-solid fa-user-plus" /> Enroll Employee / Create Enrollment
+                  </button>
+                </div>
                 {filteredEnrollments.length === 0 ? (
-                  <div className="text-center p-8 bg-white rounded-xl border border-dashed border-slate-200 text-slate-500 text-xs">
-                    No active course enrollments. Browse the Course Catalog to enroll.
+                  <div className="text-center p-8 bg-white rounded-xl border border-dashed border-slate-200 text-slate-500 text-xs space-y-3">
+                    <p>No active course enrollments. Browse the Course Catalog to enroll.</p>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('catalog')}
+                      className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-bold transition shadow-sm inline-flex items-center gap-1.5"
+                    >
+                      <i className="fa-solid fa-book-open" /> Browse Course Catalog
+                    </button>
                   </div>
                 ) : (
                   filteredEnrollments.map((e) => (
@@ -1449,6 +1656,27 @@ export const TrainingView: React.FC<TrainingViewProps> = ({ persona = 'director@
 
                       <div className="flex items-center gap-2 shrink-0">
                         <button
+                          type="button"
+                          onClick={() => {
+                            loadEmployeesForTraining();
+                            setEditingEnrollmentId(e.id);
+                            setEnrollmentForm((prev) => ({
+                              ...prev,
+                              employee_id: e.employee_id ? String(e.employee_id) : '',
+                              employee_name: e.employee_name,
+                              employee_email: e.employee_email,
+                              department: e.department,
+                              employee_role: e.employee_role,
+                              module_id: String(e.module_id),
+                              status: e.status,
+                            }));
+                            setEnrollModalOpen(true);
+                          }}
+                          className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition"
+                        >
+                          Edit
+                        </button>
+                        <button
                           onClick={() => handleOpenCourse(e.module_id, e.id)}
                           className="px-3.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-xs font-bold transition"
                         >
@@ -1491,6 +1719,17 @@ export const TrainingView: React.FC<TrainingViewProps> = ({ persona = 'director@
                       Tracks minimum 16.0 hours mandatory compliance requirement for full probation signoff.
                     </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      loadEmployeesForTraining();
+                      setEmpSearch('');
+                      setProbationModalOpen(true);
+                    }}
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold transition shadow-sm flex items-center gap-1.5"
+                  >
+                    <i className="fa-solid fa-clipboard-check" /> Create Probation Record / Update Probation
+                  </button>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs text-slate-600">
@@ -1509,8 +1748,17 @@ export const TrainingView: React.FC<TrainingViewProps> = ({ persona = 'director@
                     <tbody className="divide-y divide-slate-100">
                       {complianceRows.length === 0 ? (
                         <tr>
-                          <td colSpan={8} className="p-6 text-center text-slate-400 text-xs">
-                            No enrollment records found.
+                          <td colSpan={8} className="p-8 text-center text-slate-400 text-xs">
+                            <div className="space-y-2">
+                              <p>No enrollment or probation compliance records found.</p>
+                              <button
+                                type="button"
+                                onClick={() => setActiveTab('catalog')}
+                                className="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-bold transition shadow-sm inline-flex items-center gap-1.5"
+                              >
+                                <i className="fa-solid fa-book-open" /> Browse Course Catalog
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ) : (
@@ -2449,6 +2697,300 @@ export const TrainingView: React.FC<TrainingViewProps> = ({ persona = 'director@
             <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
               <button type="button" onClick={() => setSubModalOpen(false)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
               <button type="submit" disabled={savingSub} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold disabled:opacity-50">{savingSub ? 'Saving...' : 'Save Subcategory'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+      {/* Enroll Employee / Create Enrollment Modal */}
+      {enrollModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveEnrollment}
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden"
+          >
+            <div className="bg-gradient-to-r from-slate-900 via-emerald-950 to-slate-900 text-white px-6 py-4 flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-sm sm:text-base flex items-center gap-2">
+                  <i className="fa-solid fa-user-plus text-emerald-400" /> {editingEnrollmentId ? 'Edit Course Enrollment' : 'Enroll Employee / Create Enrollment'}
+                </h3>
+                <p className="text-[11px] text-slate-300 mt-0.5">Assign an employee to a curriculum track and training module with required hours.</p>
+              </div>
+              <button type="button" onClick={() => setEnrollModalOpen(false)} className="text-slate-300 hover:text-white p-1">
+                <i className="fa-solid fa-xmark" />
+              </button>
+            </div>
+            <div className="p-6 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Employee *</label>
+                <input
+                  type="text"
+                  value={empSearch}
+                  onChange={(e) => setEmpSearch(e.target.value)}
+                  placeholder="Search employee by name or email..."
+                  className="w-full px-3 py-1.5 border border-slate-200 rounded-lg mb-1.5"
+                />
+                <select
+                  required
+                  disabled={Boolean(editingEnrollmentId)}
+                  value={enrollmentForm.employee_id}
+                  onChange={(e) => handleSelectEmployeeForEnroll(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white"
+                >
+                  <option value="">Select Employee...</option>
+                  {employeesList
+                    .filter((emp) => {
+                      if (!empSearch) return true;
+                      const q = empSearch.toLowerCase();
+                      return `${emp.first_name} ${emp.last_name} ${emp.email}`.toLowerCase().includes(q);
+                    })
+                    .map((emp) => (
+                      <option key={emp.id} value={String(emp.id)}>
+                        {emp.first_name} {emp.last_name} ({emp.email})
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Employee ID</label>
+                <input readOnly value={enrollmentForm.employee_code} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-600" placeholder="Auto-populated" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Department</label>
+                <input readOnly value={enrollmentForm.department} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-600" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Designation</label>
+                <input readOnly value={enrollmentForm.employee_role} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-600" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Curriculum Track</label>
+                <select
+                  value={enrollmentForm.track_id}
+                  onChange={(e) => setEnrollmentForm({ ...enrollmentForm, track_id: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white"
+                >
+                  <option value="">All Tracks</option>
+                  {tracks.map((t) => (
+                    <option key={t.id} value={String(t.id)}>{t.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Course / Training Module *</label>
+                <select
+                  required
+                  disabled={Boolean(editingEnrollmentId)}
+                  value={enrollmentForm.module_id}
+                  onChange={(e) => setEnrollmentForm({ ...enrollmentForm, module_id: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white"
+                >
+                  <option value="">Select Training Module...</option>
+                  {modules
+                    .filter((m) => !enrollmentForm.track_id || String(m.track_id) === enrollmentForm.track_id)
+                    .map((m) => (
+                      <option key={m.id} value={String(m.id)}>
+                        {m.module_code} — {m.title} ({m.duration_hours} hrs)
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Enrollment Date *</label>
+                <input type="date" required value={enrollmentForm.enrollment_date} onChange={(e) => setEnrollmentForm({ ...enrollmentForm, enrollment_date: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Training Start Date</label>
+                <input type="date" value={enrollmentForm.start_date} onChange={(e) => setEnrollmentForm({ ...enrollmentForm, start_date: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Expected Completion Date</label>
+                <input type="date" value={enrollmentForm.due_date} onChange={(e) => setEnrollmentForm({ ...enrollmentForm, due_date: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Enrollment Status</label>
+                <select value={enrollmentForm.status} onChange={(e) => setEnrollmentForm({ ...enrollmentForm, status: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
+                  <option value="ENROLLED">ENROLLED</option>
+                  <option value="IN_PROGRESS">IN_PROGRESS</option>
+                  <option value="COMPLETED">COMPLETED</option>
+                  <option value="OVERDUE">OVERDUE</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Minimum Required Hours</label>
+                <input type="number" min={0} step="0.5" value={enrollmentForm.min_hours} onChange={(e) => setEnrollmentForm({ ...enrollmentForm, min_hours: Number(e.target.value) })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Maximum Allowed Hours</label>
+                <input type="number" min={0} step="0.5" value={enrollmentForm.max_hours} onChange={(e) => setEnrollmentForm({ ...enrollmentForm, max_hours: Number(e.target.value) })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Assigned Trainer</label>
+                <input value={enrollmentForm.assigned_trainer} onChange={(e) => setEnrollmentForm({ ...enrollmentForm, assigned_trainer: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" placeholder="e.g. Principal Architect / HR Lead" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Remarks</label>
+                <textarea rows={2} value={enrollmentForm.remarks} onChange={(e) => setEnrollmentForm({ ...enrollmentForm, remarks: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" placeholder="Optional enrollment notes..." />
+              </div>
+            </div>
+            <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+              <button type="button" onClick={() => setEnrollModalOpen(false)} className="px-4 py-1.5 text-slate-600 hover:text-slate-800 rounded-lg text-xs font-bold">Cancel</button>
+              <button type="submit" disabled={savingEnrollment} className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold disabled:opacity-50">
+                {savingEnrollment ? 'Saving...' : editingEnrollmentId ? 'Update Enrollment' : 'Save Enrollment'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Create Probation Record / Update Probation Modal */}
+      {probationModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveProbation}
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden"
+          >
+            <div className="bg-gradient-to-r from-slate-900 via-emerald-950 to-slate-900 text-white px-6 py-4 flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-sm sm:text-base flex items-center gap-2">
+                  <i className="fa-solid fa-clipboard-check text-emerald-400" /> Create Probation Record / Update Probation
+                </h3>
+                <p className="text-[11px] text-slate-300 mt-0.5">Manage mandatory training hours, compliance status, and probation clearance signoff.</p>
+              </div>
+              <button type="button" onClick={() => setProbationModalOpen(false)} className="text-slate-300 hover:text-white p-1">
+                <i className="fa-solid fa-xmark" />
+              </button>
+            </div>
+            <div className="p-6 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Employee *</label>
+                <input
+                  type="text"
+                  value={empSearch}
+                  onChange={(e) => setEmpSearch(e.target.value)}
+                  placeholder="Search employee by name or email..."
+                  className="w-full px-3 py-1.5 border border-slate-200 rounded-lg mb-1.5"
+                />
+                <select
+                  required
+                  value={probationForm.employee_id}
+                  onChange={(e) => handleSelectEmployeeForProbation(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white"
+                >
+                  <option value="">Select Employee...</option>
+                  {employeesList
+                    .filter((emp) => {
+                      if (!empSearch) return true;
+                      const q = empSearch.toLowerCase();
+                      return `${emp.first_name} ${emp.last_name} ${emp.email}`.toLowerCase().includes(q);
+                    })
+                    .map((emp) => (
+                      <option key={emp.id} value={String(emp.id)}>
+                        {emp.first_name} {emp.last_name} ({emp.email})
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Employee ID</label>
+                <input readOnly value={probationForm.employee_code} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-600" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Department</label>
+                <input readOnly value={probationForm.department} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-600" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Designation</label>
+                <input readOnly value={probationForm.employee_role} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-600" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Joining Date</label>
+                <input type="date" value={probationForm.joining_date} onChange={(e) => setProbationForm({ ...probationForm, joining_date: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Probation Start Date</label>
+                <input type="date" value={probationForm.probation_start_date} onChange={(e) => setProbationForm({ ...probationForm, probation_start_date: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Probation End Date</label>
+                <input type="date" value={probationForm.probation_end_date} onChange={(e) => setProbationForm({ ...probationForm, probation_end_date: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Assigned Curriculum</label>
+                <select value={probationForm.assigned_curriculum} onChange={(e) => setProbationForm({ ...probationForm, assigned_curriculum: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
+                  <option value="">Select Curriculum...</option>
+                  {tracks.map((t) => (
+                    <option key={t.id} value={t.name}>{t.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Linked Training Module</label>
+                <select value={probationForm.module_id} onChange={(e) => setProbationForm({ ...probationForm, module_id: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
+                  <option value="">Optional Module...</option>
+                  {modules.map((m) => (
+                    <option key={m.id} value={String(m.id)}>{m.module_code} — {m.title}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Minimum Training Hours *</label>
+                <input type="number" min={0} step="0.5" required value={probationForm.min_hours} onChange={(e) => setProbationForm({ ...probationForm, min_hours: Number(e.target.value) })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Maximum Training Hours</label>
+                <input type="number" min={0} step="0.5" value={probationForm.max_hours} onChange={(e) => setProbationForm({ ...probationForm, max_hours: Number(e.target.value) })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Completed Training Hours *</label>
+                <input type="number" min={0} step="0.5" required value={probationForm.completed_hours} onChange={(e) => setProbationForm({ ...probationForm, completed_hours: Number(e.target.value) })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Mandatory Compliance Status</label>
+                <select value={probationForm.compliance_status} onChange={(e) => setProbationForm({ ...probationForm, compliance_status: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
+                  <option value="In Progress">In Progress</option>
+                  <option value="Compliant">Compliant</option>
+                  <option value="Overdue">Overdue</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Assessment Status</label>
+                <select value={probationForm.assessment_status} onChange={(e) => setProbationForm({ ...probationForm, assessment_status: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
+                  <option value="Pending">Pending</option>
+                  <option value="Passed">Passed</option>
+                  <option value="Needs Retake">Needs Retake</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Reviewer / Reporting Manager</label>
+                <input value={probationForm.reviewer} onChange={(e) => setProbationForm({ ...probationForm, reviewer: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" placeholder="e.g. Varadi Vijay" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Review Date</label>
+                <input type="date" value={probationForm.review_date} onChange={(e) => setProbationForm({ ...probationForm, review_date: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Probation Clearance Status *</label>
+                <select required value={probationForm.probation_clearance_status} onChange={(e) => setProbationForm({ ...probationForm, probation_clearance_status: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
+                  <option value="In Progress">In Progress</option>
+                  <option value="Under Probation">Under Probation</option>
+                  <option value="Confirmed">Confirmed</option>
+                  <option value="Extended">Extended</option>
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Reviewer Comments</label>
+                <textarea rows={2} value={probationForm.reviewer_comments} onChange={(e) => setProbationForm({ ...probationForm, reviewer_comments: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold text-slate-700 mb-1">Final Remarks</label>
+                <textarea rows={2} value={probationForm.final_remarks} onChange={(e) => setProbationForm({ ...probationForm, final_remarks: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              </div>
+            </div>
+            <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+              <button type="button" onClick={() => setProbationModalOpen(false)} className="px-4 py-1.5 text-slate-600 hover:text-slate-800 rounded-lg text-xs font-bold">Cancel</button>
+              <button type="submit" disabled={savingProbation} className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold disabled:opacity-50">
+                {savingProbation ? 'Saving...' : 'Save Probation Record'}
+              </button>
             </div>
           </form>
         </div>

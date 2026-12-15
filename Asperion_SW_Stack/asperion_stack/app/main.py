@@ -2,6 +2,7 @@
 Asperion Enterprise OS - FastAPI Application Entrypoint
 Unified Backend Server orchestrating all 8 enterprise operational pillars
 """
+import os
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -193,7 +194,8 @@ app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 @app.on_event("startup")
 def on_startup():
     Base.metadata.create_all(bind=engine)
-    seed_database()
+    if os.getenv("ASPERION_AUTO_SEED", "false").lower() == "true":
+        seed_database()
     auto_update_manager.start(interval_seconds=30)
     finance_sidecar_manager.start()
 

@@ -54,6 +54,9 @@ type FinanceTab = 'cashflow' | 'ar_invoices' | 'ap_bills' | 'coa';
 
 export const FinanceView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<FinanceTab>('cashflow');
+  const [modalType, setModalType] = useState<FinanceTab | null>(null);
+  const [formData, setFormData] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [apBills, setApBills] = useState<APBill[]>([]);
   const [coa, setCoa] = useState<ChartOfAccount[]>([]);
@@ -380,6 +383,109 @@ export const FinanceView: React.FC = () => {
           )}
         </div>
       </section>
+
+      {modalType && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (saving) return;
+              setSaving(true);
+              try {
+                if (modalType === 'cashflow') {
+                  await axios.post('/api/v1/finance/cashflow-forecast', {
+                    period_label: formData.period_label || 'Wk 1',
+                    opening_balance: Number(formData.opening_balance || 0),
+                    inflows: Number(formData.inflows || 0),
+                    outflows: Number(formData.outflows || 0),
+                    closing_balance: Number(formData.opening_balance || 0) + Number(formData.inflows || 0) - Number(formData.outflows || 0),
+                  });
+                } else if (modalType === 'ar_invoices') {
+                  const taxable = Number(formData.taxable_value || 0);
+                  const gst = Math.round(taxable * 0.18);
+                  await axios.post('/api/v1/finance/invoices', {
+                    customer_name: formData.customer_name || 'Client',
+                    taxable_value: taxable,
+                    cgst_amount: gst / 2,
+                    sgst_amount: gst / 2,
+                    total_invoice_value: taxable + gst,
+                  });
+                } else if (modalType === 'ap_bills') {
+                  const taxable = Number(formData.taxable_amount || 0);
+                  const tds = Math.round(taxable * 0.1);
+                  await axios.post('/api/v1/finance/ap-bills', {
+                    vendor_name: formData.vendor_name || 'Vendor',
+                    taxable_amount: taxable,
+                    tds_section: formData.tds_section || '194J',
+                    tds_amount: tds,
+                    net_payable: taxable - tds,
+                  });
+                } else if (modalType === 'coa') {
+                  await axios.post('/api/v1/finance/chart-of-accounts', {
+                    account_code: formData.account_code || '1001',
+                    account_name: formData.account_name || 'New Account',
+                    account_type: formData.account_type || 'Asset',
+                    normal_balance: formData.normal_balance || 'Debit',
+                  });
+                }
+                setModalType(null);
+                setFormData({});
+                loadData();
+              } finally {
+                setSaving(false);
+              }
+            }}
+            className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
+          >
+            <h3 className="font-bold text-slate-900 text-sm">
+              {modalType === 'cashflow' && 'Add Cash Flow Forecast Period'}
+              {modalType === 'ar_invoices' && 'Create AR Invoice'}
+              {modalType === 'ap_bills' && 'Add Vendor Bill'}
+              {modalType === 'coa' && 'Add Chart of Accounts Entry'}
+            </h3>
+            {modalType === 'cashflow' && (
+              <>
+                <input required placeholder="Period Label (e.g. Wk 1)" value={formData.period_label || ''} onChange={(e) => setFormData({ ...formData, period_label: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                <input required type="number" placeholder="Opening Cash (INR)" value={formData.opening_balance || ''} onChange={(e) => setFormData({ ...formData, opening_balance: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                <input required type="number" placeholder="Inflows (INR)" value={formData.inflows || ''} onChange={(e) => setFormData({ ...formData, inflows: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                <input required type="number" placeholder="Outflows (INR)" value={formData.outflows || ''} onChange={(e) => setFormData({ ...formData, outflows: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+              </>
+            )}
+            {modalType === 'ar_invoices' && (
+              <>
+                <input required placeholder="Customer Name" value={formData.customer_name || ''} onChange={(e) => setFormData({ ...formData, customer_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                <input required type="number" placeholder="Taxable Value (INR)" value={formData.taxable_value || ''} onChange={(e) => setFormData({ ...formData, taxable_value: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+              </>
+            )}
+            {modalType === 'ap_bills' && (
+              <>
+                <input required placeholder="Vendor Name" value={formData.vendor_name || ''} onChange={(e) => setFormData({ ...formData, vendor_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                <input required type="number" placeholder="Taxable Amount (INR)" value={formData.taxable_amount || ''} onChange={(e) => setFormData({ ...formData, taxable_amount: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                <input placeholder="TDS Section (e.g. 194J)" value={formData.tds_section || '194J'} onChange={(e) => setFormData({ ...formData, tds_section: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+              </>
+            )}
+            {modalType === 'coa' && (
+              <>
+                <input required placeholder="Account Code (e.g. 1010)" value={formData.account_code || ''} onChange={(e) => setFormData({ ...formData, account_code: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                <input required placeholder="Account Name" value={formData.account_name || ''} onChange={(e) => setFormData({ ...formData, account_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                <select value={formData.account_type || 'Asset'} onChange={(e) => setFormData({ ...formData, account_type: e.target.value })} className="w-full border rounded-lg px-3 py-2">
+                  <option value="Asset">Asset</option>
+                  <option value="Liability">Liability</option>
+                  <option value="Equity">Equity</option>
+                  <option value="Revenue">Revenue</option>
+                  <option value="Expense">Expense</option>
+                </select>
+              </>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setModalType(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
+              <button type="submit" disabled={saving} className="px-3 py-1.5 bg-blue-600 text-white rounded-lg font-semibold">
+                {saving ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

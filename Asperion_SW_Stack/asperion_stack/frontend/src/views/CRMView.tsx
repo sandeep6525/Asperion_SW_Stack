@@ -79,6 +79,9 @@ type CRMTab = 'opportunities' | 'accounts' | 'tickets' | 'risks' | 'prospects' |
 
 export const CRMView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<CRMTab>('opportunities');
+  const [crmTabModal, setCrmTabModal] = useState<'account' | 'risk' | 'prospect' | 'contract' | null>(null);
+  const [tabForm, setTabForm] = useState<Record<string, string>>({});
+  const [tabSaving, setTabSaving] = useState(false);
   const [summary, setSummary] = useState({
     total_pipeline_value_inr: 0,
     weighted_pipeline_value_inr: 0,
@@ -454,9 +457,18 @@ export const CRMView: React.FC = () => {
                 Qualified pipeline deals subject to Board/Director approval and legal contract sign-off.
               </p>
             </div>
-            <span className="text-xs font-semibold px-2.5 py-1 bg-purple-50 text-purple-700 border border-purple-200 rounded-lg self-start sm:self-center">
-              Active Deals ({opportunities.length})
-            </span>
+            <div className="flex items-center gap-2 self-start sm:self-center">
+              <span className="text-xs font-semibold px-2.5 py-1 bg-purple-50 text-purple-700 border border-purple-200 rounded-lg">
+                Active Deals ({opportunities.length})
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsOppModalOpen(true)}
+                className="px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded text-xs font-semibold transition"
+              >
+                <i className="fa-solid fa-plus mr-1"></i> New Opportunity
+              </button>
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -543,33 +555,49 @@ export const CRMView: React.FC = () => {
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">Key accounts, annual recurring revenue (ARR), and health scores.</p>
                 </div>
-                <span className="text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded">
-                  {accounts.length} Accounts
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded">
+                    {accounts.length} Accounts
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => { setTabForm({}); setCrmTabModal('account'); }}
+                    className="px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded text-xs font-semibold transition"
+                  >
+                    <i className="fa-solid fa-plus mr-1"></i> Add Client
+                  </button>
+                </div>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 text-slate-600 uppercase text-[11px] border-b">
                     <tr>
-                      <th className="p-2.5">Account</th>
-                      <th className="p-2.5 text-right">ARR</th>
-                      <th className="p-2.5 text-center">Health</th>
+                      <th className="p-2.5">Company / Account Name</th>
+                      <th className="p-2.5">Industry</th>
+                      <th className="p-2.5 text-right">ARR (INR)</th>
+                      <th className="p-2.5 text-center">Health Score</th>
                       <th className="p-2.5">CSM Lead</th>
-                      <th className="p-2.5">Renewal</th>
+                      <th className="p-2.5">Renewal Date</th>
+                      <th className="p-2.5 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody id="table-crm-accounts">
-                    {accounts.map((a) => {
+                    {accounts.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="p-6 text-center text-slate-400 text-xs">
+                          No customer accounts recorded yet. Click "+ Add Client" to create one.
+                        </td>
+                      </tr>
+                    ) : (
+                    accounts.map((a) => {
                       let healthColor = 'text-emerald-700 bg-emerald-100';
                       if (a.health_score < 70) healthColor = 'text-rose-700 bg-rose-100';
                       else if (a.health_score < 90) healthColor = 'text-amber-700 bg-amber-100';
 
                       return (
                         <tr key={a.id} className="border-b border-slate-100 hover:bg-slate-50 text-xs">
-                          <td className="p-2.5">
-                            <div className="font-bold text-slate-900">{a.client_name}</div>
-                            <div className="font-mono text-[10px] text-slate-500">{a.tier}</div>
-                          </td>
+                          <td className="p-2.5 font-bold text-slate-900">{a.client_name}</td>
+                          <td className="p-2.5 text-slate-600">{a.tier || 'Enterprise'}</td>
                           <td className="p-2.5 text-right font-bold text-slate-900">
                             {formatINR(a.annual_recurring_revenue_inr)}
                           </td>
@@ -580,9 +608,39 @@ export const CRMView: React.FC = () => {
                           </td>
                           <td className="p-2.5 text-slate-600">{a.primary_csm}</td>
                           <td className="p-2.5 text-slate-500">{formatDate(a.renewal_date)}</td>
+                          <td className="p-2.5 text-right space-x-2 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTabForm({
+                                  id: String(a.id),
+                                  company_name: a.client_name,
+                                  industry: a.tier,
+                                  arr_inr: String(a.annual_recurring_revenue_inr),
+                                  health_score: String(a.health_score),
+                                  primary_csm: a.primary_csm,
+                                  renewal_date: a.renewal_date ? String(a.renewal_date).slice(0, 10) : '',
+                                });
+                                setCrmTabModal('account');
+                              }}
+                              className="text-blue-600 hover:text-blue-800 font-semibold"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await axios.delete(`/api/v1/crm-enterprise/accounts/${a.id}`);
+                                window.location.reload();
+                              }}
+                              className="text-rose-600 hover:text-rose-800 font-semibold"
+                            >
+                              Delete
+                            </button>
+                          </td>
                         </tr>
                       );
-                    })}
+                    }))}
                   </tbody>
                 </table>
               </div>
@@ -699,9 +757,18 @@ export const CRMView: React.FC = () => {
                 Proactive risk register, Risk Priority Numbers (RPN), mitigation strategies, and risk ownership.
               </p>
             </div>
-            <span className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded">
-              ISO 31000 Register ({risks.length})
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded">
+                ISO 31000 Register ({risks.length})
+              </span>
+              <button
+                type="button"
+                onClick={() => { setTabForm({}); setCrmTabModal('risk'); }}
+                className="px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded text-xs font-semibold transition"
+              >
+                <i className="fa-solid fa-plus mr-1"></i> Add Risk
+              </button>
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -764,7 +831,16 @@ export const CRMView: React.FC = () => {
               <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
                 <i className="fa-solid fa-address-book text-indigo-600"></i> Qualified Prospects Pipeline
               </h3>
-              <span className="text-xs text-slate-500">{prospects.length} Prospects</span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-500">{prospects.length} Prospects</span>
+                <button
+                  type="button"
+                  onClick={() => { setTabForm({}); setCrmTabModal('prospect'); }}
+                  className="px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded text-xs font-semibold transition"
+                >
+                  <i className="fa-solid fa-plus mr-1"></i> Add Prospect
+                </button>
+              </div>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -807,7 +883,16 @@ export const CRMView: React.FC = () => {
               <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
                 <i className="fa-solid fa-file-contract text-emerald-600"></i> Client Contracts Register
               </h3>
-              <span className="text-xs text-slate-500">{contracts.length} Active Contracts</span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-500">{contracts.length} Active Contracts</span>
+                <button
+                  type="button"
+                  onClick={() => { setTabForm({}); setCrmTabModal('contract'); }}
+                  className="px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded text-xs font-semibold transition"
+                >
+                  <i className="fa-solid fa-plus mr-1"></i> Add Contract
+                </button>
+              </div>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -1153,6 +1238,327 @@ export const CRMView: React.FC = () => {
               </div>
             </form>
           </div>
+        </div>
+      )}
+      {crmTabModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (tabSaving) return;
+              setTabSaving(true);
+              try {
+                if (crmTabModal === 'account') {
+                  const payload = {
+                    client_name: (tabForm.company_name || '').trim(),
+                    tier: tabForm.industry || 'Enterprise',
+                    annual_recurring_revenue_inr: Math.max(0, Number(tabForm.arr_inr || 0)),
+                    health_score: Math.min(100, Math.max(0, Number(tabForm.health_score ?? 90))),
+                    primary_csm: tabForm.primary_csm || 'Varadi Vijay',
+                    renewal_date: tabForm.renewal_date || new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10),
+                  };
+                  if (tabForm.id) {
+                    await axios.patch(`/api/v1/crm-enterprise/accounts/${tabForm.id}`, payload);
+                  } else {
+                    await axios.post('/api/v1/crm-enterprise/accounts', payload);
+                  }
+                } else if (crmTabModal === 'risk') {
+                  const prob = Math.min(5, Math.max(1, Number(tabForm.probability || 3)));
+                  const imp = Math.min(5, Math.max(1, Number(tabForm.impact || 3)));
+                  const resProb = Math.min(5, Math.max(1, Number(tabForm.residual_probability || prob)));
+                  const resImp = Math.min(5, Math.max(1, Number(tabForm.residual_impact || imp)));
+                  const payload = {
+                    risk_code: tabForm.risk_code || `ERM-${Date.now().toString().slice(-6)}`,
+                    risk_category: tabForm.category || 'Operational',
+                    risk_title: (tabForm.title || '').trim(),
+                    risk_description: tabForm.description || tabForm.title || '',
+                    inherent_probability: prob,
+                    inherent_severity: imp,
+                    controls_in_place: tabForm.controls || 'Standard operating controls',
+                    residual_probability: resProb,
+                    residual_severity: resImp,
+                    mitigation_strategy: tabForm.mitigation_plan || 'Mitigate',
+                    risk_owner: tabForm.owner_name || 'Varadi Vijay',
+                    status: tabForm.status || 'Open',
+                  };
+                  if (tabForm.id) {
+                    await axios.patch(`/api/v1/crm-enterprise/enterprise-risks/${tabForm.id}`, payload);
+                  } else {
+                    await axios.post('/api/v1/crm-enterprise/enterprise-risks', payload);
+                  }
+                } else if (crmTabModal === 'prospect') {
+                  await axios.post('/api/v1/crm-legal/prospects', {
+                    company_name: (tabForm.company_name || '').trim(),
+                    contact_name: (tabForm.contact_person || '').trim(),
+                    email: tabForm.email || '',
+                    phone: tabForm.phone || '',
+                    industry: tabForm.industry || 'Technology',
+                    estimated_value_inr: Math.max(0, Number(tabForm.estimated_deal_value || 0)),
+                    expected_closing_date: tabForm.follow_up_date || null,
+                    stage: tabForm.stage || 'Qualified',
+                    owner: tabForm.assigned_salesperson || 'Varadi Vijay',
+                    notes: tabForm.notes || '',
+                  });
+                } else if (crmTabModal === 'contract') {
+                  if (tabForm.start_date && tabForm.end_date && tabForm.end_date < tabForm.start_date) {
+                    alert('Expiry Date cannot be earlier than Effective Date.');
+                    return;
+                  }
+                  await axios.post('/api/v1/crm-legal/contracts', {
+                    client_name: (tabForm.client_name || '').trim(),
+                    contract_number: (tabForm.contract_number || '').trim(),
+                    contract_type: tabForm.contract_type || 'MSA',
+                    contract_value_inr: Math.max(0, Number(tabForm.contract_value || 0)),
+                    effective_date: tabForm.start_date || new Date().toISOString().slice(0, 10),
+                    expiry_date: tabForm.end_date || new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10),
+                    status: tabForm.status || 'Draft',
+                    description: tabForm.description || '',
+                  });
+                }
+                setCrmTabModal(null);
+                setTabForm({});
+                fetchCRMData();
+              } finally {
+                setTabSaving(false);
+              }
+            }}
+            className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
+          >
+            <h3 className="font-bold text-slate-900 text-sm">
+              {crmTabModal === 'account' && (tabForm.id ? 'Edit Client Account' : 'Add Client Account')}
+              {crmTabModal === 'risk' && 'Add Enterprise Risk'}
+              {crmTabModal === 'prospect' && 'Add Prospect'}
+              {crmTabModal === 'contract' && 'Add Client Contract'}
+            </h3>
+            {crmTabModal === 'account' && (
+              <>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Company Name *</label>
+                  <input required placeholder="e.g. Acme FinTech Pvt Ltd" value={tabForm.company_name || ''} onChange={(e) => setTabForm({ ...tabForm, company_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Industry</label>
+                    <input placeholder="e.g. FinTech / SaaS" value={tabForm.industry || ''} onChange={(e) => setTabForm({ ...tabForm, industry: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">ARR (INR) *</label>
+                    <input type="number" min={0} required placeholder="0" value={tabForm.arr_inr ?? ''} onChange={(e) => setTabForm({ ...tabForm, arr_inr: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Health Score (0-100) *</label>
+                    <input type="number" min={0} max={100} required placeholder="90" value={tabForm.health_score ?? ''} onChange={(e) => setTabForm({ ...tabForm, health_score: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Renewal Date *</label>
+                    <input type="date" required value={tabForm.renewal_date || ''} onChange={(e) => setTabForm({ ...tabForm, renewal_date: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">CSM Lead *</label>
+                  <input required placeholder="e.g. Varadi Vijay" value={tabForm.primary_csm || ''} onChange={(e) => setTabForm({ ...tabForm, primary_csm: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+              </>
+            )}
+            {crmTabModal === 'risk' && (
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Risk Code</label>
+                    <input readOnly value={tabForm.risk_code || 'Auto-generated'} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-slate-500 font-mono" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Category *</label>
+                    <select value={tabForm.category || 'Operational'} onChange={(e) => setTabForm({ ...tabForm, category: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                      <option value="Operational">Operational</option>
+                      <option value="Cybersecurity">Cybersecurity</option>
+                      <option value="Financial">Financial</option>
+                      <option value="Compliance">Compliance</option>
+                      <option value="Strategic">Strategic</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Risk Title *</label>
+                  <input required placeholder="e.g. Cloud IAM Privilege Escalation" value={tabForm.title || ''} onChange={(e) => setTabForm({ ...tabForm, title: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Risk Description</label>
+                  <textarea rows={2} placeholder="Describe the risk scenario..." value={tabForm.description || ''} onChange={(e) => setTabForm({ ...tabForm, description: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Inherent Probability (1-5) *</label>
+                    <input type="number" min={1} max={5} required value={tabForm.probability || '3'} onChange={(e) => setTabForm({ ...tabForm, probability: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Inherent Impact (1-5) *</label>
+                    <input type="number" min={1} max={5} required value={tabForm.impact || '3'} onChange={(e) => setTabForm({ ...tabForm, impact: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Residual Probability (1-5) *</label>
+                    <input type="number" min={1} max={5} required value={tabForm.residual_probability || '2'} onChange={(e) => setTabForm({ ...tabForm, residual_probability: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Residual Impact (1-5) *</label>
+                    <input type="number" min={1} max={5} required value={tabForm.residual_impact || '2'} onChange={(e) => setTabForm({ ...tabForm, residual_impact: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Risk Owner *</label>
+                    <input required placeholder="e.g. Varadi Vijay" value={tabForm.owner_name || ''} onChange={(e) => setTabForm({ ...tabForm, owner_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Status</label>
+                    <select value={tabForm.status || 'Open'} onChange={(e) => setTabForm({ ...tabForm, status: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                      <option value="Open">Open</option>
+                      <option value="Mitigating">Mitigating</option>
+                      <option value="Accepted">Accepted</option>
+                      <option value="Closed">Closed</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Controls</label>
+                  <textarea rows={2} placeholder="Existing controls in place..." value={tabForm.controls || ''} onChange={(e) => setTabForm({ ...tabForm, controls: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Mitigation Plan / Strategy</label>
+                  <textarea rows={2} placeholder="Mitigation strategy..." value={tabForm.mitigation_plan || ''} onChange={(e) => setTabForm({ ...tabForm, mitigation_plan: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+              </>
+            )}
+            {crmTabModal === 'prospect' && (
+              <>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Company Name *</label>
+                  <input required placeholder="e.g. Acme FinTech Pvt Ltd" value={tabForm.company_name || ''} onChange={(e) => setTabForm({ ...tabForm, company_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Contact Person *</label>
+                    <input required placeholder="Full Name" value={tabForm.contact_person || ''} onChange={(e) => setTabForm({ ...tabForm, contact_person: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Contact Email</label>
+                    <input type="email" placeholder="name@company.com" value={tabForm.email || ''} onChange={(e) => setTabForm({ ...tabForm, email: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Contact Phone</label>
+                    <input type="tel" placeholder="+91 98765 43210" value={tabForm.phone || ''} onChange={(e) => setTabForm({ ...tabForm, phone: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Industry</label>
+                    <input placeholder="e.g. FinTech / SaaS" value={tabForm.industry || ''} onChange={(e) => setTabForm({ ...tabForm, industry: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Estimated Deal Value (INR)</label>
+                    <input type="number" min={0} placeholder="0" value={tabForm.estimated_deal_value || ''} onChange={(e) => setTabForm({ ...tabForm, estimated_deal_value: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Expected Closing Date</label>
+                    <input type="date" value={tabForm.follow_up_date || ''} onChange={(e) => setTabForm({ ...tabForm, follow_up_date: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Stage</label>
+                    <select value={tabForm.stage || 'Qualified'} onChange={(e) => setTabForm({ ...tabForm, stage: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                      <option value="New">New</option>
+                      <option value="Qualified">Qualified</option>
+                      <option value="Proposal">Proposal</option>
+                      <option value="Negotiation">Negotiation</option>
+                      <option value="Won">Won</option>
+                      <option value="Lost">Lost</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Assigned Salesperson *</label>
+                    <input required placeholder="e.g. Varadi Vijay" value={tabForm.assigned_salesperson || ''} onChange={(e) => setTabForm({ ...tabForm, assigned_salesperson: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Notes</label>
+                  <textarea rows={2} placeholder="Qualification notes..." value={tabForm.notes || ''} onChange={(e) => setTabForm({ ...tabForm, notes: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+              </>
+            )}
+            {crmTabModal === 'contract' && (
+              <>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Client Name *</label>
+                  <select required value={tabForm.client_name || ''} onChange={(e) => setTabForm({ ...tabForm, client_name: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                    <option value="">Select Client Account...</option>
+                    {accounts.map((acc) => (
+                      <option key={acc.id} value={acc.client_name}>{acc.client_name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Contract / Ref Number *</label>
+                    <input required placeholder="e.g. CTR-2026-001" value={tabForm.contract_number || ''} onChange={(e) => setTabForm({ ...tabForm, contract_number: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Contract Type *</label>
+                    <select value={tabForm.contract_type || 'MSA'} onChange={(e) => setTabForm({ ...tabForm, contract_type: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                      <option value="MSA">MSA</option>
+                      <option value="SOW">SOW</option>
+                      <option value="SLA">SLA</option>
+                      <option value="NDA">NDA</option>
+                      <option value="Service Agreement">Service Agreement</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Contract Value (INR)</label>
+                    <input type="number" min={0} placeholder="0" value={tabForm.contract_value || ''} onChange={(e) => setTabForm({ ...tabForm, contract_value: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Contract Status</label>
+                    <select value={tabForm.status || 'Draft'} onChange={(e) => setTabForm({ ...tabForm, status: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                      <option value="Draft">Draft</option>
+                      <option value="Pending Approval">Pending Approval</option>
+                      <option value="Active">Active</option>
+                      <option value="Expired">Expired</option>
+                      <option value="Terminated">Terminated</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Effective Date *</label>
+                    <input type="date" required value={tabForm.start_date || ''} onChange={(e) => setTabForm({ ...tabForm, start_date: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Expiry Date *</label>
+                    <input type="date" required value={tabForm.end_date || ''} onChange={(e) => setTabForm({ ...tabForm, end_date: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Description / Notes</label>
+                  <textarea rows={2} placeholder="Scope, renewal terms, or notes..." value={tabForm.description || ''} onChange={(e) => setTabForm({ ...tabForm, description: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+              </>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setCrmTabModal(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
+              <button type="submit" disabled={tabSaving} className="px-3 py-1.5 bg-blue-600 text-white rounded-lg font-semibold">
+                {tabSaving ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

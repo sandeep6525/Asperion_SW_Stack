@@ -86,6 +86,8 @@ interface ISOGrievance {
 
 export const ISOStandardsView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'certs' | 'controls' | 'audits' | 'capas' | 'grievances'>('certs');
+  const [isoModal, setIsoModal] = useState<'certs' | 'controls' | 'audits' | 'capas' | null>(null);
+  const [isoForm, setIsoForm] = useState<Record<string, string>>({});
   const [filterStandard, setFilterStandard] = useState<string>('');
   const [isGrievanceModalOpen, setIsGrievanceModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -374,11 +376,11 @@ export const ISOStandardsView: React.FC = () => {
       ]);
 
       if (ovRes?.data) setOverview(ovRes.data);
-      if (certRes?.data && Array.isArray(certRes.data) && certRes.data.length > 0) setCerts(certRes.data);
-      if (ctrlRes?.data && Array.isArray(ctrlRes.data) && ctrlRes.data.length > 0) setControls(ctrlRes.data);
-      if (audRes?.data && Array.isArray(audRes.data) && audRes.data.length > 0) setAudits(audRes.data);
-      if (cpRes?.data && Array.isArray(cpRes.data) && cpRes.data.length > 0) setCapas(cpRes.data);
-      if (grvRes?.data && Array.isArray(grvRes.data) && grvRes.data.length > 0) setGrievances(grvRes.data);
+      if (Array.isArray(certRes?.data)) setCerts(certRes.data);
+      if (Array.isArray(ctrlRes?.data)) setControls(ctrlRes.data);
+      if (Array.isArray(audRes?.data)) setAudits(audRes.data);
+      if (Array.isArray(cpRes?.data)) setCapas(cpRes.data);
+      if (Array.isArray(grvRes?.data)) setGrievances(grvRes.data);
     } catch {
       // Keep resilient data
     }
@@ -393,7 +395,11 @@ export const ISOStandardsView: React.FC = () => {
     if (submitting) return;
     setSubmitting(true);
     try {
-      const res = await axios.post('/api/v1/iso-standards/grievances', newGrievance);
+      const payload = {
+        ...newGrievance,
+        grievance_id: (newGrievance as any).grievance_id || `GRV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 8999)}`,
+      };
+      const res = await axios.post('/api/v1/iso-standards/grievances', payload);
       if (res?.data) {
         setGrievances((prev) => [res.data, ...prev]);
       }
@@ -401,9 +407,15 @@ export const ISOStandardsView: React.FC = () => {
       setFeedback({ type: 'success', message: 'Formal Grievance lodged successfully under ISO 9001/10002 protocol.' });
       fetchData();
     } catch (err: any) {
+      const rawDetail = err?.response?.data?.detail;
+      const formattedDetail = Array.isArray(rawDetail)
+        ? rawDetail.map((d: any) => (typeof d === 'string' ? d : `${d?.loc?.[d.loc.length - 1] || 'field'}: ${d?.msg || JSON.stringify(d)}`)).join('; ')
+        : typeof rawDetail === 'object' && rawDetail !== null
+          ? rawDetail?.msg || JSON.stringify(rawDetail)
+          : rawDetail;
       setFeedback({
         type: 'error',
-        message: err?.response?.data?.detail || err?.message || 'Failed to lodge formal grievance.',
+        message: formattedDetail || err?.message || 'Failed to lodge formal grievance.',
       });
     } finally {
       setSubmitting(false);
@@ -581,6 +593,21 @@ export const ISOStandardsView: React.FC = () => {
             }`}
           >
             <i className="fa-solid fa-comments"></i> Formal Grievances Register ({grievances.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (activeTab === 'grievances') setIsGrievanceModalOpen(true);
+              else { setIsoForm({}); setIsoModal(activeTab); }
+            }}
+            className="ml-auto my-1 px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold shadow-sm flex items-center gap-1.5"
+          >
+            <i className="fa-solid fa-plus" />
+            {activeTab === 'certs' && 'Add Certification'}
+            {activeTab === 'controls' && 'Add Control'}
+            {activeTab === 'audits' && 'Create Audit'}
+            {activeTab === 'capas' && 'Create CAPA'}
+            {activeTab === 'grievances' && 'Lodge Grievance'}
           </button>
         </div>
 
@@ -955,6 +982,268 @@ export const ISOStandardsView: React.FC = () => {
                 </div>
               </form>
             </div>
+          </div>
+        )}
+        {isoModal && (
+          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (submitting) return;
+                setSubmitting(true);
+                try {
+                  if (isoModal === 'certs') {
+                    await axios.post('/api/v1/iso-standards/certifications', {
+                      certificate_number: isoForm.certificate_number || `ISO-${Date.now().toString().slice(-4)}`,
+                      standard_code: isoForm.standard_code || 'ISO 9001:2015',
+                      standard_name: isoForm.standard_name || 'Quality Management Systems',
+                      scope_description: isoForm.scope_description || 'Enterprise Operations',
+                      accreditation_body: isoForm.accreditation_body || 'NABCB / IAF',
+                      issue_date: isoForm.issue_date || new Date().toISOString().slice(0, 10),
+                      expiry_date: isoForm.expiry_date || '2029-12-31',
+                      surveillance_audit_due: isoForm.surveillance_audit_due || '2027-12-31',
+                      management_representative: isoForm.management_representative || 'Director',
+                      lead_auditor: isoForm.lead_auditor || 'External Lead Auditor',
+                      status: 'Active & Verified',
+                    });
+                  } else if (isoModal === 'controls') {
+                    await axios.post('/api/v1/iso-standards/controls', {
+                      control_code: isoForm.control_code || `CTRL-${Date.now().toString().slice(-4)}`,
+                      standard_code: isoForm.standard_code || 'ISO 9001:2015',
+                      clause_number: isoForm.clause_number || '4.1',
+                      title: isoForm.clause_title || 'Context of the Organization',
+                      control_domain: isoForm.control_domain || 'Governance',
+                      requirement_summary: isoForm.requirement_summary || isoForm.clause_title || 'Control requirement',
+                      implementation_mechanism: isoForm.implementation_mechanism || 'Standard SOP',
+                      evidence_vault_ref: isoForm.evidence_vault_ref || 'VAULT-REF',
+                      maturity_level: 'Managed',
+                      compliance_score_pct: 100.0,
+                      control_owner: isoForm.control_owner || 'Director',
+                    });
+                  } else if (isoModal === 'audits') {
+                    await axios.post('/api/v1/iso-standards/audits', {
+                      audit_code: isoForm.audit_code || `AUD-${Date.now().toString().slice(-4)}`,
+                      standard_code: isoForm.standard_code || 'ISO 9001:2015',
+                      audit_type: isoForm.audit_type || 'Internal Audit',
+                      audit_date: isoForm.audit_date || new Date().toISOString().slice(0, 10),
+                      audited_department: isoForm.audited_department || 'Operations',
+                      lead_auditor: isoForm.auditor_name || 'Lead Auditor',
+                      auditee_representative: isoForm.auditee_representative || 'Department Head',
+                      findings_summary: isoForm.findings_summary || isoForm.audit_title || 'Audit completed',
+                      major_nc_count: 0,
+                      minor_nc_count: 0,
+                      ofi_count: 0,
+                      audit_outcome: 'Conformant',
+                    });
+                  } else if (isoModal === 'capas') {
+                    await axios.post('/api/v1/iso-standards/capas', {
+                      capa_number: isoForm.capa_reference || `CAPA-${Date.now().toString().slice(-4)}`,
+                      source_type: 'Internal Audit',
+                      standard_code: isoForm.standard_code || 'ISO 9001:2015',
+                      problem_statement: isoForm.problem_statement || 'Issue',
+                      immediate_containment_action: isoForm.immediate_containment_action || 'Contained',
+                      root_cause_analysis_method: '5-Whys',
+                      root_cause_findings: isoForm.root_cause_findings || 'Root cause documented',
+                      preventive_corrective_action: isoForm.corrective_action || 'Corrective action plan',
+                      action_owner: isoForm.owner || 'Director',
+                      target_closure_date: isoForm.target_closure_date || new Date().toISOString().slice(0, 10),
+                    });
+                  }
+                  setIsoModal(null);
+                  setIsoForm({});
+                  fetchData();
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+              className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
+            >
+              <h3 className="font-bold text-slate-900 text-sm">
+                {isoModal === 'certs' && 'Add ISO Certification'}
+                {isoModal === 'controls' && 'Add Clause Control'}
+                {isoModal === 'audits' && 'Create Audit Inspection'}
+                {isoModal === 'capas' && 'Create CAPA Worksheet'}
+              </h3>
+              {isoModal === 'certs' && (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Standard Code *</label>
+                      <input required placeholder="e.g. ISO 9001:2015" value={isoForm.standard_code || ''} onChange={(e) => setIsoForm({ ...isoForm, standard_code: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Certificate Number *</label>
+                      <input required placeholder="e.g. ISO9001-2026-001" value={isoForm.certificate_number || ''} onChange={(e) => setIsoForm({ ...isoForm, certificate_number: e.target.value })} className="w-full border rounded-lg px-3 py-2 font-mono" />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Standard Name *</label>
+                    <input required placeholder="Quality Management Systems" value={isoForm.standard_name || ''} onChange={(e) => setIsoForm({ ...isoForm, standard_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Scope of Certification</label>
+                    <textarea rows={2} placeholder="Enterprise software delivery & operations..." value={isoForm.scope_description || ''} onChange={(e) => setIsoForm({ ...isoForm, scope_description: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Accreditation Body</label>
+                      <input placeholder="NABCB / IAF" value={isoForm.accreditation_body || ''} onChange={(e) => setIsoForm({ ...isoForm, accreditation_body: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Management Representative</label>
+                      <input placeholder="e.g. Varadi Vijay" value={isoForm.management_representative || ''} onChange={(e) => setIsoForm({ ...isoForm, management_representative: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Issue Date *</label>
+                      <input type="date" required value={isoForm.issue_date || ''} onChange={(e) => setIsoForm({ ...isoForm, issue_date: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Expiry Date *</label>
+                      <input type="date" required value={isoForm.expiry_date || ''} onChange={(e) => setIsoForm({ ...isoForm, expiry_date: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                    </div>
+                  </div>
+                </>
+              )}
+              {isoModal === 'controls' && (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">ISO Standard *</label>
+                      <select required value={isoForm.standard_code || ''} onChange={(e) => setIsoForm({ ...isoForm, standard_code: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                        <option value="">Select Acquired Standard...</option>
+                        {certs.map((c) => (
+                          <option key={c.id} value={c.standard_code}>{c.standard_code} &mdash; {c.standard_name}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Clause Number *</label>
+                      <input required placeholder="e.g. 8.5.1" value={isoForm.clause_number || ''} onChange={(e) => setIsoForm({ ...isoForm, clause_number: e.target.value })} className="w-full border rounded-lg px-3 py-2 font-mono" />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Clause Title *</label>
+                    <input required placeholder="e.g. Control of production and service provision" value={isoForm.clause_title || ''} onChange={(e) => setIsoForm({ ...isoForm, clause_title: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Control Domain</label>
+                      <input placeholder="e.g. Governance / Security" value={isoForm.control_domain || ''} onChange={(e) => setIsoForm({ ...isoForm, control_domain: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Evidence Vault Ref</label>
+                      <input placeholder="e.g. VAULT-ISO-001" value={isoForm.evidence_vault_ref || ''} onChange={(e) => setIsoForm({ ...isoForm, evidence_vault_ref: e.target.value })} className="w-full border rounded-lg px-3 py-2 font-mono" />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Requirement Summary</label>
+                    <textarea rows={2} placeholder="Mandatory control requirement..." value={isoForm.requirement_summary || ''} onChange={(e) => setIsoForm({ ...isoForm, requirement_summary: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                </>
+              )}
+              {isoModal === 'audits' && (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">ISO Standard *</label>
+                      <select required value={isoForm.standard_code || ''} onChange={(e) => setIsoForm({ ...isoForm, standard_code: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                        <option value="">Select Standard...</option>
+                        {certs.map((c) => (
+                          <option key={c.id} value={c.standard_code}>{c.standard_code}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Audit Date *</label>
+                      <input type="date" required value={isoForm.audit_date || ''} onChange={(e) => setIsoForm({ ...isoForm, audit_date: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Audit Title *</label>
+                    <input required placeholder="e.g. Q4 Internal ISMS Surveillance Audit" value={isoForm.audit_title || ''} onChange={(e) => setIsoForm({ ...isoForm, audit_title: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Lead Auditor / Team *</label>
+                      <input required placeholder="e.g. Priya Nair / External CA" value={isoForm.auditor_name || ''} onChange={(e) => setIsoForm({ ...isoForm, auditor_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Auditee / Dept Head</label>
+                      <input placeholder="e.g. Varadi Vijay" value={isoForm.auditee_name || ''} onChange={(e) => setIsoForm({ ...isoForm, auditee_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Audited Scope</label>
+                    <input placeholder="e.g. Cloud Infra, IAM, SDLC" value={isoForm.audited_scope || ''} onChange={(e) => setIsoForm({ ...isoForm, audited_scope: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Major NCs</label>
+                      <input type="number" min={0} value={isoForm.major_nc_count || '0'} onChange={(e) => setIsoForm({ ...isoForm, major_nc_count: e.target.value })} className="w-full border rounded-lg px-2 py-2" />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Minor NCs</label>
+                      <input type="number" min={0} value={isoForm.minor_nc_count || '0'} onChange={(e) => setIsoForm({ ...isoForm, minor_nc_count: e.target.value })} className="w-full border rounded-lg px-2 py-2" />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">OFIs</label>
+                      <input type="number" min={0} value={isoForm.ofi_count || '0'} onChange={(e) => setIsoForm({ ...isoForm, ofi_count: e.target.value })} className="w-full border rounded-lg px-2 py-2" />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Findings Summary</label>
+                    <textarea rows={2} placeholder="Summary of audit observations..." value={isoForm.findings_summary || ''} onChange={(e) => setIsoForm({ ...isoForm, findings_summary: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                </>
+              )}
+              {isoModal === 'capas' && (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">ISO Standard *</label>
+                      <select required value={isoForm.standard_code || ''} onChange={(e) => setIsoForm({ ...isoForm, standard_code: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                        <option value="">Select Standard...</option>
+                        {certs.map((c) => (
+                          <option key={c.id} value={c.standard_code}>{c.standard_code}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Responsible Owner *</label>
+                      <input required placeholder="e.g. Varadi Vijay" value={isoForm.owner || ''} onChange={(e) => setIsoForm({ ...isoForm, owner: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Problem Statement *</label>
+                    <textarea rows={2} required placeholder="Describe non-conformance..." value={isoForm.problem_statement || ''} onChange={(e) => setIsoForm({ ...isoForm, problem_statement: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">5-Whys Root Cause *</label>
+                    <textarea rows={2} required placeholder="Why 1..5 root cause analysis..." value={isoForm.root_cause_findings || ''} onChange={(e) => setIsoForm({ ...isoForm, root_cause_findings: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Corrective &amp; Preventive Action *</label>
+                    <textarea rows={2} required placeholder="Corrective action plan..." value={isoForm.corrective_action || ''} onChange={(e) => setIsoForm({ ...isoForm, corrective_action: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Workflow Status</label>
+                    <select value={isoForm.status || 'Open'} onChange={(e) => setIsoForm({ ...isoForm, status: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                      <option value="Open">Open</option>
+                      <option value="In Progress">In Progress</option>
+                      <option value="Pending Verification">Pending Verification</option>
+                    </select>
+                  </div>
+                </>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setIsoModal(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
+                <button type="submit" disabled={submitting} className="px-3 py-1.5 bg-amber-600 text-white rounded-lg font-semibold">
+                  {submitting ? 'Saving...' : 'Save'}
+                </button>
+              </div>
+            </form>
           </div>
         )}
       </div>

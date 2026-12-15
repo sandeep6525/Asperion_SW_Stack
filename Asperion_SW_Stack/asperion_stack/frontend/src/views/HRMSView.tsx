@@ -2704,8 +2704,39 @@ export const HRMSView: React.FC = () => {
               <h3 className="font-bold text-sm">Log POSH Act 2013 ICC Inquiry</h3>
               <button type="button" onClick={() => setModal(null)}><i className="fa-solid fa-xmark" /></button>
             </div>
-            <div className="p-6 space-y-3 text-xs">
-              <div><label className="block font-bold mb-1">Nature of Complaint *</label><textarea required rows={3} value={poshForm.nature_of_complaint} onChange={(e) => setPoshForm({ ...poshForm, nature_of_complaint: e.target.value })} className="w-full px-3 py-2 border rounded-lg" /></div>
+            <div className="p-6 space-y-3 text-xs max-h-[75vh] overflow-y-auto">
+              <div>
+                <label className="block font-bold mb-1">Nature of Complaint *</label>
+                <textarea required rows={3} placeholder="Describe the POSH Act 2013 complaint..." value={poshForm.nature_of_complaint} onChange={(e) => setPoshForm({ ...poshForm, nature_of_complaint: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Complainant / Employee</label>
+                  <select value={(poshForm as any).complainant_id || ''} onChange={(e) => setPoshForm({ ...poshForm, complainant_id: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg bg-white">
+                    <option value="">Confidential / Anonymous</option>
+                    {employees.map((emp) => (
+                      <option key={emp.id} value={emp.id}>{emp.emp_code} &mdash; {emp.full_name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Filing Date *</label>
+                  <input type="date" required value={(poshForm as any).filed_date || new Date().toISOString().slice(0, 10)} onChange={(e) => setPoshForm({ ...poshForm, filed_date: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Presiding Officer (ICC)</label>
+                <select value={(poshForm as any).presiding_officer || ''} onChange={(e) => setPoshForm({ ...poshForm, presiding_officer: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg bg-white">
+                  <option value="">Default ICC Presiding Officer</option>
+                  {employees.map((emp) => (
+                    <option key={emp.id} value={emp.full_name}>{emp.full_name} ({emp.designation})</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Additional Remarks</label>
+                <textarea rows={2} placeholder="Optional confidential remarks..." value={(poshForm as any).remarks || ''} onChange={(e) => setPoshForm({ ...poshForm, remarks: e.target.value } as any)} className="w-full px-3 py-2 border rounded-lg" />
+              </div>
             </div>
             <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">
               <button type="button" onClick={() => setModal(null)} className="px-4 py-1.5 text-slate-600 rounded-lg text-xs font-bold">Cancel</button>
@@ -3070,29 +3101,78 @@ export const HRMSView: React.FC = () => {
               <h3 className="font-bold text-sm"><i className="fa-solid fa-door-open text-rose-400 mr-2" /> Initiate Employee Exit &amp; F&amp;F</h3>
               <button type="button" onClick={() => setModal(null)}><i className="fa-solid fa-xmark" /></button>
             </div>
-            <div className="p-6 space-y-3 text-xs">
+            <div className="p-6 space-y-3 text-xs max-h-[75vh] overflow-y-auto">
               <div>
                 <label className="block font-bold mb-1">Employee *</label>
-                <select required value={sepForm.employee_id} onChange={(e) => setSepForm({ ...sepForm, employee_id: e.target.value })} className="w-full px-3 py-2 border rounded-lg">
+                <select
+                  required
+                  value={sepForm.employee_id}
+                  onChange={(e) => setSepForm({ ...sepForm, employee_id: e.target.value })}
+                  className="w-full px-3 py-2 border rounded-lg bg-white"
+                >
+                  <option value="">Select Active Employee...</option>
                   {employees.map((e) => (
                     <option key={e.id} value={e.id}>{e.emp_code} &mdash; {e.full_name}</option>
                   ))}
                 </select>
               </div>
+              {(() => {
+                const selEmp = employees.find((x) => String(x.id) === String(sepForm.employee_id));
+                if (!selEmp) return null;
+                return (
+                  <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-lg border border-slate-200 text-[11px]">
+                    <div><span className="text-slate-400 block">Employee ID</span><strong className="text-slate-800">{selEmp.emp_code}</strong></div>
+                    <div><span className="text-slate-400 block">Department</span><strong className="text-slate-800">{selEmp.department}</strong></div>
+                    <div><span className="text-slate-400 block">Designation</span><strong className="text-slate-800">{selEmp.designation}</strong></div>
+                  </div>
+                );
+              })()}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold mb-1">Resignation Date</label>
-                  <input type="date" required value={sepForm.resignation_date} onChange={(e) => setSepForm({ ...sepForm, resignation_date: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+                  <label className="block font-bold mb-1">Resignation Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={sepForm.resignation_date}
+                    onChange={(e) => {
+                      const resDate = e.target.value;
+                      const lwd = sepForm.last_working_day;
+                      let served = Number(sepForm.notice_period_served || 0);
+                      if (resDate && lwd) {
+                        served = Math.max(0, Math.round((new Date(lwd).getTime() - new Date(resDate).getTime()) / 86400000));
+                      }
+                      const reqDays = Number(sepForm.notice_period_required || 30);
+                      const buyout = Math.max(0, reqDays - served);
+                      setSepForm({ ...sepForm, resignation_date: resDate, notice_period_served: String(served), notice_buyout_days: String(buyout) });
+                    }}
+                    className="w-full px-3 py-2 border rounded-lg"
+                  />
                 </div>
                 <div>
-                  <label className="block font-bold mb-1">Last Working Day</label>
-                  <input type="date" required value={sepForm.last_working_day} onChange={(e) => setSepForm({ ...sepForm, last_working_day: e.target.value })} className="w-full px-3 py-2 border rounded-lg" />
+                  <label className="block font-bold mb-1">Last Working Day *</label>
+                  <input
+                    type="date"
+                    required
+                    value={sepForm.last_working_day}
+                    onChange={(e) => {
+                      const lwd = e.target.value;
+                      const resDate = sepForm.resignation_date;
+                      let served = Number(sepForm.notice_period_served || 0);
+                      if (resDate && lwd) {
+                        served = Math.max(0, Math.round((new Date(lwd).getTime() - new Date(resDate).getTime()) / 86400000));
+                      }
+                      const reqDays = Number(sepForm.notice_period_required || 30);
+                      const buyout = Math.max(0, reqDays - served);
+                      setSepForm({ ...sepForm, last_working_day: lwd, notice_period_served: String(served), notice_buyout_days: String(buyout) });
+                    }}
+                    className="w-full px-3 py-2 border rounded-lg"
+                  />
                 </div>
               </div>
               <div className="grid grid-cols-3 gap-2">
-                <div><label className="block font-bold mb-1">Notice Req (d)</label><input type="number" value={sepForm.notice_period_required} onChange={(e) => setSepForm({ ...sepForm, notice_period_required: e.target.value })} className="w-full px-2 py-1.5 border rounded-lg" /></div>
-                <div><label className="block font-bold mb-1">Served (d)</label><input type="number" value={sepForm.notice_period_served} onChange={(e) => setSepForm({ ...sepForm, notice_period_served: e.target.value })} className="w-full px-2 py-1.5 border rounded-lg" /></div>
-                <div><label className="block font-bold mb-1">Buyout (d)</label><input type="number" value={sepForm.notice_buyout_days} onChange={(e) => setSepForm({ ...sepForm, notice_buyout_days: e.target.value })} className="w-full px-2 py-1.5 border rounded-lg" /></div>
+                <div><label className="block font-bold mb-1">Notice Req (d)</label><input type="number" min={0} value={sepForm.notice_period_required} onChange={(e) => setSepForm({ ...sepForm, notice_period_required: e.target.value })} className="w-full px-2 py-1.5 border rounded-lg" /></div>
+                <div><label className="block font-bold mb-1">Served (d)</label><input type="number" min={0} value={sepForm.notice_period_served} onChange={(e) => setSepForm({ ...sepForm, notice_period_served: e.target.value })} className="w-full px-2 py-1.5 border rounded-lg" /></div>
+                <div><label className="block font-bold mb-1">Buyout (d)</label><input type="number" min={0} value={sepForm.notice_buyout_days} onChange={(e) => setSepForm({ ...sepForm, notice_buyout_days: e.target.value })} className="w-full px-2 py-1.5 border rounded-lg" /></div>
               </div>
             </div>
             <div className="px-6 py-3 bg-slate-50 border-t flex justify-end gap-2">

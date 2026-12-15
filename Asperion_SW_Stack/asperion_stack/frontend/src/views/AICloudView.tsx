@@ -3,6 +3,9 @@ import axios from 'axios';
 
 export const AICloudView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'models' | 'mcps' | 'cloud' | 'certs' | 'alerts'>('models');
+  const [aiModal, setAiModal] = useState<'models' | 'mcps' | 'cloud' | 'certs' | 'alerts' | null>(null);
+  const [aiForm, setAiForm] = useState<Record<string, string>>({});
+  const [aiSaving, setAiSaving] = useState(false);
   const [isAlertModalOpen, setIsAlertModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -302,6 +305,21 @@ export const AICloudView: React.FC = () => {
         >
           <i className="fa-solid fa-bell-concierge"></i> Executive Alerts ({alertRules.length})
         </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (activeTab === 'alerts') setIsAlertModalOpen(true);
+            else { setAiForm({}); setAiModal(activeTab); }
+          }}
+          className="ml-auto my-1 px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-bold shadow-sm flex items-center gap-1.5"
+        >
+          <i className="fa-solid fa-plus" />
+          {activeTab === 'models' && 'Add AI Model API'}
+          {activeTab === 'mcps' && 'Add MCP Server'}
+          {activeTab === 'cloud' && 'Add Cloud Environment'}
+          {activeTab === 'certs' && 'Add Authenticity Certificate'}
+          {activeTab === 'alerts' && 'Create Executive Alert'}
+        </button>
       </div>
 
       {/* TAB 1: AI MODEL ENDPOINTS */}
@@ -586,6 +604,219 @@ export const AICloudView: React.FC = () => {
               </div>
             </form>
           </div>
+        </div>
+      )}
+      {aiModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (aiSaving) return;
+              setAiSaving(true);
+              try {
+                if (aiModal === 'models') {
+                  await axios.post('/api/v1/ai-cloud/ai-models', {
+                    endpoint_code: aiForm.endpoint_code || `LLM-${Date.now().toString().slice(-4)}`,
+                    model_name: aiForm.model_name || 'gpt-4o',
+                    provider: aiForm.provider || 'OpenAI',
+                    model_family: aiForm.model_family || 'Reasoning',
+                    context_window_tokens: Number(aiForm.context_window || 128000),
+                    status: 'Active',
+                  });
+                } else if (aiModal === 'mcps') {
+                  await axios.post('/api/v1/ai-cloud/mcp-servers', {
+                    server_id: aiForm.server_id || `MCP-${Date.now().toString().slice(-4)}`,
+                    name: aiForm.server_name || 'Asperion MCP',
+                    endpoint_or_command: aiForm.endpoint_url || 'http://127.0.0.1:8080/mcp',
+                    transport_type: aiForm.transport_type || 'SSE',
+                  });
+                } else if (aiModal === 'cloud') {
+                  await axios.post('/api/v1/ai-cloud/cloud-nodes', {
+                    node_code: aiForm.node_code || `NODE-${Date.now().toString().slice(-4)}`,
+                    cloud_provider: aiForm.provider || 'AWS',
+                    region: aiForm.region || 'ap-south-1',
+                    cluster_or_service_name: aiForm.cluster_name || 'asperion-prod-eks',
+                  });
+                } else if (aiModal === 'certs') {
+                  await axios.post('/api/v1/ai-cloud/certificates', {
+                    cert_code: aiForm.cert_code || `CERT-${Date.now().toString().slice(-4)}`,
+                    certificate_name: aiForm.certificate_name || 'Asperion Root CA',
+                    issuing_authority: aiForm.issuer || 'Asperion PKI',
+                    key_algorithm: aiForm.algorithm || 'RSA-4096',
+                  });
+                }
+                setAiModal(null);
+                setAiForm({});
+                loadData();
+              } finally {
+                setAiSaving(false);
+              }
+            }}
+            className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
+          >
+            <h3 className="font-bold text-slate-900 text-sm">
+              {aiModal === 'models' && 'Add AI Model API'}
+              {aiModal === 'mcps' && 'Add MCP Tool Server'}
+              {aiModal === 'cloud' && 'Add Cloud Environment'}
+              {aiModal === 'certs' && 'Add Authenticity Certificate'}
+            </h3>
+            {aiModal === 'models' && (
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Model Name *</label>
+                    <input required placeholder="e.g. gpt-4o / gemini-2.5-pro" value={aiForm.model_name || ''} onChange={(e) => setAiForm({ ...aiForm, model_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Provider *</label>
+                    <input required placeholder="OpenAI / Anthropic / Gemini" value={aiForm.provider || ''} onChange={(e) => setAiForm({ ...aiForm, provider: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">API Endpoint URL</label>
+                  <input placeholder="https://api.openai.com/v1/chat/completions" value={aiForm.endpoint_url || ''} onChange={(e) => setAiForm({ ...aiForm, endpoint_url: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Model Family / Role</label>
+                    <input placeholder="e.g. Reasoning LLM / Embedding" value={aiForm.model_family || ''} onChange={(e) => setAiForm({ ...aiForm, model_family: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Context Window (tokens)</label>
+                    <input type="number" min={0} placeholder="128000" value={aiForm.context_window_tokens || ''} onChange={(e) => setAiForm({ ...aiForm, context_window_tokens: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">RPM Limit</label>
+                    <input type="number" min={0} placeholder="500" value={aiForm.rpm_limit || ''} onChange={(e) => setAiForm({ ...aiForm, rpm_limit: e.target.value })} className="w-full border rounded-lg px-2 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">TPM Limit</label>
+                    <input type="number" min={0} placeholder="150000" value={aiForm.tpm_limit || ''} onChange={(e) => setAiForm({ ...aiForm, tpm_limit: e.target.value })} className="w-full border rounded-lg px-2 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Monthly Budget (INR)</label>
+                    <input type="number" min={0} placeholder="50000" value={aiForm.monthly_budget_inr || ''} onChange={(e) => setAiForm({ ...aiForm, monthly_budget_inr: e.target.value })} className="w-full border rounded-lg px-2 py-2" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Vault Credential Ref</label>
+                    <input placeholder="vault://ai-keys/prod-llm" value={aiForm.vault_secret_ref || ''} onChange={(e) => setAiForm({ ...aiForm, vault_secret_ref: e.target.value })} className="w-full border rounded-lg px-3 py-2 font-mono" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Model Status</label>
+                    <select value={aiForm.status || 'Active'} onChange={(e) => setAiForm({ ...aiForm, status: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                      <option value="Active">Active</option>
+                      <option value="Standby">Standby</option>
+                      <option value="Disabled">Disabled</option>
+                    </select>
+                  </div>
+                </div>
+              </>
+            )}
+            {aiModal === 'mcps' && (
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Server Name *</label>
+                    <input required placeholder="e.g. asperion-git-mcp" value={aiForm.server_name || ''} onChange={(e) => setAiForm({ ...aiForm, server_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Transport Type *</label>
+                    <select value={aiForm.transport_type || 'SSE'} onChange={(e) => setAiForm({ ...aiForm, transport_type: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                      <option value="SSE">SSE</option>
+                      <option value="stdio">stdio</option>
+                      <option value="HTTP">Streamable HTTP</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Server Endpoint URL *</label>
+                  <input required placeholder="https://mcp.internal.asperion.in/sse" value={aiForm.endpoint_url || ''} onChange={(e) => setAiForm({ ...aiForm, endpoint_url: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Authentication Type</label>
+                    <select value={aiForm.auth_type || 'Bearer / Vault'} onChange={(e) => setAiForm({ ...aiForm, auth_type: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                      <option value="Bearer / Vault">Bearer / Vault</option>
+                      <option value="mTLS">mTLS</option>
+                      <option value="API Key">API Key</option>
+                      <option value="None (Internal)">None (Internal)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Server Status</label>
+                    <select value={aiForm.status || 'Active'} onChange={(e) => setAiForm({ ...aiForm, status: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                      <option value="Active">Active</option>
+                      <option value="Standby">Standby</option>
+                      <option value="Disabled">Disabled</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Description</label>
+                  <textarea rows={2} placeholder="Available tools and scope..." value={aiForm.description || ''} onChange={(e) => setAiForm({ ...aiForm, description: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+              </>
+            )}
+            {aiModal === 'cloud' && (
+              <>
+                <input required placeholder="Cluster Name *" value={aiForm.cluster_name || ''} onChange={(e) => setAiForm({ ...aiForm, cluster_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                <input required placeholder="Cloud Provider (AWS / GCP / Azure) *" value={aiForm.provider || ''} onChange={(e) => setAiForm({ ...aiForm, provider: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                <input required placeholder="Region (e.g. ap-south-1) *" value={aiForm.region || ''} onChange={(e) => setAiForm({ ...aiForm, region: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+              </>
+            )}
+            {aiModal === 'certs' && (
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Certificate Name *</label>
+                    <input required placeholder="e.g. Asperion Root Signing CA" value={aiForm.certificate_name || ''} onChange={(e) => setAiForm({ ...aiForm, certificate_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Entity / Organization *</label>
+                    <input required placeholder="Asperion Digital Technologies" value={aiForm.entity_name || ''} onChange={(e) => setAiForm({ ...aiForm, entity_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Issuer / Issuing CA *</label>
+                  <input required placeholder="e.g. DigiCert / Internal PKI" value={aiForm.issuer || ''} onChange={(e) => setAiForm({ ...aiForm, issuer: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Cryptographic Algorithm *</label>
+                    <input required placeholder="RSA-4096 / ECDSA-P384" value={aiForm.algorithm || ''} onChange={(e) => setAiForm({ ...aiForm, algorithm: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">FIPS Level</label>
+                    <select value={aiForm.fips_level || 'FIPS 140-3 Level 3'} onChange={(e) => setAiForm({ ...aiForm, fips_level: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                      <option value="FIPS 140-3 Level 3">FIPS 140-3 Level 3</option>
+                      <option value="FIPS 140-2 Level 2">FIPS 140-2 Level 2</option>
+                      <option value="Standard">Standard</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Valid From *</label>
+                    <input type="date" required value={aiForm.valid_from || ''} onChange={(e) => setAiForm({ ...aiForm, valid_from: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Valid Until *</label>
+                    <input type="date" required value={aiForm.valid_until || ''} onChange={(e) => setAiForm({ ...aiForm, valid_until: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                </div>
+              </>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setAiModal(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
+              <button type="submit" disabled={aiSaving} className="px-3 py-1.5 bg-violet-600 text-white rounded-lg font-semibold">
+                {aiSaving ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

@@ -71,3 +71,93 @@ def record_audit_log(entry: AuditLogCreate, db: Session = Depends(get_db)):
     db.refresh(log_rec)
     return log_rec
 
+
+
+# --- COMPLETE GOVERNANCE CRUD EXTENSIONS (EDIT & DELETE) ---
+@router.patch("/resolutions/{res_id}")
+def update_resolution(res_id: int, payload: dict, db: Session = Depends(get_db)):
+    res = db.query(BoardResolution).filter(BoardResolution.id == res_id).first()
+    if not res:
+        raise HTTPException(status_code=404, detail="Resolution not found")
+    for k in ("title", "category", "date_passed", "status", "description"):
+        if k in payload and payload[k] is not None and hasattr(res, k):
+            setattr(res, k, payload[k])
+    db.commit()
+    db.refresh(res)
+    return res
+
+
+@router.delete("/resolutions/{res_id}")
+def delete_resolution(res_id: int, db: Session = Depends(get_db)):
+    res = db.query(BoardResolution).filter(BoardResolution.id == res_id).first()
+    if not res:
+        raise HTTPException(status_code=404, detail="Resolution not found")
+    db.delete(res)
+    db.commit()
+    return {"status": "deleted", "id": res_id}
+
+
+@router.patch("/compliance-calendar/{item_id}")
+def update_compliance_item(item_id: int, payload: dict, db: Session = Depends(get_db)):
+    item = db.query(ComplianceCalendarItem).filter(ComplianceCalendarItem.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Compliance item not found")
+    for k in ("title", "authority", "form_name", "due_date", "frequency", "penalty_risk", "responsible_person", "status"):
+        if k in payload and payload[k] is not None and hasattr(item, k):
+            setattr(item, k, payload[k])
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.delete("/compliance-calendar/{item_id}")
+def delete_compliance_item(item_id: int, db: Session = Depends(get_db)):
+    item = db.query(ComplianceCalendarItem).filter(ComplianceCalendarItem.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Compliance item not found")
+    db.delete(item)
+    db.commit()
+    return {"status": "deleted", "id": item_id}
+
+
+@router.post("/policies", status_code=201)
+def create_policy(payload: dict, db: Session = Depends(get_db)):
+    from app.models.governance import CorporatePolicy
+    pol = CorporatePolicy(
+        policy_code=payload.get("policy_code") or f"POL-{db.query(CorporatePolicy).count() + 1:03d}",
+        title=payload.get("title", "Untitled Policy"),
+        category=payload.get("category", "Governance"),
+        effective_date=payload.get("effective_date", ""),
+        summary=payload.get("summary", ""),
+        owner=payload.get("owner", "Director"),
+        status=payload.get("status", "Active"),
+    )
+    db.add(pol)
+    db.commit()
+    db.refresh(pol)
+    return pol
+
+
+@router.patch("/policies/{pol_id}")
+def update_policy(pol_id: int, payload: dict, db: Session = Depends(get_db)):
+    from app.models.governance import CorporatePolicy
+    pol = db.query(CorporatePolicy).filter(CorporatePolicy.id == pol_id).first()
+    if not pol:
+        raise HTTPException(status_code=404, detail="Policy not found")
+    for k in ("title", "category", "effective_date", "summary", "owner", "status"):
+        if k in payload and payload[k] is not None and hasattr(pol, k):
+            setattr(pol, k, payload[k])
+    db.commit()
+    db.refresh(pol)
+    return pol
+
+
+@router.delete("/policies/{pol_id}")
+def delete_policy(pol_id: int, db: Session = Depends(get_db)):
+    from app.models.governance import CorporatePolicy
+    pol = db.query(CorporatePolicy).filter(CorporatePolicy.id == pol_id).first()
+    if not pol:
+        raise HTTPException(status_code=404, detail="Policy not found")
+    db.delete(pol)
+    db.commit()
+    return {"status": "deleted", "id": pol_id}

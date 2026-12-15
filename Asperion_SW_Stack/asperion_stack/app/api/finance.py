@@ -167,6 +167,8 @@ def get_cashflow_forecast(db: Session = Depends(get_db)):
 
 @router.get("/13-week-forecast")
 def get_detailed_13_week_forecast(db: Session = Depends(get_db)):
+    if db.query(CashFlowEntry).count() == 0 and db.query(Invoice).count() == 0:
+        return {"weeks": [], "closing_cash": 0, "estimated_runway_months": 0}
     return generate_13_week_cashflow_model(db)
 
 @router.get("/fixed-assets")
@@ -180,3 +182,73 @@ def api_calculate_gst(taxable_amount: float, is_interstate: bool = False):
 @router.post("/calc-tds")
 def api_calculate_tds(gross_amount: float, section: str = "194J"):
     return calculate_tds(gross_amount, section)
+
+
+@router.post("/chart-of-accounts", status_code=201)
+def create_chart_account(payload: dict, db: Session = Depends(get_db)):
+    code = (payload.get("account_code") or "").strip()
+    if not code:
+        raise HTTPException(status_code=400, detail="account_code is required")
+    if db.query(AccountMaster).filter(AccountMaster.account_code == code).first():
+        raise HTTPException(status_code=409, detail=f"Account code '{code}' already exists")
+    acc = AccountMaster(
+        account_code=code,
+        account_name=(payload.get("account_name") or "New Account").strip(),
+        account_group=payload.get("account_group") or payload.get("account_type", "Asset"),
+        normal_balance=payload.get("normal_balance", "Debit"),
+        cost_center=payload.get("cost_center", "Corporate"),
+        notes=payload.get("notes") or payload.get("description", ""),
+        is_active=bool(payload.get("is_active", True)),
+    )
+    db.add(acc)
+    db.commit()
+    db.refresh(acc)
+    return acc
+
+
+@router.get("/chart-of-accounts/{acc_id}")
+def get_chart_account(acc_id: int, db: Session = Depends(get_db)):
+    acc = db.query(AccountMaster).filter(AccountMaster.id == acc_id).first()
+    if not acc:
+        raise HTTPException(status_code=404, detail="Account not found")
+    return acc
+
+
+@router.put("/chart-of-accounts/{acc_id}")
+@router.patch("/chart-of-accounts/{acc_id}")
+def update_chart_account(acc_id: int, payload: dict, db: Session = Depends(get_db)):
+    acc = db.query(AccountMaster).filter(AccountMaster.id == acc_id).first()
+    if not acc:
+        raise HTTPException(status_code=404, detail="Account not found")
+    for k in ("account_name", "account_group", "normal_balance", "cost_center", "notes", "is_active"):
+        if k in payload and payload[k] is not None:
+            setattr(acc, k, payload[k])
+    db.commit()
+    db.refresh(acc)
+    return acc
+
+
+@router.delete("/chart-of-accounts/{acc_id}")
+def delete_chart_account(acc_id: int, db: Session = Depends(get_db)):
+    acc = db.query(AccountMaster).filter(AccountMaster.id == acc_id).first()
+    if not acc:
+        raise HTTPException(status_code=404, detail="Account not found")
+    db.delete(acc)
+    db.commit()
+    return {"status": "deleted", "id": acc_id}
+
+
+@router.post("/cashflow-forecast", status_code=201)
+def create_cashflow_entry(payload: dict, db: Session = Depends(get_db)):
+    cf = CashFlowEntry(
+        period_label=payload.get("period_label", "Wk 1"),
+        opening_balance=float(payload.get("opening_balance") or 0),
+        inflows=float(payload.get("inflows") or 0),
+        outflows=float(payload.get("outflows") or 0),
+        closing_balance=float(payload.get("closing_balance") or 0),
+        net_burn_rate=float(payload.get("net_burn_rate") or 0),
+    )
+    db.add(cf)
+    db.commit()
+    db.refresh(cf)
+    return cf
