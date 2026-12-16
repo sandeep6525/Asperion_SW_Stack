@@ -1311,3 +1311,584 @@ def apply_template_to_department(dept_id: int, template_id: int, request: Reques
     _log_org_audit(db, actor, "APPLY_TEMPLATE", "DEPARTMENT", dept.code, None, {"template": tpl.code, "modules": applied})
     db.commit()
     return {"status": "applied", "department_id": dept_id, "template": tpl.code, "applied_modules": applied}
+
+
+# ─── Organization Setup Profile ──────────────────────────────────────────────────
+
+@router.get("/profile")
+def get_organization_profile(request: Request, db: Session = Depends(get_db)):
+    from app.models.organization import OrganizationProfile
+    OrganizationProfile.__table__.create(bind=db.get_bind(), checkfirst=True)
+    prof = db.query(OrganizationProfile).order_by(OrganizationProfile.id.asc()).first()
+    if not prof:
+        return {"is_setup_complete": False, "status": "Draft"}
+    return {
+        "id": prof.id,
+        "organization_name": prof.organization_name,
+        "legal_name": prof.legal_name,
+        "organization_type": prof.organization_type,
+        "cin": prof.cin,
+        "gstin": prof.gstin,
+        "pan": prof.pan,
+        "incorporation_date": prof.incorporation_date,
+        "website": prof.website,
+        "official_email": prof.official_email,
+        "official_phone": prof.official_phone,
+        "address_line_1": prof.address_line_1,
+        "address_line_2": prof.address_line_2,
+        "country": prof.country,
+        "state": prof.state,
+        "city": prof.city,
+        "district": prof.district,
+        "postal_code": prof.postal_code,
+        "registered_office_address": prof.registered_office_address,
+        "corporate_office_address": prof.corporate_office_address,
+        "contact_name": prof.contact_name,
+        "contact_designation": prof.contact_designation,
+        "contact_email": prof.contact_email,
+        "contact_mobile": prof.contact_mobile,
+        "contact_alt_phone": prof.contact_alt_phone,
+        "logo_url": prof.logo_url,
+        "favicon_url": prof.favicon_url,
+        "primary_color": prof.primary_color,
+        "secondary_color": prof.secondary_color,
+        "industry": prof.industry,
+        "employee_count": prof.employee_count,
+        "fiscal_year_start": prof.fiscal_year_start,
+        "default_currency": prof.default_currency,
+        "timezone": prof.timezone,
+        "description": prof.description,
+        "status": prof.status,
+        "is_setup_complete": prof.is_setup_complete,
+        "updated_by": prof.updated_by,
+        "updated_at": prof.updated_at.isoformat() if prof.updated_at else None,
+    }
+
+
+@router.put("/profile")
+def upsert_organization_profile(payload: dict, request: Request, db: Session = Depends(get_db)):
+    from app.models.organization import OrganizationProfile
+    actor = _actor(request)
+    if actor.get("role") not in ("DIRECTOR", "SUPER_ADMIN"):
+        raise HTTPException(status_code=403, detail="Only Organization Administrators (Director / Super Admin) can update organization setup.")
+    OrganizationProfile.__table__.create(bind=db.get_bind(), checkfirst=True)
+
+    is_draft = payload.get("status") == "Draft"
+    if not is_draft:
+        for req_field in ("organization_name", "address_line_1", "country", "state", "city", "postal_code", "contact_name", "contact_email", "contact_mobile"):
+            if not str(payload.get(req_field) or "").strip():
+                raise HTTPException(status_code=400, detail=f"'{req_field}' is required.")
+
+    prof = db.query(OrganizationProfile).order_by(OrganizationProfile.id.asc()).first()
+    if not prof:
+        prof = OrganizationProfile(
+            organization_name=str(payload.get("organization_name") or "").strip(),
+            address_line_1=str(payload.get("address_line_1") or "").strip(),
+            country=str(payload.get("country") or "India").strip(),
+            state=str(payload.get("state") or "").strip(),
+            city=str(payload.get("city") or "").strip(),
+            postal_code=str(payload.get("postal_code") or "").strip(),
+            contact_name=str(payload.get("contact_name") or "").strip(),
+            contact_email=str(payload.get("contact_email") or "").strip(),
+            contact_mobile=str(payload.get("contact_mobile") or "").strip(),
+        )
+        db.add(prof)
+
+    updatable = (
+        "organization_name", "legal_name", "organization_type", "cin", "gstin", "pan",
+        "incorporation_date", "website", "official_email", "official_phone",
+        "address_line_1", "address_line_2", "country", "state", "city", "district",
+        "postal_code", "registered_office_address", "corporate_office_address",
+        "contact_name", "contact_designation", "contact_email", "contact_mobile", "contact_alt_phone",
+        "logo_url", "favicon_url", "primary_color", "secondary_color",
+        "industry", "fiscal_year_start", "default_currency", "timezone", "description", "status"
+    )
+    for k in updatable:
+        if k in payload and payload[k] is not None:
+            setattr(prof, k, str(payload[k]).strip() if isinstance(payload[k], str) else payload[k])
+    if "employee_count" in payload:
+        prof.employee_count = int(payload["employee_count"]) if payload["employee_count"] not in (None, "") else None
+
+    prof.is_setup_complete = not is_draft
+    prof.updated_by = actor.get("email", "admin")
+    db.commit()
+    db.refresh(prof)
+    return {"status": "saved", "id": prof.id, "is_setup_complete": prof.is_setup_complete}
+
+
+@router.post("/profile/upload-branding")
+async def upload_organization_branding(request: Request):
+    import os
+    import uuid
+    actor = _actor(request)
+    if actor.get("role") not in ("DIRECTOR", "SUPER_ADMIN"):
+        raise HTTPException(status_code=403, detail="Only Organization Administrators can upload branding assets.")
+    form = await request.form()
+    file = form.get("file")
+    if not file or not hasattr(file, "filename"):
+        raise HTTPException(status_code=400, detail="No file uploaded.")
+    ext = os.path.splitext(file.filename)[1].lower()
+    if ext not in (".png", ".jpg", ".jpeg", ".webp", ".svg", ".ico"):
+        raise HTTPException(status_code=400, detail="Invalid file type. Allowed: PNG, JPG, WEBP, SVG, ICO.")
+    content = await file.read()
+    if len(content) > 2 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="File size exceeds 2 MB limit.")
+    upload_dir = os.path.join(os.getcwd(), "uploads", "branding")
+    os.makedirs(upload_dir, exist_ok=True)
+    fname = f"brand_{uuid.uuid4().hex[:12]}{ext}"
+    with open(os.path.join(upload_dir, fname), "wb") as f:
+        f.write(content)
+    return {"url": f"/uploads/branding/{fname}"}
+
+
+# ─── Dynamic Application & Submenu Management ───────────────────────────────────
+
+def _ensure_app_tables(db: Session):
+    from app.models.organization import RegisteredApplication, ApplicationSubmenu
+    RegisteredApplication.__table__.create(bind=db.get_bind(), checkfirst=True)
+    ApplicationSubmenu.__table__.create(bind=db.get_bind(), checkfirst=True)
+
+
+@router.get("/applications")
+def list_registered_applications(request: Request, db: Session = Depends(get_db)):
+    from app.models.organization import RegisteredApplication, ApplicationSubmenu
+    _ensure_app_tables(db)
+    actor = _actor(request)
+    is_admin = actor.get("role") in ("DIRECTOR", "SUPER_ADMIN")
+    q = db.query(RegisteredApplication)
+    if not is_admin:
+        q = q.filter(RegisteredApplication.status == "Active")
+    apps = q.order_by(RegisteredApplication.display_order.asc(), RegisteredApplication.id.asc()).all()
+    result = []
+    for a in apps:
+        sq = db.query(ApplicationSubmenu).filter(ApplicationSubmenu.application_id == a.id)
+        if not is_admin:
+            sq = sq.filter(ApplicationSubmenu.status == "Active")
+        subs = sq.order_by(ApplicationSubmenu.display_order.asc(), ApplicationSubmenu.id.asc()).all()
+        result.append({
+            "id": a.id,
+            "app_code": a.app_code,
+            "app_name": a.app_name,
+            "description": a.description,
+            "icon": a.icon,
+            "category": a.category,
+            "route_path": a.route_path,
+            "display_order": a.display_order,
+            "status": a.status,
+            "logo_url": a.logo_url,
+            "department": a.department,
+            "owner": a.owner,
+            "version": a.version,
+            "docs_url": a.docs_url,
+            "submenus": [
+                {
+                    "id": s.id,
+                    "application_id": s.application_id,
+                    "submenu_code": s.submenu_code,
+                    "submenu_name": s.submenu_name,
+                    "route_path": s.route_path,
+                    "icon": s.icon,
+                    "display_order": s.display_order,
+                    "description": s.description,
+                    "required_permission": s.required_permission,
+                    "status": s.status,
+                }
+                for s in subs
+            ],
+        })
+    return result
+
+
+@router.post("/applications", status_code=201)
+def create_registered_application(payload: dict, request: Request, db: Session = Depends(get_db)):
+    from app.models.organization import RegisteredApplication
+    _ensure_app_tables(db)
+    actor = _actor(request)
+    if actor.get("role") not in ("DIRECTOR", "SUPER_ADMIN"):
+        raise HTTPException(status_code=403, detail="Only Director / Super Admin can register applications.")
+    code = (payload.get("app_code") or "").strip().lower()
+    name = (payload.get("app_name") or "").strip()
+    route_path = (payload.get("route_path") or "").strip()
+    if not code or not name or not route_path:
+        raise HTTPException(status_code=400, detail="app_code, app_name, and route_path are required.")
+    if db.query(RegisteredApplication).filter(RegisteredApplication.app_code == code).first():
+        raise HTTPException(status_code=409, detail=f"Application code '{code}' already exists.")
+    app_rec = RegisteredApplication(
+        app_code=code,
+        app_name=name,
+        description=(payload.get("description") or "").strip() or name,
+        icon=(payload.get("icon") or "fa-cubes").strip(),
+        category=(payload.get("category") or "Operations").strip(),
+        route_path=route_path,
+        display_order=int(payload.get("display_order") or 100),
+        status=payload.get("status") if payload.get("status") in ("Active", "Inactive") else "Active",
+        logo_url=payload.get("logo_url"),
+        department=payload.get("department"),
+        owner=payload.get("owner"),
+        version=payload.get("version"),
+        docs_url=payload.get("docs_url"),
+    )
+    db.add(app_rec)
+    db.commit()
+    db.refresh(app_rec)
+    return app_rec
+
+
+@router.patch("/applications/{app_id}")
+def update_registered_application(app_id: int, payload: dict, request: Request, db: Session = Depends(get_db)):
+    from app.models.organization import RegisteredApplication
+    _ensure_app_tables(db)
+    actor = _actor(request)
+    if actor.get("role") not in ("DIRECTOR", "SUPER_ADMIN"):
+        raise HTTPException(status_code=403, detail="Only Director / Super Admin can update applications.")
+    app_rec = db.query(RegisteredApplication).filter(RegisteredApplication.id == app_id).first()
+    if not app_rec:
+        raise HTTPException(status_code=404, detail="Application not found.")
+    for k in ("app_name", "description", "icon", "category", "route_path", "status", "logo_url", "department", "owner", "version", "docs_url"):
+        if k in payload and payload[k] is not None:
+            setattr(app_rec, k, payload[k])
+    if "display_order" in payload and payload["display_order"] is not None:
+        app_rec.display_order = int(payload["display_order"])
+    db.commit()
+    db.refresh(app_rec)
+    return app_rec
+
+
+@router.post("/applications/{app_id}/toggle-status")
+def toggle_application_status(app_id: int, request: Request, db: Session = Depends(get_db)):
+    from app.models.organization import RegisteredApplication
+    _ensure_app_tables(db)
+    actor = _actor(request)
+    if actor.get("role") not in ("DIRECTOR", "SUPER_ADMIN"):
+        raise HTTPException(status_code=403, detail="Only Director / Super Admin can toggle application status.")
+    app_rec = db.query(RegisteredApplication).filter(RegisteredApplication.id == app_id).first()
+    if not app_rec:
+        raise HTTPException(status_code=404, detail="Application not found.")
+    app_rec.status = "Inactive" if app_rec.status == "Active" else "Active"
+    db.commit()
+    db.refresh(app_rec)
+    return {"id": app_rec.id, "status": app_rec.status}
+
+
+@router.post("/applications/{app_id}/submenus", status_code=201)
+def create_application_submenu(app_id: int, payload: dict, request: Request, db: Session = Depends(get_db)):
+    from app.models.organization import RegisteredApplication, ApplicationSubmenu
+    _ensure_app_tables(db)
+    actor = _actor(request)
+    if actor.get("role") not in ("DIRECTOR", "SUPER_ADMIN"):
+        raise HTTPException(status_code=403, detail="Only Director / Super Admin can manage submenus.")
+    if not db.query(RegisteredApplication).filter(RegisteredApplication.id == app_id).first():
+        raise HTTPException(status_code=404, detail="Application not found.")
+    code = (payload.get("submenu_code") or "").strip().lower()
+    name = (payload.get("submenu_name") or "").strip()
+    route_path = (payload.get("route_path") or "").strip()
+    if not code or not name or not route_path:
+        raise HTTPException(status_code=400, detail="submenu_code, submenu_name, and route_path are required.")
+    if db.query(ApplicationSubmenu).filter(ApplicationSubmenu.application_id == app_id, ApplicationSubmenu.submenu_code == code).first():
+        raise HTTPException(status_code=409, detail=f"Submenu code '{code}' already exists in this application.")
+    sub = ApplicationSubmenu(
+        application_id=app_id,
+        submenu_code=code,
+        submenu_name=name,
+        route_path=route_path,
+        icon=(payload.get("icon") or "fa-circle-dot").strip(),
+        display_order=int(payload.get("display_order") or 10),
+        description=payload.get("description"),
+        required_permission=payload.get("required_permission"),
+        status=payload.get("status") if payload.get("status") in ("Active", "Inactive") else "Active",
+    )
+    db.add(sub)
+    db.commit()
+    db.refresh(sub)
+    return sub
+
+
+@router.patch("/applications/{app_id}/submenus/{sub_id}")
+def update_application_submenu(app_id: int, sub_id: int, payload: dict, request: Request, db: Session = Depends(get_db)):
+    from app.models.organization import ApplicationSubmenu
+    _ensure_app_tables(db)
+    actor = _actor(request)
+    if actor.get("role") not in ("DIRECTOR", "SUPER_ADMIN"):
+        raise HTTPException(status_code=403, detail="Only Director / Super Admin can update submenus.")
+    sub = db.query(ApplicationSubmenu).filter(ApplicationSubmenu.id == sub_id, ApplicationSubmenu.application_id == app_id).first()
+    if not sub:
+        raise HTTPException(status_code=404, detail="Submenu not found.")
+    for k in ("submenu_name", "route_path", "icon", "description", "required_permission", "status"):
+        if k in payload and payload[k] is not None:
+            setattr(sub, k, payload[k])
+    if "display_order" in payload and payload["display_order"] is not None:
+        sub.display_order = int(payload["display_order"])
+    db.commit()
+    db.refresh(sub)
+    return sub
+
+
+# ─── Centralized Organization Document Management ───────────────────────────────
+
+def _ensure_doc_tables(db: Session):
+    from app.models.organization import OrganizationDocument
+    OrganizationDocument.__table__.create(bind=db.get_bind(), checkfirst=True)
+
+
+@router.get("/documents")
+def list_organization_documents(request: Request, include_archived: bool = False, db: Session = Depends(get_db)):
+    from app.models.organization import OrganizationDocument
+    _ensure_doc_tables(db)
+    actor = _actor(request)
+    if actor.get("role") not in ("DIRECTOR", "SUPER_ADMIN"):
+        raise HTTPException(status_code=403, detail="Only Director / Super Admin can access Document & Information Center.")
+    q = db.query(OrganizationDocument)
+    if not include_archived:
+        q = q.filter(OrganizationDocument.is_archived == False)  # noqa: E712
+    docs = q.order_by(OrganizationDocument.created_at.desc()).all()
+    from app.engines.expiry_engine import classify_expiry
+    return [
+        {
+            "id": d.id,
+            "document_name": d.document_name,
+            "document_category": d.document_category,
+            "document_type": d.document_type,
+            "document_number": d.document_number,
+            "issue_date": d.issue_date,
+            "expiry_date": d.expiry_date,
+            "issuing_authority": d.issuing_authority,
+            "description": d.description,
+            "file_name": d.file_name,
+            "mime_type": d.mime_type,
+            "file_size_bytes": d.file_size_bytes,
+            "visibility": d.visibility,
+            "department": d.department,
+            "version": d.version,
+            "is_archived": d.is_archived,
+            "uploaded_by": d.uploaded_by,
+            "created_at": d.created_at.isoformat() if d.created_at else None,
+            **classify_expiry(d.expiry_date),
+        }
+        for d in docs
+    ]
+
+
+@router.post("/documents", status_code=201)
+async def upload_organization_document(request: Request, db: Session = Depends(get_db)):
+    import os
+    import uuid
+    from app.models.organization import OrganizationDocument
+    _ensure_doc_tables(db)
+    actor = _actor(request)
+    if actor.get("role") not in ("DIRECTOR", "SUPER_ADMIN"):
+        raise HTTPException(status_code=403, detail="Only Director / Super Admin can upload documents.")
+    form = await request.form()
+    file = form.get("file")
+    if not file or not hasattr(file, "filename"):
+        raise HTTPException(status_code=400, detail="File upload is required.")
+    ext = os.path.splitext(file.filename)[1].lower()
+    if ext not in (".pdf", ".doc", ".docx", ".xls", ".xlsx", ".png", ".jpg", ".jpeg"):
+        raise HTTPException(status_code=400, detail="Unsupported file type. Allowed: PDF, DOC, DOCX, XLS, XLSX, PNG, JPG.")
+    content = await file.read()
+    if len(content) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="File size exceeds 10 MB limit.")
+
+    doc_name = str(form.get("document_name") or "").strip()
+    doc_cat = str(form.get("document_category") or "Other Documents").strip()
+    if not doc_name:
+        raise HTTPException(status_code=400, detail="document_name is required.")
+
+    upload_dir = os.path.join(os.getcwd(), "uploads", "org_documents")
+    os.makedirs(upload_dir, exist_ok=True)
+    stored_name = f"doc_{uuid.uuid4().hex[:12]}{ext}"
+    stored_path = os.path.join(upload_dir, stored_name)
+    with open(stored_path, "wb") as f:
+        f.write(content)
+
+    doc = OrganizationDocument(
+        document_name=doc_name,
+        document_category=doc_cat,
+        document_type=str(form.get("document_type") or "").strip() or None,
+        document_number=str(form.get("document_number") or "").strip() or None,
+        issue_date=str(form.get("issue_date") or "").strip() or None,
+        expiry_date=str(form.get("expiry_date") or "").strip() or None,
+        issuing_authority=str(form.get("issuing_authority") or "").strip() or None,
+        description=str(form.get("description") or "").strip() or None,
+        file_name=file.filename,
+        file_path=stored_path,
+        mime_type=getattr(file, "content_type", None),
+        file_size_bytes=len(content),
+        visibility=str(form.get("visibility") or "Internal").strip(),
+        department=str(form.get("department") or "").strip() or None,
+        uploaded_by=actor.get("email", "user"),
+    )
+    try:
+        db.add(doc)
+        db.commit()
+        db.refresh(doc)
+    except Exception:
+        db.rollback()
+        if os.path.exists(stored_path):
+            os.remove(stored_path)
+        raise
+    return {"id": doc.id, "document_name": doc.document_name, "file_name": doc.file_name}
+
+
+@router.patch("/documents/{doc_id}")
+def update_organization_document(doc_id: int, payload: dict, request: Request, db: Session = Depends(get_db)):
+    from app.models.organization import OrganizationDocument
+    _ensure_doc_tables(db)
+    actor = _actor(request)
+    if actor.get("role") not in ("DIRECTOR", "SUPER_ADMIN", "FINANCE_HEAD", "HR_HEAD", "DELIVERY_HEAD", "SOC_LEAD"):
+        raise HTTPException(status_code=403, detail="Insufficient permissions to edit document metadata.")
+    doc = db.query(OrganizationDocument).filter(OrganizationDocument.id == doc_id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    for k in ("document_name", "document_category", "document_type", "document_number", "issue_date", "expiry_date", "issuing_authority", "description", "visibility", "department"):
+        if k in payload and payload[k] is not None:
+            setattr(doc, k, payload[k])
+    doc.version = (doc.version or 1) + 1
+    db.commit()
+    db.refresh(doc)
+    return {"id": doc.id, "version": doc.version, "status": "updated"}
+
+
+@router.post("/documents/{doc_id}/archive")
+def archive_organization_document(doc_id: int, request: Request, db: Session = Depends(get_db)):
+    from app.models.organization import OrganizationDocument
+    _ensure_doc_tables(db)
+    actor = _actor(request)
+    if actor.get("role") not in ("DIRECTOR", "SUPER_ADMIN"):
+        raise HTTPException(status_code=403, detail="Only Director / Super Admin can archive documents.")
+    doc = db.query(OrganizationDocument).filter(OrganizationDocument.id == doc_id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    doc.is_archived = True
+    db.commit()
+    return {"id": doc.id, "is_archived": doc.is_archived}
+
+
+@router.post("/documents/{doc_id}/unarchive")
+def unarchive_organization_document(doc_id: int, request: Request, db: Session = Depends(get_db)):
+    from app.models.organization import OrganizationDocument
+    _ensure_doc_tables(db)
+    actor = _actor(request)
+    if actor.get("role") not in ("DIRECTOR", "SUPER_ADMIN"):
+        raise HTTPException(status_code=403, detail="Only Director / Super Admin can unarchive documents.")
+    doc = db.query(OrganizationDocument).filter(OrganizationDocument.id == doc_id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    doc.is_archived = False
+    db.commit()
+    return {"id": doc.id, "is_archived": doc.is_archived}
+
+
+@router.get("/documents/{doc_id}/download")
+def download_organization_document(doc_id: int, request: Request, inline: bool = False, db: Session = Depends(get_db)):
+    import os
+    from fastapi.responses import FileResponse
+    from app.models.organization import OrganizationDocument
+    _ensure_doc_tables(db)
+    actor = _actor(request)
+    if actor.get("role") not in ("DIRECTOR", "SUPER_ADMIN"):
+        raise HTTPException(status_code=403, detail="Only Director / Super Admin can download documents.")
+    doc = db.query(OrganizationDocument).filter(OrganizationDocument.id == doc_id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    if not os.path.exists(doc.file_path):
+        raise HTTPException(status_code=404, detail="Stored file not found on disk.")
+    disposition = "inline" if inline else "attachment"
+    return FileResponse(
+        doc.file_path,
+        filename=doc.file_name,
+        media_type=doc.mime_type or "application/octet-stream",
+        content_disposition_type=disposition,
+    )
+
+
+@router.get("/expiry-alerts")
+def get_global_expiry_alerts(request: Request, db: Session = Depends(get_db)):
+    from app.models.organization import OrganizationDocument
+    from app.models.iso_standards import ISOCertificationMaster
+    from app.engines.expiry_engine import classify_expiry
+    actor = _actor(request)
+    if actor.get("role") not in ("DIRECTOR", "SUPER_ADMIN"):
+        raise HTTPException(status_code=403, detail="Only Director / Super Admin can view global expiry alerts.")
+    _ensure_doc_tables(db)
+    items = []
+    for d in db.query(OrganizationDocument).filter(OrganizationDocument.is_archived == False).all():  # noqa: E712
+        info = classify_expiry(d.expiry_date)
+        items.append({
+            "source": "Document Center",
+            "id": d.id,
+            "name": d.document_name,
+            "category": d.document_category,
+            "expiry_date": d.expiry_date,
+            "responsible": d.uploaded_by,
+            **info,
+        })
+    for c in db.query(ISOCertificationMaster).all():
+        exp_val = getattr(c, "expiry_date", None) or getattr(c, "valid_until", None)
+        info = classify_expiry(exp_val)
+        items.append({
+            "source": "ISO Certification",
+            "id": c.id,
+            "name": f"{c.standard_code} — {c.standard_name}",
+            "category": "ISO Certifications",
+            "expiry_date": str(exp_val) if exp_val else None,
+            "responsible": c.management_representative,
+            **info,
+        })
+    return {
+        "summary": {
+            "total_active": len(items),
+            "expiring_6m": sum(1 for i in items if i["expiry_status"] == "WARNING_6M"),
+            "expiring_3m": sum(1 for i in items if i["expiry_status"] == "WARNING_3M"),
+            "expiring_1m": sum(1 for i in items if i["expiry_status"] == "CRITICAL_1M"),
+            "expired": sum(1 for i in items if i["expiry_status"] == "EXPIRED"),
+        },
+        "items": items,
+    }
+
+
+@router.post("/documents/{doc_id}/renew")
+async def renew_organization_document(doc_id: int, request: Request, db: Session = Depends(get_db)):
+    import os
+    import uuid
+    from app.models.organization import OrganizationDocument
+    from app.engines.expiry_engine import classify_expiry
+    _ensure_doc_tables(db)
+    actor = _actor(request)
+    if actor.get("role") not in ("DIRECTOR", "SUPER_ADMIN"):
+        raise HTTPException(status_code=403, detail="Only Director / Super Admin can renew documents.")
+    doc = db.query(OrganizationDocument).filter(OrganizationDocument.id == doc_id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found.")
+
+    form = await request.form()
+    new_issue = str(form.get("issue_date") or "").strip()
+    new_expiry = str(form.get("expiry_date") or "").strip()
+    if new_issue:
+        doc.issue_date = new_issue
+    if new_expiry:
+        doc.expiry_date = new_expiry
+
+    file = form.get("file")
+    if file and hasattr(file, "filename") and file.filename:
+        ext = os.path.splitext(file.filename)[1].lower()
+        if ext not in (".pdf", ".doc", ".docx", ".xls", ".xlsx", ".png", ".jpg", ".jpeg"):
+            raise HTTPException(status_code=400, detail="Unsupported file type.")
+        content = await file.read()
+        if len(content) > 10 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="File size exceeds 10 MB limit.")
+        upload_dir = os.path.join(os.getcwd(), "uploads", "org_documents")
+        os.makedirs(upload_dir, exist_ok=True)
+        stored_name = f"doc_{uuid.uuid4().hex[:12]}{ext}"
+        stored_path = os.path.join(upload_dir, stored_name)
+        with open(stored_path, "wb") as f:
+            f.write(content)
+        doc.file_name = file.filename
+        doc.file_path = stored_path
+        doc.mime_type = getattr(file, "content_type", None)
+        doc.file_size_bytes = len(content)
+
+    doc.version = (doc.version or 1) + 1
+    doc.is_archived = False
+    db.commit()
+    db.refresh(doc)
+    return {"id": doc.id, "version": doc.version, "expiry_date": doc.expiry_date, **classify_expiry(doc.expiry_date)}

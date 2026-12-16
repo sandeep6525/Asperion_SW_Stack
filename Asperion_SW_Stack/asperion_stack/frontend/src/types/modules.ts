@@ -14,6 +14,7 @@ export interface NavItem {
 export const ALL_NAV_ITEMS: NavItem[] = [
   // 24 Operating Modules
   { target: 'dashboard', label: 'Executive MIS', icon: 'fa-solid fa-chart-pie', category: 'Operating Modules', endpoint: '/api/v1/analytics/overview' },
+  { target: 'documents', label: 'Documents', icon: 'fa-solid fa-folder-open', category: 'Operating Modules', endpoint: '/api/v1/organization/documents' },
   { target: 'governance', label: 'Governance & OPC', icon: 'fa-solid fa-scale-balanced', category: 'Operating Modules', endpoint: '/api/v1/governance/entity' },
   { target: 'crm', label: 'CRM & Contracting', icon: 'fa-solid fa-handshake', category: 'Operating Modules', endpoint: '/api/v1/crm-enterprise/pipeline-summary' },
   { target: 'finance', label: 'Finance, Tax & AP/AR', icon: 'fa-solid fa-file-invoice-dollar', category: 'Operating Modules', endpoint: '/api/v1/finance/invoices' },

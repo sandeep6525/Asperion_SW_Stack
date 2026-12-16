@@ -22,9 +22,11 @@ class InvoiceCreate(BaseModel):
     invoice_date: date
     due_date: date
     taxable_value: float
+    gst_rate: float = 0.18
     is_interstate: bool = False
     project_ref: Optional[str] = None
     payment_terms: str = "Net 30 Days"
+    status: str = "Issued"
 
 class InvoiceOut(BaseModel):
     id: int
@@ -76,6 +78,18 @@ class APBillOut(BaseModel):
     created_at: datetime
     class Config:
         from_attributes = True
+
+class CashFlowCreate(BaseModel):
+    period_label: str
+    opening_balance: float = 0.0
+    customer_collections: float = 0.0
+    other_inflows: float = 0.0
+    payroll_payout: float = 0.0
+    vendor_payments: float = 0.0
+    tax_statutory_payout: float = 0.0
+    capex_admin: float = 0.0
+    runway_months: float = 12.0
+
 
 class CashFlowForecastOut(BaseModel):
     id: int

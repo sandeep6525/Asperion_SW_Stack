@@ -139,7 +139,7 @@ def seed_database():
     seed_default_users(db)
     
     # Check if already seeded
-    if db.query(EntityMaster).first():
+    if db.query(EntityMaster).first() or db.query(Employee).first():
         if not db.query(Opportunity).first():
             _seed_crm_erm(db)
             db.commit()
@@ -464,6 +464,8 @@ def seed_database():
     ]
 
     for code, name, email, role, dept, ctc_val in employees_seed:
+        if db.query(Employee).filter(Employee.emp_code == code).first():
+            continue
         emp = Employee(
             emp_code=code,
             full_name=name,

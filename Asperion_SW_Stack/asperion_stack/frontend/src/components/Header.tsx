@@ -527,59 +527,6 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </header>
 
-      {/* 2. Real-Time Live Enterprise Status Ticker Sub-Bar */}
-      <div className="bg-slate-950 text-slate-300 border-b border-slate-800/80 px-4 sm:px-6 py-1.5 text-xs flex items-center justify-between overflow-hidden select-none shadow-sm">
-        <div className="flex items-center gap-4 overflow-x-auto whitespace-nowrap scrollbar-none py-0.5">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
-            <span>ASPERION OS 2.0</span>
-          </span>
-          <span className="text-slate-600">|</span>
-          <span className="inline-flex items-center gap-1 text-slate-400">
-            <i className="fa-solid fa-building-columns text-blue-400"></i>
-            <span>
-              CIN: <strong className="text-slate-200 font-mono">U85500KA2026OPC222069</strong>
-            </span>
-          </span>
-          <span className="text-slate-600">|</span>
-          <span className="inline-flex items-center gap-1 text-slate-400">
-            <i className="fa-solid fa-certificate text-amber-400"></i>
-            <span>
-              ISO Certified: <strong className="text-emerald-400">9001 &bull; 27001 &bull; 42001 &bull; 20000-1 &bull; 22301</strong>
-            </span>
-          </span>
-          <span className="text-slate-600">|</span>
-          <span className="inline-flex items-center gap-1 text-slate-400">
-            <i className="fa-solid fa-fingerprint text-indigo-400"></i>
-            <span>
-              FIDO2 / ZTNA: <strong className="text-cyan-300">100% Bound</strong>
-            </span>
-          </span>
-          <span className="text-slate-600">|</span>
-          <span className="inline-flex items-center gap-1 text-slate-400">
-            <i className="fa-solid fa-server text-sky-400"></i>
-            <span>
-              Multi-Region DR: <strong className="text-emerald-400">RTO 18.5m &bull; Zero Data Loss</strong>
-            </span>
-          </span>
-          <span className="text-slate-600">|</span>
-          <span className="inline-flex items-center gap-1 text-slate-400">
-            <i className="fa-solid fa-shield-virus text-rose-400"></i>
-            <span>
-              CERT-In War Room: <strong className="text-rose-300">6h SLA Active</strong>
-            </span>
-          </span>
-        </div>
-        <div className="hidden xl:flex items-center gap-3 text-[11px] font-mono text-slate-400 shrink-0 pl-4 border-l border-slate-800">
-          <span>
-            Horamavu HQ: <strong className="text-emerald-400">ONLINE</strong>
-          </span>
-          <span>
-            IoT Sensing Canary: <strong className="text-indigo-400">10s SYNC</strong>
-          </span>
-        </div>
-      </div>
-
       {/* 3. Universal Command Palette Search Modal (Ctrl+K) */}
       {isSearchOpen && (
         <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-start justify-center pt-20 p-4">

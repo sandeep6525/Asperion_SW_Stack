@@ -231,6 +231,16 @@ MODULE_PERMISSION_REGISTRY: List[Dict[str, Any]] = [
         "parent_module": None,
     },
     {
+        "module_id": "documents",
+        "name": "Document & Information Center",
+        "route": "/documents",
+        "category": "Administration",
+        "required_permissions": ["view"],
+        "allowed_roles": ["DIRECTOR"],
+        "data_scope": "GLOBAL",
+        "parent_module": None,
+    },
+    {
         "module_id": "strategy",
         "name": "Strategy, KPIs & Decisions",
         "route": "/strategy",

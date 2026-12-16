@@ -104,3 +104,122 @@ class DepartmentDashboardConfig(Base):
     data_scope = Column(String(30), default="DEPARTMENT", nullable=False)
     updated_by = Column(String(120), nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class OrganizationProfile(Base):
+    __tablename__ = "organization_profiles"
+
+    id = Column(Integer, primary_key=True, index=True)
+    # Section A — Basic Organization Details
+    organization_name = Column(String(255), nullable=False)
+    legal_name = Column(String(255), nullable=True)
+    organization_type = Column(String(80), default="Private Limited", nullable=False)
+    cin = Column(String(50), nullable=True)
+    gstin = Column(String(30), nullable=True)
+    pan = Column(String(20), nullable=True)
+    incorporation_date = Column(String(20), nullable=True)
+    website = Column(String(255), nullable=True)
+    official_email = Column(String(150), nullable=True)
+    official_phone = Column(String(40), nullable=True)
+
+    # Section B — Address Details
+    address_line_1 = Column(String(255), nullable=False)
+    address_line_2 = Column(String(255), nullable=True)
+    country = Column(String(100), default="India", nullable=False)
+    state = Column(String(100), nullable=False)
+    city = Column(String(100), nullable=False)
+    district = Column(String(100), nullable=True)
+    postal_code = Column(String(20), nullable=False)
+    registered_office_address = Column(Text, nullable=True)
+    corporate_office_address = Column(Text, nullable=True)
+
+    # Section C — Primary Contact Person
+    contact_name = Column(String(150), nullable=False)
+    contact_designation = Column(String(120), nullable=True)
+    contact_email = Column(String(150), nullable=False)
+    contact_mobile = Column(String(40), nullable=False)
+    contact_alt_phone = Column(String(40), nullable=True)
+
+    # Section D — Company Branding
+    logo_url = Column(String(500), nullable=True)
+    favicon_url = Column(String(500), nullable=True)
+    primary_color = Column(String(20), default="#2563eb", nullable=False)
+    secondary_color = Column(String(20), default="#0f172a", nullable=False)
+
+    # Section E — Additional Details
+    industry = Column(String(120), nullable=True)
+    employee_count = Column(Integer, nullable=True)
+    fiscal_year_start = Column(String(30), default="April", nullable=False)
+    default_currency = Column(String(10), default="INR", nullable=False)
+    timezone = Column(String(80), default="Asia/Kolkata", nullable=False)
+    description = Column(Text, nullable=True)
+
+    status = Column(String(30), default="Active", nullable=False)  # Draft | Active
+    is_setup_complete = Column(Boolean, default=False, nullable=False)
+    updated_by = Column(String(120), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class RegisteredApplication(Base):
+    __tablename__ = "applications"
+
+    id = Column(Integer, primary_key=True, index=True)
+    app_code = Column(String(60), unique=True, index=True, nullable=False)
+    app_name = Column(String(150), nullable=False)
+    description = Column(Text, nullable=False)
+    icon = Column(String(80), default="fa-cubes", nullable=False)
+    category = Column(String(80), default="Operations", nullable=False)
+    route_path = Column(String(200), nullable=False)
+    display_order = Column(Integer, default=100, nullable=False)
+    status = Column(String(20), default="Active", nullable=False)  # Active | Inactive
+    logo_url = Column(String(500), nullable=True)
+    department = Column(String(100), nullable=True)
+    owner = Column(String(120), nullable=True)
+    version = Column(String(40), nullable=True)
+    docs_url = Column(String(500), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class ApplicationSubmenu(Base):
+    __tablename__ = "application_submenus"
+    __table_args__ = (UniqueConstraint("application_id", "submenu_code", name="uq_app_submenu_code"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    application_id = Column(Integer, ForeignKey("applications.id", ondelete="CASCADE"), nullable=False, index=True)
+    submenu_code = Column(String(60), nullable=False)
+    submenu_name = Column(String(150), nullable=False)
+    route_path = Column(String(200), nullable=False)
+    icon = Column(String(80), default="fa-circle-dot", nullable=False)
+    display_order = Column(Integer, default=10, nullable=False)
+    description = Column(Text, nullable=True)
+    required_permission = Column(String(120), nullable=True)
+    status = Column(String(20), default="Active", nullable=False)  # Active | Inactive
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class OrganizationDocument(Base):
+    __tablename__ = "organization_documents"
+
+    id = Column(Integer, primary_key=True, index=True)
+    document_name = Column(String(255), nullable=False)
+    document_category = Column(String(120), nullable=False, index=True)
+    document_type = Column(String(80), nullable=True)
+    document_number = Column(String(120), nullable=True)
+    issue_date = Column(String(20), nullable=True)
+    expiry_date = Column(String(20), nullable=True)
+    issuing_authority = Column(String(150), nullable=True)
+    description = Column(Text, nullable=True)
+    file_name = Column(String(255), nullable=False)
+    file_path = Column(String(500), nullable=False)
+    mime_type = Column(String(120), nullable=True)
+    file_size_bytes = Column(Integer, default=0, nullable=False)
+    visibility = Column(String(40), default="Internal", nullable=False)  # Internal | Restricted | Public
+    department = Column(String(100), nullable=True)
+    version = Column(Integer, default=1, nullable=False)
+    is_archived = Column(Boolean, default=False, nullable=False)
+    uploaded_by = Column(String(150), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

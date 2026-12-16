@@ -56,6 +56,7 @@ export const FinanceView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<FinanceTab>('cashflow');
   const [modalType, setModalType] = useState<FinanceTab | null>(null);
   const [formData, setFormData] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [apBills, setApBills] = useState<APBill[]>([]);
@@ -166,6 +167,13 @@ export const FinanceView: React.FC = () => {
                   {cashflow ? `${cashflow.estimated_runway_months} Months` : '-'}
                 </strong>
               </span>
+              <button
+                type="button"
+                onClick={() => { setFormData({}); setModalType('cashflow'); }}
+                className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-sm"
+              >
+                + Add Forecast
+              </button>
             </div>
           </div>
           <div className="overflow-x-auto">
@@ -217,9 +225,18 @@ export const FinanceView: React.FC = () => {
           {/* Invoices Register */}
           {activeTab === 'ar_invoices' && (
           <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-            <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
-              <i className="fa-solid fa-receipt text-emerald-600" /> Invoices Register (Accounts Receivable - AR)
-            </h3>
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="font-bold text-slate-800 flex items-center gap-2">
+                <i className="fa-solid fa-receipt text-emerald-600" /> Invoices Register (Accounts Receivable - AR)
+              </h3>
+              <button
+                type="button"
+                onClick={() => { setFormData({}); setModalType('ar_invoices'); }}
+                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-sm"
+              >
+                + Create Invoice
+              </button>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="bg-slate-50 text-slate-600 uppercase text-xs border-b">
@@ -275,9 +292,18 @@ export const FinanceView: React.FC = () => {
           {/* Vendor Bills & TDS Control */}
           {activeTab === 'ap_bills' && (
           <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-            <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
-              <i className="fa-solid fa-file-invoice text-rose-600" /> Vendor Bills &amp; TDS Control (Accounts Payable - AP)
-            </h3>
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="font-bold text-slate-800 flex items-center gap-2">
+                <i className="fa-solid fa-file-invoice text-rose-600" /> Vendor Bills &amp; TDS Control (Accounts Payable - AP)
+              </h3>
+              <button
+                type="button"
+                onClick={() => { setFormData({}); setModalType('ap_bills'); }}
+                className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold shadow-sm"
+              >
+                + Create Vendor Bill
+              </button>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="bg-slate-50 text-slate-600 uppercase text-xs border-b">
@@ -336,9 +362,18 @@ export const FinanceView: React.FC = () => {
           {/* Chart of Accounts */}
           {activeTab === 'coa' && (
           <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-            <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2">
-              <i className="fa-solid fa-list-ol text-blue-600" /> Chart of Accounts (COA)
-            </h3>
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="font-bold text-slate-800 flex items-center gap-2">
+                <i className="fa-solid fa-list-ol text-blue-600" /> Chart of Accounts (COA)
+              </h3>
+              <button
+                type="button"
+                onClick={() => { setFormData({}); setModalType('coa'); }}
+                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-sm"
+              >
+                + Add Account
+              </button>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="bg-slate-50 text-slate-600 uppercase text-xs border-b">
@@ -391,46 +426,62 @@ export const FinanceView: React.FC = () => {
               e.preventDefault();
               if (saving) return;
               setSaving(true);
+              setFormError(null);
               try {
                 if (modalType === 'cashflow') {
                   await axios.post('/api/v1/finance/cashflow-forecast', {
                     period_label: formData.period_label || 'Wk 1',
                     opening_balance: Number(formData.opening_balance || 0),
-                    inflows: Number(formData.inflows || 0),
-                    outflows: Number(formData.outflows || 0),
-                    closing_balance: Number(formData.opening_balance || 0) + Number(formData.inflows || 0) - Number(formData.outflows || 0),
+                    customer_collections: Number(formData.customer_collections || 0),
+                    other_inflows: Number(formData.other_inflows || 0),
+                    payroll_payout: Number(formData.payroll_payout || 0),
+                    vendor_payments: Number(formData.vendor_payments || 0),
+                    tax_statutory_payout: Number(formData.tax_statutory_payout || 0),
+                    capex_admin: Number(formData.capex_admin || 0),
+                    runway_months: Number(formData.runway_months || 12),
                   });
                 } else if (modalType === 'ar_invoices') {
-                  const taxable = Number(formData.taxable_value || 0);
-                  const gst = Math.round(taxable * 0.18);
                   await axios.post('/api/v1/finance/invoices', {
                     customer_name: formData.customer_name || 'Client',
-                    taxable_value: taxable,
-                    cgst_amount: gst / 2,
-                    sgst_amount: gst / 2,
-                    total_invoice_value: taxable + gst,
+                    customer_gstin: formData.customer_gstin || undefined,
+                    invoice_date: formData.invoice_date,
+                    due_date: formData.due_date,
+                    taxable_value: Number(formData.taxable_value || 0),
+                    gst_rate: Number(formData.gst_rate || 18) / 100,
+                    is_interstate: formData.is_interstate === 'true',
+                    project_ref: formData.project_ref || undefined,
+                    payment_terms: formData.payment_terms || 'Net 30 Days',
+                    status: formData.status || 'Issued',
                   });
                 } else if (modalType === 'ap_bills') {
-                  const taxable = Number(formData.taxable_amount || 0);
-                  const tds = Math.round(taxable * 0.1);
                   await axios.post('/api/v1/finance/ap-bills', {
-                    vendor_name: formData.vendor_name || 'Vendor',
-                    taxable_amount: taxable,
+                    bill_number: formData.bill_number,
+                    vendor_name: formData.vendor_name,
+                    bill_date: formData.bill_date,
+                    due_date: formData.due_date,
+                    taxable_amount: Number(formData.taxable_amount || 0),
+                    gst_amount: Number(formData.gst_amount || 0),
                     tds_section: formData.tds_section || '194J',
-                    tds_amount: tds,
-                    net_payable: taxable - tds,
+                    expense_category: formData.expense_category || 'Cloud Hosting / SaaS',
+                    po_reference: formData.po_reference || undefined,
+                    grn_reference: formData.grn_reference || undefined,
                   });
                 } else if (modalType === 'coa') {
                   await axios.post('/api/v1/finance/chart-of-accounts', {
-                    account_code: formData.account_code || '1001',
-                    account_name: formData.account_name || 'New Account',
-                    account_type: formData.account_type || 'Asset',
+                    account_code: formData.account_code,
+                    account_name: formData.account_name,
+                    account_group: formData.account_group || 'Asset',
                     normal_balance: formData.normal_balance || 'Debit',
+                    cost_center: formData.cost_center || 'Corporate',
+                    is_active: formData.is_active !== 'false',
+                    notes: formData.notes || '',
                   });
                 }
                 setModalType(null);
                 setFormData({});
                 loadData();
+              } catch (err: any) {
+                setFormError(err?.response?.data?.detail || 'Failed to save record. Please check all required fields.');
               } finally {
                 setSaving(false);
               }
@@ -443,39 +494,265 @@ export const FinanceView: React.FC = () => {
               {modalType === 'ap_bills' && 'Add Vendor Bill'}
               {modalType === 'coa' && 'Add Chart of Accounts Entry'}
             </h3>
+            {formError && (
+              <div className="bg-rose-50 border border-rose-200 text-rose-700 px-3 py-2 rounded-lg text-xs">
+                {formError}
+              </div>
+            )}
             {modalType === 'cashflow' && (
-              <>
-                <input required placeholder="Period Label (e.g. Wk 1)" value={formData.period_label || ''} onChange={(e) => setFormData({ ...formData, period_label: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
-                <input required type="number" placeholder="Opening Cash (INR)" value={formData.opening_balance || ''} onChange={(e) => setFormData({ ...formData, opening_balance: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
-                <input required type="number" placeholder="Inflows (INR)" value={formData.inflows || ''} onChange={(e) => setFormData({ ...formData, inflows: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
-                <input required type="number" placeholder="Outflows (INR)" value={formData.outflows || ''} onChange={(e) => setFormData({ ...formData, outflows: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
-              </>
+              <div className="space-y-2.5 max-h-[65vh] overflow-y-auto pr-1">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Forecast Period / Week *</label>
+                  <input required placeholder="e.g. Wk 1 (15 Dec)" value={formData.period_label || ''} onChange={(e) => setFormData({ ...formData, period_label: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Opening Cash (INR) *</label>
+                    <input required type="number" min={0} step="0.01" value={formData.opening_balance || ''} onChange={(e) => setFormData({ ...formData, opening_balance: e.target.value })} className="w-full border rounded-lg px-2 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Customer Collections *</label>
+                    <input required type="number" min={0} step="0.01" value={formData.customer_collections || ''} onChange={(e) => setFormData({ ...formData, customer_collections: e.target.value })} className="w-full border rounded-lg px-2 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Other Inflows</label>
+                    <input type="number" min={0} step="0.01" value={formData.other_inflows || ''} onChange={(e) => setFormData({ ...formData, other_inflows: e.target.value })} className="w-full border rounded-lg px-2 py-2" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Payroll Outflow</label>
+                    <input type="number" min={0} step="0.01" value={formData.payroll_payout || ''} onChange={(e) => setFormData({ ...formData, payroll_payout: e.target.value })} className="w-full border rounded-lg px-2 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Vendor Outflow</label>
+                    <input type="number" min={0} step="0.01" value={formData.vendor_payments || ''} onChange={(e) => setFormData({ ...formData, vendor_payments: e.target.value })} className="w-full border rounded-lg px-2 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Statutory Taxes</label>
+                    <input type="number" min={0} step="0.01" value={formData.tax_statutory_payout || ''} onChange={(e) => setFormData({ ...formData, tax_statutory_payout: e.target.value })} className="w-full border rounded-lg px-2 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Capex / Admin Outflow</label>
+                    <input type="number" min={0} step="0.01" value={formData.capex_admin || ''} onChange={(e) => setFormData({ ...formData, capex_admin: e.target.value })} className="w-full border rounded-lg px-2 py-2" />
+                  </div>
+                </div>
+                <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 flex justify-between items-center">
+                  <span className="font-bold text-slate-600">Preview Closing Cash:</span>
+                  <strong className="text-emerald-700">
+                    {formatINR(
+                      Number(formData.opening_balance || 0) +
+                        Number(formData.customer_collections || 0) +
+                        Number(formData.other_inflows || 0) -
+                        (Number(formData.payroll_payout || 0) +
+                          Number(formData.vendor_payments || 0) +
+                          Number(formData.tax_statutory_payout || 0) +
+                          Number(formData.capex_admin || 0))
+                    )}
+                  </strong>
+                </div>
+              </div>
             )}
             {modalType === 'ar_invoices' && (
-              <>
-                <input required placeholder="Customer Name" value={formData.customer_name || ''} onChange={(e) => setFormData({ ...formData, customer_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
-                <input required type="number" placeholder="Taxable Value (INR)" value={formData.taxable_value || ''} onChange={(e) => setFormData({ ...formData, taxable_value: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
-              </>
+              <div className="space-y-2.5 max-h-[65vh] overflow-y-auto pr-1">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Invoice Number</label>
+                    <input readOnly value={formData.invoice_number || 'Auto-generated'} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-slate-500 font-mono" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Payment Status</label>
+                    <select value={formData.status || 'Unpaid'} onChange={(e) => setFormData({ ...formData, status: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                      <option value="Unpaid">Unpaid</option>
+                      <option value="Partially Paid">Partially Paid</option>
+                      <option value="Paid">Paid</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Customer Name *</label>
+                    <input required placeholder="e.g. Acme FinTech Pvt Ltd" value={formData.customer_name || ''} onChange={(e) => setFormData({ ...formData, customer_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Customer GSTIN</label>
+                    <input placeholder="e.g. 29AABCA1234D1Z5" value={formData.customer_gstin || ''} onChange={(e) => setFormData({ ...formData, customer_gstin: e.target.value })} className="w-full border rounded-lg px-3 py-2 font-mono" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">GST Supply Type</label>
+                    <select value={formData.is_interstate || 'false'} onChange={(e) => setFormData({ ...formData, is_interstate: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                      <option value="false">Intrastate (CGST + SGST)</option>
+                      <option value="true">Interstate (IGST)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Payment Terms</label>
+                    <select value={formData.payment_terms || 'Net 30 Days'} onChange={(e) => setFormData({ ...formData, payment_terms: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                      <option value="Net 15 Days">Net 15 Days</option>
+                      <option value="Net 30 Days">Net 30 Days</option>
+                      <option value="Net 45 Days">Net 45 Days</option>
+                      <option value="Due on Receipt">Due on Receipt</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Invoice Date *</label>
+                    <input type="date" required value={formData.invoice_date || ''} onChange={(e) => setFormData({ ...formData, invoice_date: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Due Date *</label>
+                    <input type="date" required value={formData.due_date || ''} onChange={(e) => setFormData({ ...formData, due_date: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Taxable Value (INR) *</label>
+                    <input required type="number" min={0} value={formData.taxable_value || ''} onChange={(e) => setFormData({ ...formData, taxable_value: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">GST Rate (%)</label>
+                    <select value={formData.gst_rate || '18'} onChange={(e) => setFormData({ ...formData, gst_rate: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                      <option value="0">0%</option>
+                      <option value="5">5%</option>
+                      <option value="12">12%</option>
+                      <option value="18">18%</option>
+                      <option value="28">28%</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 flex justify-between items-center">
+                  <span className="font-bold text-slate-600">Gross Total (incl. GST):</span>
+                  <strong className="text-emerald-700">
+                    {formatINR(Number(formData.taxable_value || 0) * (1 + Number(formData.gst_rate || 18) / 100))}
+                  </strong>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Description / Notes</label>
+                  <textarea rows={2} placeholder="Line item description..." value={formData.description || ''} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+              </div>
             )}
             {modalType === 'ap_bills' && (
-              <>
-                <input required placeholder="Vendor Name" value={formData.vendor_name || ''} onChange={(e) => setFormData({ ...formData, vendor_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
-                <input required type="number" placeholder="Taxable Amount (INR)" value={formData.taxable_amount || ''} onChange={(e) => setFormData({ ...formData, taxable_amount: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
-                <input placeholder="TDS Section (e.g. 194J)" value={formData.tds_section || '194J'} onChange={(e) => setFormData({ ...formData, tds_section: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
-              </>
+              <div className="space-y-2.5 max-h-[65vh] overflow-y-auto pr-1">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Bill Number *</label>
+                    <input required placeholder="e.g. BILL-2026-001" value={formData.bill_number || ''} onChange={(e) => setFormData({ ...formData, bill_number: e.target.value })} className="w-full border rounded-lg px-3 py-2 font-mono" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Payment Status</label>
+                    <select value={formData.status || 'Pending'} onChange={(e) => setFormData({ ...formData, status: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                      <option value="Pending">Pending</option>
+                      <option value="Approved">Approved</option>
+                      <option value="Paid">Paid</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Vendor Name *</label>
+                  <input required placeholder="e.g. AWS India Pvt Ltd" value={formData.vendor_name || ''} onChange={(e) => setFormData({ ...formData, vendor_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Bill Date *</label>
+                    <input type="date" required value={formData.bill_date || ''} onChange={(e) => setFormData({ ...formData, bill_date: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Due Date *</label>
+                    <input type="date" required value={formData.due_date || ''} onChange={(e) => setFormData({ ...formData, due_date: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Taxable (INR) *</label>
+                    <input required type="number" min={0} step="0.01" value={formData.taxable_amount || ''} onChange={(e) => setFormData({ ...formData, taxable_amount: e.target.value })} className="w-full border rounded-lg px-2 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">GST Amount (INR) *</label>
+                    <input required type="number" min={0} step="0.01" value={formData.gst_amount || ''} onChange={(e) => setFormData({ ...formData, gst_amount: e.target.value })} className="w-full border rounded-lg px-2 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">TDS Section</label>
+                    <select value={formData.tds_section || '194J'} onChange={(e) => setFormData({ ...formData, tds_section: e.target.value })} className="w-full border rounded-lg px-2 py-2 bg-white">
+                      <option value="194J">194J (10%)</option>
+                      <option value="194C">194C (2%)</option>
+                      <option value="194I">194I (10%)</option>
+                      <option value="194H">194H (5%)</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">PO Reference</label>
+                    <input placeholder="e.g. ADT/PO/2026/001" value={formData.po_reference || ''} onChange={(e) => setFormData({ ...formData, po_reference: e.target.value })} className="w-full border rounded-lg px-3 py-2 font-mono" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Expense Category</label>
+                    <input placeholder="Cloud Hosting / SaaS" value={formData.expense_category || ''} onChange={(e) => setFormData({ ...formData, expense_category: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                  </div>
+                </div>
+                <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 flex justify-between items-center">
+                  <span className="font-bold text-slate-600">Preview Net Payable (Taxable + GST - TDS):</span>
+                  <strong className="text-rose-700">
+                    {formatINR(
+                      Number(formData.taxable_amount || 0) +
+                        Number(formData.gst_amount || 0) -
+                        Number(formData.taxable_amount || 0) * ((formData.tds_section === '194C' ? 2 : formData.tds_section === '194H' ? 5 : 10) / 100)
+                    )}
+                  </strong>
+                </div>
+              </div>
             )}
             {modalType === 'coa' && (
-              <>
-                <input required placeholder="Account Code (e.g. 1010)" value={formData.account_code || ''} onChange={(e) => setFormData({ ...formData, account_code: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
-                <input required placeholder="Account Name" value={formData.account_name || ''} onChange={(e) => setFormData({ ...formData, account_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
-                <select value={formData.account_type || 'Asset'} onChange={(e) => setFormData({ ...formData, account_type: e.target.value })} className="w-full border rounded-lg px-3 py-2">
-                  <option value="Asset">Asset</option>
-                  <option value="Liability">Liability</option>
-                  <option value="Equity">Equity</option>
-                  <option value="Revenue">Revenue</option>
-                  <option value="Expense">Expense</option>
-                </select>
-              </>
+              <div className="space-y-2.5 max-h-[65vh] overflow-y-auto pr-1">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Account Code *</label>
+                    <input required placeholder="e.g. 1010" value={formData.account_code || ''} onChange={(e) => setFormData({ ...formData, account_code: e.target.value })} className="w-full border rounded-lg px-3 py-2 font-mono" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Normal Balance *</label>
+                    <select value={formData.normal_balance || 'Debit'} onChange={(e) => setFormData({ ...formData, normal_balance: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                      <option value="Debit">Debit</option>
+                      <option value="Credit">Credit</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Account Name *</label>
+                  <input required placeholder="e.g. HDFC Current Account" value={formData.account_name || ''} onChange={(e) => setFormData({ ...formData, account_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Account Group *</label>
+                    <select value={formData.account_group || 'Asset'} onChange={(e) => setFormData({ ...formData, account_group: e.target.value })} className="w-full border rounded-lg px-2 py-2 bg-white">
+                      <option value="Asset">Asset</option>
+                      <option value="Liability">Liability</option>
+                      <option value="Equity">Equity</option>
+                      <option value="Revenue">Revenue</option>
+                      <option value="Expense">Expense</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Cost Center</label>
+                    <input placeholder="Corporate" value={formData.cost_center || ''} onChange={(e) => setFormData({ ...formData, cost_center: e.target.value })} className="w-full border rounded-lg px-2 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Status</label>
+                    <select value={formData.is_active || 'true'} onChange={(e) => setFormData({ ...formData, is_active: e.target.value })} className="w-full border rounded-lg px-2 py-2 bg-white">
+                      <option value="true">Active</option>
+                      <option value="false">Inactive</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Description / Notes</label>
+                  <textarea rows={2} placeholder="Ledger account description..." value={formData.notes || ''} onChange={(e) => setFormData({ ...formData, notes: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+                </div>
+              </div>
             )}
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setModalType(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>

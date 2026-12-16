@@ -12,7 +12,10 @@ from app.models.finance import (
     AccountMaster, Invoice, PurchaseOrder, APBill, CashFlowEntry, FixedAsset,
     ExpenseClaim, BankReconciliationRecord, JournalEntry, BudgetItem, ProjectPnL
 )
-from app.schemas.finance import AccountMasterOut, InvoiceCreate, InvoiceOut, APBillCreate, APBillOut, CashFlowForecastOut
+from app.schemas.finance import (
+    AccountMasterOut, InvoiceCreate, InvoiceOut, APBillCreate, APBillOut,
+    CashFlowCreate, CashFlowForecastOut
+)
 from app.engines.tax_engine import calculate_gst, calculate_tds, perform_three_way_match
 from app.engines.cashflow_engine import generate_13_week_cashflow_model
 
@@ -44,7 +47,13 @@ def list_invoices(db: Session = Depends(get_db)):
 
 @router.post("/invoices", response_model=InvoiceOut)
 def create_invoice(inv_in: InvoiceCreate, db: Session = Depends(get_db)):
-    tax_calc = calculate_gst(inv_in.taxable_value, 0.18, inv_in.is_interstate)
+    if inv_in.taxable_value < 0:
+        raise HTTPException(status_code=400, detail="taxable_value cannot be negative")
+    if inv_in.due_date < inv_in.invoice_date:
+        raise HTTPException(status_code=400, detail="due_date cannot be earlier than invoice_date")
+    if inv_in.gst_rate < 0 or inv_in.gst_rate > 0.28:
+        raise HTTPException(status_code=400, detail="gst_rate must be between 0 and 0.28")
+    tax_calc = calculate_gst(inv_in.taxable_value, inv_in.gst_rate, inv_in.is_interstate)
     count = db.query(Invoice).count() + 1
     invoice_number = f"ADT/INV/2026/{count:04d}"
     
@@ -62,9 +71,9 @@ def create_invoice(inv_in: InvoiceCreate, db: Session = Depends(get_db)):
         igst_amount=tax_calc["igst"],
         total_tax=tax_calc["total_tax"],
         total_invoice_value=tax_calc["total_invoice_value"],
-        amount_received=0.0,
-        outstanding_balance=tax_calc["total_invoice_value"],
-        status="Issued",
+        amount_received=tax_calc["total_invoice_value"] if inv_in.status == "Paid" else 0.0,
+        outstanding_balance=0.0 if inv_in.status == "Paid" else tax_calc["total_invoice_value"],
+        status=inv_in.status or "Issued",
         payment_terms=inv_in.payment_terms
     )
     db.add(inv)
@@ -78,6 +87,14 @@ def list_ap_bills(db: Session = Depends(get_db)):
 
 @router.post("/ap-bills", response_model=APBillOut)
 def create_ap_bill(bill_in: APBillCreate, db: Session = Depends(get_db)):
+    if not bill_in.bill_number.strip():
+        raise HTTPException(status_code=400, detail="bill_number is required")
+    if db.query(APBill).filter(APBill.bill_number == bill_in.bill_number.strip()).first():
+        raise HTTPException(status_code=409, detail=f"Bill number '{bill_in.bill_number}' already exists")
+    if bill_in.taxable_amount < 0 or bill_in.gst_amount < 0:
+        raise HTTPException(status_code=400, detail="taxable_amount and gst_amount cannot be negative")
+    if bill_in.due_date < bill_in.bill_date:
+        raise HTTPException(status_code=400, detail="due_date cannot be earlier than bill_date")
     tds_calc = calculate_tds(bill_in.taxable_amount, bill_in.tds_section, pan_available=True)
     gross_with_gst = bill_in.taxable_amount + bill_in.gst_amount
     net_payable = gross_with_gst - tds_calc["tds_amount"]
@@ -191,11 +208,20 @@ def create_chart_account(payload: dict, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="account_code is required")
     if db.query(AccountMaster).filter(AccountMaster.account_code == code).first():
         raise HTTPException(status_code=409, detail=f"Account code '{code}' already exists")
+    raw_group = (payload.get("account_group") or payload.get("account_type") or "Asset").strip()
+    if raw_group == "Income":
+        raw_group = "Revenue"
+    valid_groups = {"Asset", "Liability", "Equity", "Revenue", "Expense"}
+    if raw_group not in valid_groups:
+        raise HTTPException(status_code=400, detail=f"Invalid account_group '{raw_group}'. Must be one of {sorted(valid_groups)}")
+    normal_balance = (payload.get("normal_balance") or "Debit").strip()
+    if normal_balance not in {"Debit", "Credit"}:
+        raise HTTPException(status_code=400, detail="normal_balance must be 'Debit' or 'Credit'")
     acc = AccountMaster(
         account_code=code,
         account_name=(payload.get("account_name") or "New Account").strip(),
-        account_group=payload.get("account_group") or payload.get("account_type", "Asset"),
-        normal_balance=payload.get("normal_balance", "Debit"),
+        account_group=raw_group,
+        normal_balance=normal_balance,
         cost_center=payload.get("cost_center", "Corporate"),
         notes=payload.get("notes") or payload.get("description", ""),
         is_active=bool(payload.get("is_active", True)),
@@ -238,15 +264,28 @@ def delete_chart_account(acc_id: int, db: Session = Depends(get_db)):
     return {"status": "deleted", "id": acc_id}
 
 
-@router.post("/cashflow-forecast", status_code=201)
-def create_cashflow_entry(payload: dict, db: Session = Depends(get_db)):
+@router.post("/cashflow-forecast", status_code=201, response_model=CashFlowForecastOut)
+def create_cashflow_entry(payload: CashFlowCreate, db: Session = Depends(get_db)):
+    total_inflows = round(payload.customer_collections + payload.other_inflows, 2)
+    total_outflows = round(
+        payload.payroll_payout + payload.vendor_payments + payload.tax_statutory_payout + payload.capex_admin, 2
+    )
+    closing_balance = round(payload.opening_balance + total_inflows - total_outflows, 2)
+    net_burn_rate = round(max(0.0, total_outflows - total_inflows), 2)
     cf = CashFlowEntry(
-        period_label=payload.get("period_label", "Wk 1"),
-        opening_balance=float(payload.get("opening_balance") or 0),
-        inflows=float(payload.get("inflows") or 0),
-        outflows=float(payload.get("outflows") or 0),
-        closing_balance=float(payload.get("closing_balance") or 0),
-        net_burn_rate=float(payload.get("net_burn_rate") or 0),
+        period_label=payload.period_label.strip() or "Wk 1",
+        opening_balance=payload.opening_balance,
+        customer_collections=payload.customer_collections,
+        other_inflows=payload.other_inflows,
+        total_inflows=total_inflows,
+        payroll_payout=payload.payroll_payout,
+        vendor_payments=payload.vendor_payments,
+        tax_statutory_payout=payload.tax_statutory_payout,
+        capex_admin=payload.capex_admin,
+        total_outflows=total_outflows,
+        closing_balance=closing_balance,
+        net_burn_rate=net_burn_rate,
+        runway_months=payload.runway_months,
     )
     db.add(cf)
     db.commit()

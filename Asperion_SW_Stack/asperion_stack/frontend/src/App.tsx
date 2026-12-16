@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import OrganizationSetupView from './views/OrganizationSetupView.tsx';
+import ApplicationManagementView from './views/ApplicationManagementView.tsx';
+import DocumentsView from './views/DocumentsView.tsx';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Header from './components/Header.tsx';
 import ModuleErrorBoundary from './components/ModuleErrorBoundary.tsx';
@@ -61,8 +64,15 @@ export default function App() {
   const [shellToast, setShellToast] = useState<string | null>(null);
 
   const permittedNavItems = useMemo(
-    () => ALL_NAV_ITEMS.filter((item) => canAccessModule(item.target)),
-    [canAccessModule]
+    () =>
+      ALL_NAV_ITEMS.filter((item) => {
+        if (item.target === 'documents') {
+          const r = String(user?.role || '').toUpperCase();
+          return r === 'DIRECTOR' || r === 'SUPER_ADMIN';
+        }
+        return canAccessModule(item.target);
+      }),
+    [canAccessModule, user?.role]
   );
 
   useEffect(() => {
@@ -127,6 +137,13 @@ export default function App() {
       case 'dashboard':
       case '':
         return <DashboardView onNavigate={(mod: string) => handleSelectModule(mod)} />;
+      case 'organization-setup':
+      case 'company-profile':
+        return <OrganizationSetupView />;
+      case 'documents':
+        return <DocumentsView />;
+      case 'application-management':
+        return <ApplicationManagementView />;
       case 'governance':
         return <GovernanceView />;
       case 'crm':

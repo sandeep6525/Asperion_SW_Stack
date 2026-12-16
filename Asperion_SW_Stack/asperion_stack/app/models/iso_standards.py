@@ -136,5 +136,5 @@ class FormalGrievanceRecord(Base):
     closure_date = Column(Date, nullable=True)
     complainant_satisfied = Column(Boolean, default=True)
     csat_score = Column(Integer, default=5) # 1 to 5 scale
-    status = Column(String(30), default="Resolved & Closed") # Open, Under Investigation, Resolution Proposed, Resolved & Closed
+    status = Column(String(30), default="Submitted") # Submitted, Under Investigation, Resolution Proposed, Resolved & Closed
     created_at = Column(DateTime, default=datetime.utcnow)

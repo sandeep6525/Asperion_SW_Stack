@@ -1,0 +1,1 @@
+import{s as e,u as t}from"./createLucideIcon-eOPAdRgU.js";import{ft as n}from"./CategoricalChart-DyAygqve.js";import{k as r}from"./index-CEVUl7dy.js";var i=t(e()),a=[`axis`],o=(0,i.forwardRef)((e,t)=>i.createElement(r,{chartName:`AreaChart`,defaultTooltipEventType:`axis`,validateTooltipEventTypes:a,tooltipPayloadSearcher:n,categoricalChartProps:e,ref:t}));export{o as t};
