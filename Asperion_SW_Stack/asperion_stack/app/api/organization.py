@@ -1626,8 +1626,14 @@ def update_application_submenu(app_id: int, sub_id: int, payload: dict, request:
 # ─── Centralized Organization Document Management ───────────────────────────────
 
 def _ensure_doc_tables(db: Session):
+    from sqlalchemy import text
     from app.models.organization import OrganizationDocument
     OrganizationDocument.__table__.create(bind=db.get_bind(), checkfirst=True)
+    try:
+        db.execute(text("ALTER TABLE organization_documents ADD COLUMN security_classification VARCHAR(30) DEFAULT 'UNCLASSIFIED'"))
+        db.commit()
+    except Exception:
+        db.rollback()
 
 
 @router.get("/documents")
@@ -1657,6 +1663,7 @@ def list_organization_documents(request: Request, include_archived: bool = False
             "mime_type": d.mime_type,
             "file_size_bytes": d.file_size_bytes,
             "visibility": d.visibility,
+            "security_classification": getattr(d, "security_classification", "UNCLASSIFIED") or "UNCLASSIFIED",
             "department": d.department,
             "version": d.version,
             "is_archived": d.is_archived,
@@ -1714,6 +1721,7 @@ async def upload_organization_document(request: Request, db: Session = Depends(g
         mime_type=getattr(file, "content_type", None),
         file_size_bytes=len(content),
         visibility=str(form.get("visibility") or "Internal").strip(),
+        security_classification=str(form.get("security_classification") or "NON_SECURE").strip().upper(),
         department=str(form.get("department") or "").strip() or None,
         uploaded_by=actor.get("email", "user"),
     )
@@ -1739,7 +1747,7 @@ def update_organization_document(doc_id: int, payload: dict, request: Request, d
     doc = db.query(OrganizationDocument).filter(OrganizationDocument.id == doc_id).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found.")
-    for k in ("document_name", "document_category", "document_type", "document_number", "issue_date", "expiry_date", "issuing_authority", "description", "visibility", "department"):
+    for k in ("document_name", "document_category", "document_type", "document_number", "issue_date", "expiry_date", "issuing_authority", "description", "visibility", "security_classification", "department"):
         if k in payload and payload[k] is not None:
             setattr(doc, k, payload[k])
     doc.version = (doc.version or 1) + 1
@@ -1892,3 +1900,110 @@ async def renew_organization_document(doc_id: int, request: Request, db: Session
     db.commit()
     db.refresh(doc)
     return {"id": doc.id, "version": doc.version, "expiry_date": doc.expiry_date, **classify_expiry(doc.expiry_date)}
+
+
+@router.delete("/documents/{doc_id}")
+def delete_organization_document(doc_id: int, request: Request, db: Session = Depends(get_db)):
+    from app.models.organization import OrganizationDocument
+    _ensure_doc_tables(db)
+    actor = _actor(request)
+    if actor.get("role") not in ("DIRECTOR", "SUPER_ADMIN"):
+        raise HTTPException(status_code=403, detail="Only Director / Super Admin can delete documents.")
+    doc = db.query(OrganizationDocument).filter(OrganizationDocument.id == doc_id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    doc.is_archived = True
+    db.commit()
+    return {"id": doc.id, "status": "deleted", "is_archived": doc.is_archived}
+
+
+@router.get("/documents/history")
+def get_document_history(request: Request, db: Session = Depends(get_db)):
+    from app.models.organization import OrganizationAuditLog
+    actor = _actor(request)
+    if actor.get("role") not in ("DIRECTOR", "SUPER_ADMIN"):
+        raise HTTPException(status_code=403, detail="Only Director / Super Admin can view document audit history.")
+    logs = (
+        db.query(OrganizationAuditLog)
+        .filter(OrganizationAuditLog.target_type == "DOCUMENT")
+        .order_by(OrganizationAuditLog.created_at.desc())
+        .limit(100)
+        .all()
+    )
+    return [
+        {
+            "id": l.id,
+            "action": l.action,
+            "actor_email": l.actor_email,
+            "target_id": l.target_id,
+            "details": l.details_json,
+            "created_at": l.created_at.isoformat() if l.created_at else None,
+        }
+        for l in logs
+    ]
+
+
+@router.get("/documents/access")
+def list_document_access_grants(request: Request, db: Session = Depends(get_db)):
+    from app.models.organization import DocumentAccessGrant
+    DocumentAccessGrant.__table__.create(bind=db.get_bind(), checkfirst=True)
+    actor = _actor(request)
+    if actor.get("role") not in ("DIRECTOR", "SUPER_ADMIN"):
+        raise HTTPException(status_code=403, detail="Only Director / Super Admin can manage document access.")
+    grants = db.query(DocumentAccessGrant).order_by(DocumentAccessGrant.created_at.desc()).all()
+    return [
+        {
+            "id": g.id,
+            "document_id": g.document_id,
+            "grantee_email": g.grantee_email,
+            "grantee_role": g.grantee_role,
+            "permission_level": g.permission_level,
+            "granted_by": g.granted_by,
+            "created_at": g.created_at.isoformat() if g.created_at else None,
+        }
+        for g in grants
+    ]
+
+
+@router.post("/documents/access", status_code=201)
+def create_document_access_grant(payload: dict, request: Request, db: Session = Depends(get_db)):
+    from app.models.organization import DocumentAccessGrant, OrganizationDocument
+    DocumentAccessGrant.__table__.create(bind=db.get_bind(), checkfirst=True)
+    actor = _actor(request)
+    if actor.get("role") not in ("DIRECTOR", "SUPER_ADMIN"):
+        raise HTTPException(status_code=403, detail="Only Director / Super Admin can grant document access.")
+    doc_id = int(payload.get("document_id") or 0)
+    grantee = str(payload.get("grantee_email") or "").strip().lower()
+    perm = str(payload.get("permission_level") or "VIEW").strip().upper()
+    if not doc_id or not grantee:
+        raise HTTPException(status_code=400, detail="document_id and grantee_email are required.")
+    if not db.query(OrganizationDocument).filter(OrganizationDocument.id == doc_id).first():
+        raise HTTPException(status_code=404, detail="Document not found.")
+    if db.query(DocumentAccessGrant).filter(DocumentAccessGrant.document_id == doc_id, DocumentAccessGrant.grantee_email == grantee).first():
+        raise HTTPException(status_code=409, detail="Access grant already exists for this user and document.")
+    grant = DocumentAccessGrant(
+        document_id=doc_id,
+        grantee_email=grantee,
+        grantee_role=str(payload.get("grantee_role") or "").strip() or None,
+        permission_level=perm,
+        granted_by=actor.get("email", "director"),
+    )
+    db.add(grant)
+    db.commit()
+    db.refresh(grant)
+    return {"id": grant.id, "document_id": grant.document_id, "grantee_email": grant.grantee_email, "permission_level": grant.permission_level}
+
+
+@router.delete("/documents/access/{grant_id}")
+def revoke_document_access_grant(grant_id: int, request: Request, db: Session = Depends(get_db)):
+    from app.models.organization import DocumentAccessGrant
+    DocumentAccessGrant.__table__.create(bind=db.get_bind(), checkfirst=True)
+    actor = _actor(request)
+    if actor.get("role") not in ("DIRECTOR", "SUPER_ADMIN"):
+        raise HTTPException(status_code=403, detail="Only Director / Super Admin can revoke document access.")
+    grant = db.query(DocumentAccessGrant).filter(DocumentAccessGrant.id == grant_id).first()
+    if not grant:
+        raise HTTPException(status_code=404, detail="Access grant not found.")
+    db.delete(grant)
+    db.commit()
+    return {"status": "revoked", "id": grant_id}

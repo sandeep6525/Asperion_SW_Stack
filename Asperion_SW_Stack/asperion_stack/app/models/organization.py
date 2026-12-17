@@ -217,9 +217,23 @@ class OrganizationDocument(Base):
     mime_type = Column(String(120), nullable=True)
     file_size_bytes = Column(Integer, default=0, nullable=False)
     visibility = Column(String(40), default="Internal", nullable=False)  # Internal | Restricted | Public
+    security_classification = Column(String(30), default="UNCLASSIFIED", nullable=False)  # SECURE | NON_SECURE | UNCLASSIFIED
     department = Column(String(100), nullable=True)
     version = Column(Integer, default=1, nullable=False)
     is_archived = Column(Boolean, default=False, nullable=False)
     uploaded_by = Column(String(150), nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class DocumentAccessGrant(Base):
+    __tablename__ = "document_access_grants"
+    __table_args__ = (UniqueConstraint("document_id", "grantee_email", name="uq_doc_grantee_email"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    document_id = Column(Integer, ForeignKey("organization_documents.id", ondelete="CASCADE"), nullable=False, index=True)
+    grantee_email = Column(String(150), nullable=False)
+    grantee_role = Column(String(60), nullable=True)
+    permission_level = Column(String(30), default="VIEW", nullable=False)
+    granted_by = Column(String(150), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)

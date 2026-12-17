@@ -27,6 +27,7 @@ interface OrgDoc {
   file_name: string;
   file_size_bytes: number;
   visibility: string;
+  security_classification?: 'SECURE' | 'NON_SECURE' | 'UNCLASSIFIED';
   department?: string;
   version: number;
   is_archived: boolean;
@@ -41,21 +42,26 @@ export const DocumentsView: React.FC = () => {
   const [docs, setDocs] = useState<OrgDoc[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('ALL');
   const [expiryFilter, setExpiryFilter] = useState('ALL');
-  const [activeTab, setActiveTab] = useState<'active' | 'archived'>('active');
-  const [renewDoc, setRenewDoc] = useState<OrgDoc | null>(null);
-  const [renewExpiry, setRenewExpiry] = useState('');
-  const [renewFile, setRenewFile] = useState<File | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'all' | 'secure' | 'non_secure' | 'expiry' | 'archived' | 'history' | 'access'>('all');
+
   const [uploadOpen, setUploadOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [form, setForm] = useState<Record<string, string>>({
     document_category: CATEGORIES[0],
     visibility: 'Internal',
+    security_classification: '',
   });
+
+  const [editDoc, setEditDoc] = useState<OrgDoc | null>(null);
+  const [editForm, setEditForm] = useState<Record<string, string>>({});
+  const [renewDoc, setRenewDoc] = useState<OrgDoc | null>(null);
+  const [renewExpiry, setRenewExpiry] = useState('');
+  const [renewFile, setRenewFile] = useState<File | null>(null);
 
   const loadDocs = useCallback(async () => {
     setLoading(true);
@@ -77,6 +83,10 @@ export const DocumentsView: React.FC = () => {
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!file || saving) return;
+    if (!form.security_classification) {
+      setError('Please select a Security Classification (SECURE or NON_SECURE).');
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -88,7 +98,8 @@ export const DocumentsView: React.FC = () => {
       await axios.post('/api/v1/organization/documents', fd);
       setUploadOpen(false);
       setFile(null);
-      setForm({ document_category: CATEGORIES[0], visibility: 'Internal' });
+      setForm({ document_category: CATEGORIES[0], visibility: 'Internal', security_classification: '' });
+      setSuccessMsg('Document uploaded successfully.');
       loadDocs();
     } catch (err: any) {
       setError(err?.response?.data?.detail || 'Failed to upload document.');
@@ -103,7 +114,14 @@ export const DocumentsView: React.FC = () => {
       (d.document_number || '').toLowerCase().includes(search.toLowerCase()) ||
       d.file_name.toLowerCase().includes(search.toLowerCase());
     const matchCat = catFilter === 'ALL' || d.document_category === catFilter;
-    const matchTab = activeTab === 'archived' ? d.is_archived : !d.is_archived;
+    const matchTab =
+      activeTab === 'archived'
+        ? d.is_archived
+        : activeTab === 'secure'
+        ? !d.is_archived && d.security_classification === 'SECURE'
+        : activeTab === 'non_secure'
+        ? !d.is_archived && d.security_classification === 'NON_SECURE'
+        : !d.is_archived;
     const matchExp = expiryFilter === 'ALL' || d.expiry_status === expiryFilter;
     return matchSearch && matchCat && matchTab && matchExp;
   });
@@ -118,172 +136,46 @@ export const DocumentsView: React.FC = () => {
     return 'hover:bg-slate-50';
   };
 
-  const isExpiringSoon = (exp?: string) => {
-    if (!exp) return false;
-    const diff = (new Date(exp).getTime() - Date.now()) / (1000 * 60 * 60 * 24);
-    return diff <= 30;
-  };
-
   return (
-    <div className="w-full space-y-6">
+    <div className="w-full space-y-5">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
           <h2 className="text-2xl font-bold text-slate-900">Document &amp; Information Center</h2>
-          <p className="text-sm text-slate-500">Super Admin centralized document repository, company disclosures, and compliance records.</p>
-          {renewDoc && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (saving) return;
-              setSaving(true);
-              setError(null);
-              try {
-                const fd = new FormData();
-                if (renewExpiry) fd.append('expiry_date', renewExpiry);
-                if (renewFile) fd.append('file', renewFile);
-                await axios.post(`/api/v1/organization/documents/${renewDoc.id}/renew`, fd);
-                setSuccessMsg(`"${renewDoc.document_name}" renewed.`);
-                setRenewDoc(null);
-                loadDocs();
-              } catch (err: any) {
-                setError(err?.response?.data?.detail || 'Failed to renew document.');
-              } finally {
-                setSaving(false);
-              }
-            }}
-            className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
-          >
-            <h3 className="font-bold text-slate-900 text-sm">Renew Document — {renewDoc.document_name}</h3>
-            <div>
-              <label className="block font-bold mb-1">New Expiry Date *</label>
-              <input type="date" required value={renewExpiry} onChange={(e) => setRenewExpiry(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-            </div>
-            <div>
-              <label className="block font-bold mb-1">Replacement File (optional)</label>
-              <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => setRenewFile(e.target.files?.[0] || null)} className="w-full border rounded-lg px-3 py-1.5" />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setRenewDoc(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
-              <button type="submit" disabled={saving} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-bold">
-                {saving ? 'Renewing...' : 'Confirm Renewal'}
-              </button>
-            </div>
-          </form>
+          <p className="text-sm text-slate-500">Super Admin centralized document repository, security classification, and expiry management.</p>
         </div>
-      )}
-    </div>
         <button
           onClick={() => setUploadOpen(true)}
           className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5"
         >
           <i className="fa-solid fa-upload" /> Upload Document
         </button>
-        {renewDoc && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (saving) return;
-              setSaving(true);
-              setError(null);
-              try {
-                const fd = new FormData();
-                if (renewExpiry) fd.append('expiry_date', renewExpiry);
-                if (renewFile) fd.append('file', renewFile);
-                await axios.post(`/api/v1/organization/documents/${renewDoc.id}/renew`, fd);
-                setSuccessMsg(`"${renewDoc.document_name}" renewed.`);
-                setRenewDoc(null);
-                loadDocs();
-              } catch (err: any) {
-                setError(err?.response?.data?.detail || 'Failed to renew document.');
-              } finally {
-                setSaving(false);
-              }
-            }}
-            className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
-          >
-            <h3 className="font-bold text-slate-900 text-sm">Renew Document — {renewDoc.document_name}</h3>
-            <div>
-              <label className="block font-bold mb-1">New Expiry Date *</label>
-              <input type="date" required value={renewExpiry} onChange={(e) => setRenewExpiry(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-            </div>
-            <div>
-              <label className="block font-bold mb-1">Replacement File (optional)</label>
-              <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => setRenewFile(e.target.files?.[0] || null)} className="w-full border rounded-lg px-3 py-1.5" />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setRenewDoc(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
-              <button type="submit" disabled={saving} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-bold">
-                {saving ? 'Renewing...' : 'Confirm Renewal'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
+      </div>
 
       {error && <div className="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-xl text-xs">{error}</div>}
       {successMsg && <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-xl text-xs">{successMsg}</div>}
 
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => setActiveTab('active')}
-          className={`px-4 py-2 rounded-lg text-xs font-bold ${activeTab === 'active' ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}
-        >
-          Active Documents ({docs.filter((d) => !d.is_archived).length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('archived')}
-          className={`px-4 py-2 rounded-lg text-xs font-bold ${activeTab === 'archived' ? 'bg-slate-800 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}
-        >
-          Archived Documents ({docs.filter((d) => d.is_archived).length})
-        </button>
-        {renewDoc && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (saving) return;
-              setSaving(true);
-              setError(null);
-              try {
-                const fd = new FormData();
-                if (renewExpiry) fd.append('expiry_date', renewExpiry);
-                if (renewFile) fd.append('file', renewFile);
-                await axios.post(`/api/v1/organization/documents/${renewDoc.id}/renew`, fd);
-                setSuccessMsg(`"${renewDoc.document_name}" renewed.`);
-                setRenewDoc(null);
-                loadDocs();
-              } catch (err: any) {
-                setError(err?.response?.data?.detail || 'Failed to renew document.');
-              } finally {
-                setSaving(false);
-              }
-            }}
-            className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
+      <div className="flex flex-wrap gap-1.5 bg-white p-2 rounded-xl border border-slate-200 shadow-sm">
+        {[
+          { id: 'all', label: `All Documents (${docs.filter((d) => !d.is_archived).length})` },
+          { id: 'secure', label: `Secure Documents (${docs.filter((d) => !d.is_archived && d.security_classification === 'SECURE').length})` },
+          { id: 'non_secure', label: `Non-Secure Documents (${docs.filter((d) => !d.is_archived && d.security_classification === 'NON_SECURE').length})` },
+          { id: 'expiry', label: 'Expiry & Renewal' },
+          { id: 'archived', label: `Archived Documents (${docs.filter((d) => d.is_archived).length})` },
+          { id: 'history', label: 'Document History' },
+          { id: 'access', label: 'Access Management' },
+        ].map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setActiveTab(t.id as any)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+              activeTab === t.id ? 'bg-blue-600 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+            }`}
           >
-            <h3 className="font-bold text-slate-900 text-sm">Renew Document — {renewDoc.document_name}</h3>
-            <div>
-              <label className="block font-bold mb-1">New Expiry Date *</label>
-              <input type="date" required value={renewExpiry} onChange={(e) => setRenewExpiry(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-            </div>
-            <div>
-              <label className="block font-bold mb-1">Replacement File (optional)</label>
-              <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => setRenewFile(e.target.files?.[0] || null)} className="w-full border rounded-lg px-3 py-1.5" />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setRenewDoc(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
-              <button type="submit" disabled={saving} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-bold">
-                {saving ? 'Renewing...' : 'Confirm Renewal'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
+            {t.label}
+          </button>
+        ))}
+      </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         {[
@@ -298,7 +190,7 @@ export const DocumentsView: React.FC = () => {
             key={card.key}
             type="button"
             onClick={() => {
-              setActiveTab('active');
+              setActiveTab('all');
               setExpiryFilter(card.key);
             }}
             className={`p-3 rounded-xl border text-left transition hover:shadow-sm ${card.cls} ${expiryFilter === card.key ? 'ring-2 ring-blue-500' : ''}`}
@@ -316,64 +208,22 @@ export const DocumentsView: React.FC = () => {
           onChange={(e) => setSearch(e.target.value)}
           className="border rounded-lg px-3 py-2 w-full sm:w-72"
         />
-        <select value={catFilter} onChange={(e) => setCatFilter(e.target.value)} className="border rounded-lg px-3 py-2 bg-white">
-          <option value="ALL">All Categories</option>
-          {CATEGORIES.map((c) => (
-            <option key={c} value={c}>{c}</option>
-          ))}
-        </select>
-        <select value={expiryFilter} onChange={(e) => setExpiryFilter(e.target.value)} className="border rounded-lg px-3 py-2 bg-white">
-          <option value="ALL">All Expiry Periods</option>
-          <option value="OK">Valid (&gt; 6 Months)</option>
-          <option value="NOT_SET">No Expiry Date</option>
-          <option value="WARNING_6M">6-Month Warning</option>
-          <option value="WARNING_3M">3-Month Warning</option>
-          <option value="CRITICAL_1M">1-Month Critical</option>
-          <option value="EXPIRED">Expired</option>
-        </select>
-        {renewDoc && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (saving) return;
-              setSaving(true);
-              setError(null);
-              try {
-                const fd = new FormData();
-                if (renewExpiry) fd.append('expiry_date', renewExpiry);
-                if (renewFile) fd.append('file', renewFile);
-                await axios.post(`/api/v1/organization/documents/${renewDoc.id}/renew`, fd);
-                setSuccessMsg(`"${renewDoc.document_name}" renewed.`);
-                setRenewDoc(null);
-                loadDocs();
-              } catch (err: any) {
-                setError(err?.response?.data?.detail || 'Failed to renew document.');
-              } finally {
-                setSaving(false);
-              }
-            }}
-            className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
-          >
-            <h3 className="font-bold text-slate-900 text-sm">Renew Document — {renewDoc.document_name}</h3>
-            <div>
-              <label className="block font-bold mb-1">New Expiry Date *</label>
-              <input type="date" required value={renewExpiry} onChange={(e) => setRenewExpiry(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-            </div>
-            <div>
-              <label className="block font-bold mb-1">Replacement File (optional)</label>
-              <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => setRenewFile(e.target.files?.[0] || null)} className="w-full border rounded-lg px-3 py-1.5" />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setRenewDoc(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
-              <button type="submit" disabled={saving} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-bold">
-                {saving ? 'Renewing...' : 'Confirm Renewal'}
-              </button>
-            </div>
-          </form>
+        <div className="flex flex-wrap gap-2">
+          <select value={catFilter} onChange={(e) => setCatFilter(e.target.value)} className="border rounded-lg px-3 py-2 bg-white">
+            <option value="ALL">All Categories</option>
+            {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <select value={expiryFilter} onChange={(e) => setExpiryFilter(e.target.value)} className="border rounded-lg px-3 py-2 bg-white">
+            <option value="ALL">All Expiry Periods</option>
+            <option value="OK">Valid (&gt; 6 Months)</option>
+            <option value="NOT_SET">No Expiry Date</option>
+            <option value="WARNING_6M">6-Month Warning</option>
+            <option value="WARNING_3M">3-Month Warning</option>
+            <option value="CRITICAL_1M">1-Month Critical</option>
+            <option value="EXPIRED">Expired</option>
+          </select>
         </div>
-      )}
-    </div>
+      </div>
 
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
         <table className="w-full text-left text-xs">
@@ -381,6 +231,7 @@ export const DocumentsView: React.FC = () => {
             <tr>
               <th className="p-3">Document Name</th>
               <th className="p-3">Category</th>
+              <th className="p-3">Security</th>
               <th className="p-3">Doc No</th>
               <th className="p-3">Expiry</th>
               <th className="p-3">Remaining Period</th>
@@ -392,24 +243,31 @@ export const DocumentsView: React.FC = () => {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={7} className="p-6 text-center text-slate-400">Loading documents...</td></tr>
+              <tr><td colSpan={10} className="p-6 text-center text-slate-400">Loading documents...</td></tr>
             ) : filtered.length === 0 ? (
-              <tr><td colSpan={7} className="p-6 text-center text-slate-400">No documents found.</td></tr>
+              <tr><td colSpan={10} className="p-6 text-center text-slate-400">No documents found.</td></tr>
             ) : (
               filtered.map((d) => (
                 <tr key={d.id} className={`border-b border-slate-100 ${getRowClass(d.expiry_status)}`}>
                   <td className="p-3 font-semibold text-slate-900">
                     {d.document_name}
-                    <div className="text-[10px] text-slate-400 font-normal">{d.file_name}</div>
+                    <div className="text-[10px] text-slate-500 font-normal">{d.file_name}</div>
                   </td>
-                  <td className="p-3 text-slate-600">{d.document_category}</td>
-                  <td className="p-3 font-mono">{d.document_number || '—'}</td>
+                  <td className="p-3">{d.document_category}</td>
                   <td className="p-3">
-                    {d.expiry_date || '—'}
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                      d.security_classification === 'SECURE'
+                        ? 'bg-rose-700 text-white'
+                        : d.security_classification === 'NON_SECURE'
+                        ? 'bg-slate-700 text-white'
+                        : 'bg-slate-200 text-slate-700'
+                    }`}>
+                      {d.security_classification || 'UNCLASSIFIED'}
+                    </span>
                   </td>
-                  <td className="p-3 font-medium">
-                    {d.remaining_period_label || '—'}
-                  </td>
+                  <td className="p-3 font-mono">{d.document_number || '—'}</td>
+                  <td className="p-3">{d.expiry_date || '—'}</td>
+                  <td className="p-3 font-medium">{d.remaining_period_label || '—'}</td>
                   <td className="p-3">
                     {d.expiry_status === 'EXPIRED' && <span className="px-2 py-0.5 rounded bg-red-700 text-white text-[10px] font-bold">EXPIRED</span>}
                     {d.expiry_status === 'CRITICAL_1M' && <span className="px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold">1-MONTH CRITICAL</span>}
@@ -421,18 +279,13 @@ export const DocumentsView: React.FC = () => {
                     )}
                   </td>
                   <td className="p-3 font-mono">v{d.version}</td>
-                  <td className="p-3 text-slate-600">{d.uploaded_by}</td>
-                  <td className="p-3 text-right space-x-2">
+                  <td className="p-3">{d.uploaded_by}</td>
+                  <td className="p-3 text-right space-x-2 whitespace-nowrap">
                     <button
                       type="button"
                       onClick={async () => {
-                        try {
-                          const res = await axios.get(`/api/v1/organization/documents/${d.id}/download?inline=true`, { responseType: 'blob' });
-                          const url = URL.createObjectURL(res.data);
-                          window.open(url, '_blank', 'noopener,noreferrer');
-                        } catch (err: any) {
-                          setError(err?.response?.data?.detail || 'Failed to preview document.');
-                        }
+                        const res = await axios.get(`/api/v1/organization/documents/${d.id}/download?inline=true`, { responseType: 'blob' });
+                        window.open(URL.createObjectURL(res.data), '_blank', 'noopener,noreferrer');
                       }}
                       className="text-indigo-600 hover:underline font-bold"
                     >
@@ -441,23 +294,37 @@ export const DocumentsView: React.FC = () => {
                     <button
                       type="button"
                       onClick={async () => {
-                        try {
-                          const res = await axios.get(`/api/v1/organization/documents/${d.id}/download`, { responseType: 'blob' });
-                          const url = URL.createObjectURL(res.data);
-                          const a = document.createElement('a');
-                          a.href = url;
-                          a.download = d.file_name;
-                          document.body.appendChild(a);
-                          a.click();
-                          a.remove();
-                          URL.revokeObjectURL(url);
-                        } catch (err: any) {
-                          setError(err?.response?.data?.detail || 'Failed to download document.');
-                        }
+                        const res = await axios.get(`/api/v1/organization/documents/${d.id}/download`, { responseType: 'blob' });
+                        const url = URL.createObjectURL(res.data);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = d.file_name;
+                        document.body.appendChild(a);
+                        a.click();
+                        a.remove();
+                        URL.revokeObjectURL(url);
                       }}
                       className="text-blue-600 hover:underline font-bold"
                     >
                       Download
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditDoc(d);
+                        setEditForm({
+                          document_name: d.document_name,
+                          document_category: d.document_category,
+                          document_number: d.document_number || '',
+                          issue_date: d.issue_date || '',
+                          expiry_date: d.expiry_date || '',
+                          security_classification: d.security_classification || 'NON_SECURE',
+                          description: d.description || '',
+                        });
+                      }}
+                      className="text-slate-700 hover:underline font-bold"
+                    >
+                      Edit
                     </button>
                     <button
                       type="button"
@@ -472,6 +339,7 @@ export const DocumentsView: React.FC = () => {
                     </button>
                     {!d.is_archived ? (
                       <button
+                        type="button"
                         onClick={async () => {
                           if (!window.confirm(`Archive "${d.document_name}"?`)) return;
                           await axios.post(`/api/v1/organization/documents/${d.id}/archive`);
@@ -484,10 +352,11 @@ export const DocumentsView: React.FC = () => {
                       </button>
                     ) : (
                       <button
+                        type="button"
                         onClick={async () => {
                           if (!window.confirm(`Restore "${d.document_name}" to Active Documents?`)) return;
                           await axios.post(`/api/v1/organization/documents/${d.id}/unarchive`);
-                          setSuccessMsg(`"${d.document_name}" restored to Active Documents.`);
+                          setSuccessMsg(`"${d.document_name}" restored.`);
                           loadDocs();
                         }}
                         className="text-emerald-600 hover:underline font-bold"
@@ -495,55 +364,25 @@ export const DocumentsView: React.FC = () => {
                         Restore
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!window.confirm(`Delete "${d.document_name}"? It will be moved to Archived Documents.`)) return;
+                        await axios.delete(`/api/v1/organization/documents/${d.id}`);
+                        setSuccessMsg(`"${d.document_name}" deleted.`);
+                        loadDocs();
+                      }}
+                      className="text-rose-600 hover:underline font-bold"
+                    >
+                      Delete
+                    </button>
                   </td>
                 </tr>
               ))
             )}
           </tbody>
         </table>
-        {renewDoc && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (saving) return;
-              setSaving(true);
-              setError(null);
-              try {
-                const fd = new FormData();
-                if (renewExpiry) fd.append('expiry_date', renewExpiry);
-                if (renewFile) fd.append('file', renewFile);
-                await axios.post(`/api/v1/organization/documents/${renewDoc.id}/renew`, fd);
-                setSuccessMsg(`"${renewDoc.document_name}" renewed.`);
-                setRenewDoc(null);
-                loadDocs();
-              } catch (err: any) {
-                setError(err?.response?.data?.detail || 'Failed to renew document.');
-              } finally {
-                setSaving(false);
-              }
-            }}
-            className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
-          >
-            <h3 className="font-bold text-slate-900 text-sm">Renew Document — {renewDoc.document_name}</h3>
-            <div>
-              <label className="block font-bold mb-1">New Expiry Date *</label>
-              <input type="date" required value={renewExpiry} onChange={(e) => setRenewExpiry(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-            </div>
-            <div>
-              <label className="block font-bold mb-1">Replacement File (optional)</label>
-              <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => setRenewFile(e.target.files?.[0] || null)} className="w-full border rounded-lg px-3 py-1.5" />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setRenewDoc(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
-              <button type="submit" disabled={saving} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-bold">
-                {saving ? 'Renewing...' : 'Confirm Renewal'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
+      </div>
 
       {uploadOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
@@ -553,564 +392,72 @@ export const DocumentsView: React.FC = () => {
               <div>
                 <label className="block font-bold mb-1">Document Name *</label>
                 <input required value={form.document_name || ''} onChange={(e) => setForm({ ...form, document_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
-                {renewDoc && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (saving) return;
-              setSaving(true);
-              setError(null);
-              try {
-                const fd = new FormData();
-                if (renewExpiry) fd.append('expiry_date', renewExpiry);
-                if (renewFile) fd.append('file', renewFile);
-                await axios.post(`/api/v1/organization/documents/${renewDoc.id}/renew`, fd);
-                setSuccessMsg(`"${renewDoc.document_name}" renewed.`);
-                setRenewDoc(null);
-                loadDocs();
-              } catch (err: any) {
-                setError(err?.response?.data?.detail || 'Failed to renew document.');
-              } finally {
-                setSaving(false);
-              }
-            }}
-            className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
-          >
-            <h3 className="font-bold text-slate-900 text-sm">Renew Document — {renewDoc.document_name}</h3>
-            <div>
-              <label className="block font-bold mb-1">New Expiry Date *</label>
-              <input type="date" required value={renewExpiry} onChange={(e) => setRenewExpiry(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-            </div>
-            <div>
-              <label className="block font-bold mb-1">Replacement File (optional)</label>
-              <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => setRenewFile(e.target.files?.[0] || null)} className="w-full border rounded-lg px-3 py-1.5" />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setRenewDoc(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
-              <button type="submit" disabled={saving} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-bold">
-                {saving ? 'Renewing...' : 'Confirm Renewal'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
+              </div>
               <div>
                 <label className="block font-bold mb-1">Category *</label>
                 <select value={form.document_category} onChange={(e) => setForm({ ...form, document_category: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
                   {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
-                {renewDoc && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (saving) return;
-              setSaving(true);
-              setError(null);
-              try {
-                const fd = new FormData();
-                if (renewExpiry) fd.append('expiry_date', renewExpiry);
-                if (renewFile) fd.append('file', renewFile);
-                await axios.post(`/api/v1/organization/documents/${renewDoc.id}/renew`, fd);
-                setSuccessMsg(`"${renewDoc.document_name}" renewed.`);
-                setRenewDoc(null);
-                loadDocs();
-              } catch (err: any) {
-                setError(err?.response?.data?.detail || 'Failed to renew document.');
-              } finally {
-                setSaving(false);
-              }
-            }}
-            className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
-          >
-            <h3 className="font-bold text-slate-900 text-sm">Renew Document — {renewDoc.document_name}</h3>
-            <div>
-              <label className="block font-bold mb-1">New Expiry Date *</label>
-              <input type="date" required value={renewExpiry} onChange={(e) => setRenewExpiry(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-            </div>
-            <div>
-              <label className="block font-bold mb-1">Replacement File (optional)</label>
-              <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => setRenewFile(e.target.files?.[0] || null)} className="w-full border rounded-lg px-3 py-1.5" />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setRenewDoc(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
-              <button type="submit" disabled={saving} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-bold">
-                {saving ? 'Renewing...' : 'Confirm Renewal'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
-              <div>
-                <label className="block font-bold mb-1">Document Type</label>
-                <input placeholder="Certificate / Agreement" value={form.document_type || ''} onChange={(e) => setForm({ ...form, document_type: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
-                {renewDoc && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (saving) return;
-              setSaving(true);
-              setError(null);
-              try {
-                const fd = new FormData();
-                if (renewExpiry) fd.append('expiry_date', renewExpiry);
-                if (renewFile) fd.append('file', renewFile);
-                await axios.post(`/api/v1/organization/documents/${renewDoc.id}/renew`, fd);
-                setSuccessMsg(`"${renewDoc.document_name}" renewed.`);
-                setRenewDoc(null);
-                loadDocs();
-              } catch (err: any) {
-                setError(err?.response?.data?.detail || 'Failed to renew document.');
-              } finally {
-                setSaving(false);
-              }
-            }}
-            className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
-          >
-            <h3 className="font-bold text-slate-900 text-sm">Renew Document — {renewDoc.document_name}</h3>
-            <div>
-              <label className="block font-bold mb-1">New Expiry Date *</label>
-              <input type="date" required value={renewExpiry} onChange={(e) => setRenewExpiry(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-            </div>
-            <div>
-              <label className="block font-bold mb-1">Replacement File (optional)</label>
-              <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => setRenewFile(e.target.files?.[0] || null)} className="w-full border rounded-lg px-3 py-1.5" />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setRenewDoc(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
-              <button type="submit" disabled={saving} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-bold">
-                {saving ? 'Renewing...' : 'Confirm Renewal'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
+              </div>
+              <div className="col-span-2">
+                <label className="block font-bold mb-1">Security Classification *</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, security_classification: 'SECURE' })}
+                    className={`p-2.5 rounded-lg border text-left font-bold transition ${
+                      form.security_classification === 'SECURE'
+                        ? 'bg-rose-50 border-rose-500 text-rose-800 ring-2 ring-rose-500'
+                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    🔒 SECURE DOCUMENT
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, security_classification: 'NON_SECURE' })}
+                    className={`p-2.5 rounded-lg border text-left font-bold transition ${
+                      form.security_classification === 'NON_SECURE'
+                        ? 'bg-blue-50 border-blue-500 text-blue-800 ring-2 ring-blue-500'
+                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    🌐 NON-SECURE DOCUMENT
+                  </button>
+                </div>
+              </div>
               <div>
                 <label className="block font-bold mb-1">Document Number</label>
                 <input value={form.document_number || ''} onChange={(e) => setForm({ ...form, document_number: e.target.value })} className="w-full border rounded-lg px-3 py-2 font-mono" />
-                {renewDoc && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (saving) return;
-              setSaving(true);
-              setError(null);
-              try {
-                const fd = new FormData();
-                if (renewExpiry) fd.append('expiry_date', renewExpiry);
-                if (renewFile) fd.append('file', renewFile);
-                await axios.post(`/api/v1/organization/documents/${renewDoc.id}/renew`, fd);
-                setSuccessMsg(`"${renewDoc.document_name}" renewed.`);
-                setRenewDoc(null);
-                loadDocs();
-              } catch (err: any) {
-                setError(err?.response?.data?.detail || 'Failed to renew document.');
-              } finally {
-                setSaving(false);
-              }
-            }}
-            className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
-          >
-            <h3 className="font-bold text-slate-900 text-sm">Renew Document — {renewDoc.document_name}</h3>
-            <div>
-              <label className="block font-bold mb-1">New Expiry Date *</label>
-              <input type="date" required value={renewExpiry} onChange={(e) => setRenewExpiry(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-            </div>
-            <div>
-              <label className="block font-bold mb-1">Replacement File (optional)</label>
-              <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => setRenewFile(e.target.files?.[0] || null)} className="w-full border rounded-lg px-3 py-1.5" />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setRenewDoc(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
-              <button type="submit" disabled={saving} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-bold">
-                {saving ? 'Renewing...' : 'Confirm Renewal'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
+              </div>
               <div>
                 <label className="block font-bold mb-1">Issue Date</label>
                 <input type="date" value={form.issue_date || ''} onChange={(e) => setForm({ ...form, issue_date: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
-                {renewDoc && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (saving) return;
-              setSaving(true);
-              setError(null);
-              try {
-                const fd = new FormData();
-                if (renewExpiry) fd.append('expiry_date', renewExpiry);
-                if (renewFile) fd.append('file', renewFile);
-                await axios.post(`/api/v1/organization/documents/${renewDoc.id}/renew`, fd);
-                setSuccessMsg(`"${renewDoc.document_name}" renewed.`);
-                setRenewDoc(null);
-                loadDocs();
-              } catch (err: any) {
-                setError(err?.response?.data?.detail || 'Failed to renew document.');
-              } finally {
-                setSaving(false);
-              }
-            }}
-            className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
-          >
-            <h3 className="font-bold text-slate-900 text-sm">Renew Document — {renewDoc.document_name}</h3>
-            <div>
-              <label className="block font-bold mb-1">New Expiry Date *</label>
-              <input type="date" required value={renewExpiry} onChange={(e) => setRenewExpiry(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-            </div>
-            <div>
-              <label className="block font-bold mb-1">Replacement File (optional)</label>
-              <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => setRenewFile(e.target.files?.[0] || null)} className="w-full border rounded-lg px-3 py-1.5" />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setRenewDoc(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
-              <button type="submit" disabled={saving} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-bold">
-                {saving ? 'Renewing...' : 'Confirm Renewal'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
+              </div>
               <div>
                 <label className="block font-bold mb-1">Expiry Date</label>
                 <input type="date" value={form.expiry_date || ''} onChange={(e) => setForm({ ...form, expiry_date: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
-                {renewDoc && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (saving) return;
-              setSaving(true);
-              setError(null);
-              try {
-                const fd = new FormData();
-                if (renewExpiry) fd.append('expiry_date', renewExpiry);
-                if (renewFile) fd.append('file', renewFile);
-                await axios.post(`/api/v1/organization/documents/${renewDoc.id}/renew`, fd);
-                setSuccessMsg(`"${renewDoc.document_name}" renewed.`);
-                setRenewDoc(null);
-                loadDocs();
-              } catch (err: any) {
-                setError(err?.response?.data?.detail || 'Failed to renew document.');
-              } finally {
-                setSaving(false);
-              }
-            }}
-            className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
-          >
-            <h3 className="font-bold text-slate-900 text-sm">Renew Document — {renewDoc.document_name}</h3>
-            <div>
-              <label className="block font-bold mb-1">New Expiry Date *</label>
-              <input type="date" required value={renewExpiry} onChange={(e) => setRenewExpiry(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
+              </div>
             </div>
-            <div>
-              <label className="block font-bold mb-1">Replacement File (optional)</label>
-              <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => setRenewFile(e.target.files?.[0] || null)} className="w-full border rounded-lg px-3 py-1.5" />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setRenewDoc(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
-              <button type="submit" disabled={saving} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-bold">
-                {saving ? 'Renewing...' : 'Confirm Renewal'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
-              <div>
-                <label className="block font-bold mb-1">Issuing Authority</label>
-                <input value={form.issuing_authority || ''} onChange={(e) => setForm({ ...form, issuing_authority: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
-                {renewDoc && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (saving) return;
-              setSaving(true);
-              setError(null);
-              try {
-                const fd = new FormData();
-                if (renewExpiry) fd.append('expiry_date', renewExpiry);
-                if (renewFile) fd.append('file', renewFile);
-                await axios.post(`/api/v1/organization/documents/${renewDoc.id}/renew`, fd);
-                setSuccessMsg(`"${renewDoc.document_name}" renewed.`);
-                setRenewDoc(null);
-                loadDocs();
-              } catch (err: any) {
-                setError(err?.response?.data?.detail || 'Failed to renew document.');
-              } finally {
-                setSaving(false);
-              }
-            }}
-            className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
-          >
-            <h3 className="font-bold text-slate-900 text-sm">Renew Document — {renewDoc.document_name}</h3>
-            <div>
-              <label className="block font-bold mb-1">New Expiry Date *</label>
-              <input type="date" required value={renewExpiry} onChange={(e) => setRenewExpiry(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-            </div>
-            <div>
-              <label className="block font-bold mb-1">Replacement File (optional)</label>
-              <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => setRenewFile(e.target.files?.[0] || null)} className="w-full border rounded-lg px-3 py-1.5" />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setRenewDoc(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
-              <button type="submit" disabled={saving} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-bold">
-                {saving ? 'Renewing...' : 'Confirm Renewal'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
-              <div>
-                <label className="block font-bold mb-1">Visibility</label>
-                <select value={form.visibility} onChange={(e) => setForm({ ...form, visibility: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
-                  <option value="Internal">Internal</option>
-                  <option value="Restricted">Restricted (Department/Admin)</option>
-                  <option value="Public">Public</option>
-                </select>
-                {renewDoc && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (saving) return;
-              setSaving(true);
-              setError(null);
-              try {
-                const fd = new FormData();
-                if (renewExpiry) fd.append('expiry_date', renewExpiry);
-                if (renewFile) fd.append('file', renewFile);
-                await axios.post(`/api/v1/organization/documents/${renewDoc.id}/renew`, fd);
-                setSuccessMsg(`"${renewDoc.document_name}" renewed.`);
-                setRenewDoc(null);
-                loadDocs();
-              } catch (err: any) {
-                setError(err?.response?.data?.detail || 'Failed to renew document.');
-              } finally {
-                setSaving(false);
-              }
-            }}
-            className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
-          >
-            <h3 className="font-bold text-slate-900 text-sm">Renew Document — {renewDoc.document_name}</h3>
-            <div>
-              <label className="block font-bold mb-1">New Expiry Date *</label>
-              <input type="date" required value={renewExpiry} onChange={(e) => setRenewExpiry(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-            </div>
-            <div>
-              <label className="block font-bold mb-1">Replacement File (optional)</label>
-              <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => setRenewFile(e.target.files?.[0] || null)} className="w-full border rounded-lg px-3 py-1.5" />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setRenewDoc(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
-              <button type="submit" disabled={saving} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-bold">
-                {saving ? 'Renewing...' : 'Confirm Renewal'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
-              {renewDoc && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (saving) return;
-              setSaving(true);
-              setError(null);
-              try {
-                const fd = new FormData();
-                if (renewExpiry) fd.append('expiry_date', renewExpiry);
-                if (renewFile) fd.append('file', renewFile);
-                await axios.post(`/api/v1/organization/documents/${renewDoc.id}/renew`, fd);
-                setSuccessMsg(`"${renewDoc.document_name}" renewed.`);
-                setRenewDoc(null);
-                loadDocs();
-              } catch (err: any) {
-                setError(err?.response?.data?.detail || 'Failed to renew document.');
-              } finally {
-                setSaving(false);
-              }
-            }}
-            className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
-          >
-            <h3 className="font-bold text-slate-900 text-sm">Renew Document — {renewDoc.document_name}</h3>
-            <div>
-              <label className="block font-bold mb-1">New Expiry Date *</label>
-              <input type="date" required value={renewExpiry} onChange={(e) => setRenewExpiry(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-            </div>
-            <div>
-              <label className="block font-bold mb-1">Replacement File (optional)</label>
-              <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => setRenewFile(e.target.files?.[0] || null)} className="w-full border rounded-lg px-3 py-1.5" />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setRenewDoc(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
-              <button type="submit" disabled={saving} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-bold">
-                {saving ? 'Renewing...' : 'Confirm Renewal'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
-            <div>
-              <label className="block font-bold mb-1">Related Department</label>
-              <input value={form.department || ''} onChange={(e) => setForm({ ...form, department: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
-              {renewDoc && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (saving) return;
-              setSaving(true);
-              setError(null);
-              try {
-                const fd = new FormData();
-                if (renewExpiry) fd.append('expiry_date', renewExpiry);
-                if (renewFile) fd.append('file', renewFile);
-                await axios.post(`/api/v1/organization/documents/${renewDoc.id}/renew`, fd);
-                setSuccessMsg(`"${renewDoc.document_name}" renewed.`);
-                setRenewDoc(null);
-                loadDocs();
-              } catch (err: any) {
-                setError(err?.response?.data?.detail || 'Failed to renew document.');
-              } finally {
-                setSaving(false);
-              }
-            }}
-            className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
-          >
-            <h3 className="font-bold text-slate-900 text-sm">Renew Document — {renewDoc.document_name}</h3>
-            <div>
-              <label className="block font-bold mb-1">New Expiry Date *</label>
-              <input type="date" required value={renewExpiry} onChange={(e) => setRenewExpiry(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-            </div>
-            <div>
-              <label className="block font-bold mb-1">Replacement File (optional)</label>
-              <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => setRenewFile(e.target.files?.[0] || null)} className="w-full border rounded-lg px-3 py-1.5" />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setRenewDoc(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
-              <button type="submit" disabled={saving} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-bold">
-                {saving ? 'Renewing...' : 'Confirm Renewal'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
             <div>
               <label className="block font-bold mb-1">Description</label>
               <textarea rows={2} value={form.description || ''} onChange={(e) => setForm({ ...form, description: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
-              {renewDoc && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (saving) return;
-              setSaving(true);
-              setError(null);
-              try {
-                const fd = new FormData();
-                if (renewExpiry) fd.append('expiry_date', renewExpiry);
-                if (renewFile) fd.append('file', renewFile);
-                await axios.post(`/api/v1/organization/documents/${renewDoc.id}/renew`, fd);
-                setSuccessMsg(`"${renewDoc.document_name}" renewed.`);
-                setRenewDoc(null);
-                loadDocs();
-              } catch (err: any) {
-                setError(err?.response?.data?.detail || 'Failed to renew document.');
-              } finally {
-                setSaving(false);
-              }
-            }}
-            className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
-          >
-            <h3 className="font-bold text-slate-900 text-sm">Renew Document — {renewDoc.document_name}</h3>
-            <div>
-              <label className="block font-bold mb-1">New Expiry Date *</label>
-              <input type="date" required value={renewExpiry} onChange={(e) => setRenewExpiry(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
             </div>
-            <div>
-              <label className="block font-bold mb-1">Replacement File (optional)</label>
-              <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => setRenewFile(e.target.files?.[0] || null)} className="w-full border rounded-lg px-3 py-1.5" />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setRenewDoc(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
-              <button type="submit" disabled={saving} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-bold">
-                {saving ? 'Renewing...' : 'Confirm Renewal'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
             <div>
               <label className="block font-bold mb-1">File Upload * (PDF, DOC, DOCX, XLS, XLSX, PNG, JPG)</label>
               <input type="file" required accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => setFile(e.target.files?.[0] || null)} className="w-full border rounded-lg px-3 py-1.5" />
-              {renewDoc && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (saving) return;
-              setSaving(true);
-              setError(null);
-              try {
-                const fd = new FormData();
-                if (renewExpiry) fd.append('expiry_date', renewExpiry);
-                if (renewFile) fd.append('file', renewFile);
-                await axios.post(`/api/v1/organization/documents/${renewDoc.id}/renew`, fd);
-                setSuccessMsg(`"${renewDoc.document_name}" renewed.`);
-                setRenewDoc(null);
-                loadDocs();
-              } catch (err: any) {
-                setError(err?.response?.data?.detail || 'Failed to renew document.');
-              } finally {
-                setSaving(false);
-              }
-            }}
-            className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
-          >
-            <h3 className="font-bold text-slate-900 text-sm">Renew Document — {renewDoc.document_name}</h3>
-            <div>
-              <label className="block font-bold mb-1">New Expiry Date *</label>
-              <input type="date" required value={renewExpiry} onChange={(e) => setRenewExpiry(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
             </div>
-            <div>
-              <label className="block font-bold mb-1">Replacement File (optional)</label>
-              <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => setRenewFile(e.target.files?.[0] || null)} className="w-full border rounded-lg px-3 py-1.5" />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setRenewDoc(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
-              <button type="submit" disabled={saving} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-bold">
-                {saving ? 'Renewing...' : 'Confirm Renewal'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setUploadOpen(false)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
               <button type="submit" disabled={saving} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-bold">
                 {saving ? 'Uploading...' : 'Upload Document'}
               </button>
-              {renewDoc && (
+            </div>
+          </form>
+        </div>
+      )}
+
+      {editDoc && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <form
             onSubmit={async (e) => {
@@ -1119,85 +466,60 @@ export const DocumentsView: React.FC = () => {
               setSaving(true);
               setError(null);
               try {
-                const fd = new FormData();
-                if (renewExpiry) fd.append('expiry_date', renewExpiry);
-                if (renewFile) fd.append('file', renewFile);
-                await axios.post(`/api/v1/organization/documents/${renewDoc.id}/renew`, fd);
-                setSuccessMsg(`"${renewDoc.document_name}" renewed.`);
-                setRenewDoc(null);
+                await axios.patch(`/api/v1/organization/documents/${editDoc.id}`, editForm);
+                setSuccessMsg(`"${editForm.document_name}" updated.`);
+                setEditDoc(null);
                 loadDocs();
               } catch (err: any) {
-                setError(err?.response?.data?.detail || 'Failed to renew document.');
+                setError(err?.response?.data?.detail || 'Failed to update document.');
               } finally {
                 setSaving(false);
               }
             }}
             className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
           >
-            <h3 className="font-bold text-slate-900 text-sm">Renew Document — {renewDoc.document_name}</h3>
+            <h3 className="font-bold text-slate-900 text-sm">Edit Document — {editDoc.document_name}</h3>
             <div>
-              <label className="block font-bold mb-1">New Expiry Date *</label>
-              <input type="date" required value={renewExpiry} onChange={(e) => setRenewExpiry(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
+              <label className="block font-bold mb-1">Document Name *</label>
+              <input required value={editForm.document_name || ''} onChange={(e) => setEditForm({ ...editForm, document_name: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
             </div>
             <div>
-              <label className="block font-bold mb-1">Replacement File (optional)</label>
-              <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => setRenewFile(e.target.files?.[0] || null)} className="w-full border rounded-lg px-3 py-1.5" />
+              <label className="block font-bold mb-1">Category *</label>
+              <select value={editForm.document_category || CATEGORIES[0]} onChange={(e) => setEditForm({ ...editForm, document_category: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block font-bold mb-1">Security Classification *</label>
+              <select value={editForm.security_classification || 'NON_SECURE'} onChange={(e) => setEditForm({ ...editForm, security_classification: e.target.value })} className="w-full border rounded-lg px-3 py-2 bg-white">
+                <option value="NON_SECURE">NON_SECURE</option>
+                <option value="SECURE">SECURE</option>
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block font-bold mb-1">Document Number</label>
+                <input value={editForm.document_number || ''} onChange={(e) => setEditForm({ ...editForm, document_number: e.target.value })} className="w-full border rounded-lg px-3 py-2 font-mono" />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Expiry Date</label>
+                <input type="date" value={editForm.expiry_date || ''} onChange={(e) => setEditForm({ ...editForm, expiry_date: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+              </div>
+            </div>
+            <div>
+              <label className="block font-bold mb-1">Description</label>
+              <textarea rows={2} value={editForm.description || ''} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setRenewDoc(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
+              <button type="button" onClick={() => setEditDoc(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
               <button type="submit" disabled={saving} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-bold">
-                {saving ? 'Renewing...' : 'Confirm Renewal'}
+                {saving ? 'Saving...' : 'Save Changes'}
               </button>
             </div>
           </form>
         </div>
       )}
-    </div>
-          </form>
-          {renewDoc && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (saving) return;
-              setSaving(true);
-              setError(null);
-              try {
-                const fd = new FormData();
-                if (renewExpiry) fd.append('expiry_date', renewExpiry);
-                if (renewFile) fd.append('file', renewFile);
-                await axios.post(`/api/v1/organization/documents/${renewDoc.id}/renew`, fd);
-                setSuccessMsg(`"${renewDoc.document_name}" renewed.`);
-                setRenewDoc(null);
-                loadDocs();
-              } catch (err: any) {
-                setError(err?.response?.data?.detail || 'Failed to renew document.');
-              } finally {
-                setSaving(false);
-              }
-            }}
-            className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 shadow-2xl text-xs"
-          >
-            <h3 className="font-bold text-slate-900 text-sm">Renew Document — {renewDoc.document_name}</h3>
-            <div>
-              <label className="block font-bold mb-1">New Expiry Date *</label>
-              <input type="date" required value={renewExpiry} onChange={(e) => setRenewExpiry(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
-            </div>
-            <div>
-              <label className="block font-bold mb-1">Replacement File (optional)</label>
-              <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => setRenewFile(e.target.files?.[0] || null)} className="w-full border rounded-lg px-3 py-1.5" />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setRenewDoc(null)} className="px-3 py-1.5 border rounded-lg">Cancel</button>
-              <button type="submit" disabled={saving} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-bold">
-                {saving ? 'Renewing...' : 'Confirm Renewal'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
-      )}
+
       {renewDoc && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <form
